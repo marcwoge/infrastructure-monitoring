@@ -19,6 +19,17 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   levels of PHP OPcache and APCu. Alerts fire for maintenance mode, a needed database upgrade, low free space, a nearly
   full OPcache and refused server information. Nextcloud reports the last cron run over no API; a disabled alert on a
   stale update check serves as a hint. See [Extensions → Nextcloud](docs/en/extensions.md#setting-up-nextcloud).
+- Extension package **Server hardware (Redfish)** (#67): reads the BMC of servers (Dell iDRAC, HPE iLO, Lenovo
+  XClarity Controller, Supermicro, Fujitsu iRMC, OpenBMC) over the DMTF Redfish API with a read-only BMC user. It
+  covers health and power state, power supplies and their redundancy, power consumption, temperatures with the
+  BMC's thresholds, fans, RAID/NVMe controllers, drives (predicted failure, SSD life) and volumes, memory and
+  processor health, and BIOS and BMC firmware as inventory. Alerts fire for a failed power supply, lost redundancy,
+  a failed fan, a critical temperature, a failed or degraded drive, a degraded volume and critical system health.
+  The resource paths of the vendors need no setting: the package follows the Redfish links. Tested against the DMTF
+  Redfish mockups. See [Extensions → Server hardware](docs/en/extensions.md#setting-up-server-hardware-redfish).
+- Extension packages: `follow` reads the documents an answer links to (OData `@odata.id`, as in Redfish) – only
+  paths on the same instance, each document once per poll, at most 6 steps and 200 documents per request. Site
+  collectors need 0.1.34 for packages that use it. See [Extensions → Following links](docs/en/extensions.md#following-links).
 
 ## [0.1.33] - 2026-11-28
 

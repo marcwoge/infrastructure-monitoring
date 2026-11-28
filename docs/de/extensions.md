@@ -183,6 +183,7 @@ Ausprobieren: unter *Einstellungen → Erweiterungen* hochladen, einen Dienst hi
 | `optional` | `true`: ein Fehler markiert das Gerät nicht als gestört (z. B. Funktionen, die nur manche Modelle haben) |
 | `metrics` | auszulesende Werte (json, xml, text) |
 | `include`, `prefix` | nur `prometheus`: nur Metriken, deren Name zum regulären Ausdruck passt; Präfix voranstellen |
+| `follow` | nur `json`: die Dokumente lesen, auf die die Antwort verweist ([unten](#verweisen-folgen)) |
 
 **Platzhalter:** `{{key}}` setzt eine Einstellung ein; `{{key|url}}`, `{{key|xml}}`, `{{key|json}}` maskieren sie
 für Adressen, XML- und JSON-Inhalte. `{{name}}` und `{{site}}` sind Name und Standort der Instanz.
@@ -233,6 +234,36 @@ abgelehnte Anmeldung gemeldet. Das Token gilt als Zugangsdaten der Instanz: Anme
 `auth: {type: login}` müssen an die eigene Adresse der Instanz gehen (`{{url}}`, `{{address}}` oder `{{host}}`, wie
 bei Passwort-Einstellungen). Das Token gilt nur für einen Durchlauf. Standort-Collectoren brauchen für Pakete mit
 Anmeldung Ironwatch 0.1.32 oder neuer, für `header` und `logoutMethod` 0.1.33 oder neuer.
+
+### Verweisen folgen
+
+APIs wie Redfish verteilen ein Gerät auf Dokumente, die aufeinander verweisen, und die Pfade unterscheiden sich je
+Hersteller (`/Systems/1`, `/Systems/System.Embedded.1`, …). `follow` liest statt der Antwort die Dokumente, auf die
+sie verweist: Jeder Eintrag ist ein Pfad zu einem Verweis oder einer Liste von Verweisen – einem OData-Verweis
+`{"@odata.id": "/redfish/v1/Systems/1"}` oder einer Zeichenkette –, die Schritte werden nacheinander verfolgt. Die
+Metriken gelten für die Dokumente des letzten Schritts.
+
+```yaml
+- id: drives
+  url: "{{url}}/redfish/v1/Systems"
+  auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+  format: json
+  follow: [Members, Storage, Members, Drives]   # Systeme → Storage-Sammlung → Controller → Laufwerke
+  metrics:
+    - {name: x_drive_health, value: Status.Health, map: {OK: 0, Warning: 1, Critical: 2}, labels: {storage: $parent.Id, drive: Name}}
+```
+
+- Ein verfolgtes Dokument sieht das Dokument, das auf es verweist, als `$parent` (`$parent.Id`,
+  `$parent.$parent.Name`); Elemente von `each` sehen das Dokument, zu dem sie gehören, als `$parent`.
+- Verweise werden nur auf derselben Instanz verfolgt: Ein Verweis muss ein absoluter Pfad sein (`/redfish/v1/…`),
+  Schema, Host und Port bleiben die der Anfrage. Andere Verweise werden mit einer Warnung übersprungen. Ein Fragment
+  (`#/Fans/0`) wird ignoriert; ein Pfad-Präfix der Anfrage-Adresse (Reverse Proxy) bleibt nicht erhalten, weil
+  Verweise absolut sind.
+- Die verfolgten Anfragen sind `GET` mit `headers`, `auth` und `insecureTLS` der Anfrage. Innerhalb eines
+  Durchlaufs wird jedes Dokument nur einmal geholt, auch wenn mehrere Anfragen darüber laufen.
+- Ein fehlender Verweis ist kein Fehler (z. B. ein Gehäuse ohne Netzteile); endet eine Anfrage ohne ein einziges
+  Dokument, meldet sie einen Fehler. Höchstens 6 Schritte und 200 Dokumente je Anfrage.
+- Standort-Collectoren brauchen für Pakete mit `follow` Ironwatch 0.1.34 oder neuer.
 
 ### SNMP-Anfragen
 
@@ -431,7 +462,7 @@ Panel-Typen: `stat` (eine Zahl), `table` (eine Zeile je Zeitreihe; Spalten sind 
 ### Grenzen
 
 Paket max. 256 KB, 20 Anfragen, 300 Metrik-Definitionen, Anfrage-Inhalt 64 KB, Antwort 4 MB, 10.000 Zeitreihen
-je Prometheus-Anfrage, 10.000 Zeilen je SNMP-Tabelle, 50 Syslog-Regeln. Weiterleitungen werden nicht verfolgt; nur `http`-/`https`-Adressen sind erlaubt. Zentrale
+je Prometheus-Anfrage, 10.000 Zeilen je SNMP-Tabelle, 50 Syslog-Regeln. 6 `follow`-Schritte und 200 verfolgte Dokumente je Anfrage. Weiterleitungen werden nicht verfolgt; nur `http`-/`https`-Adressen sind erlaubt. Zentrale
 Anfragen erreichen weder den Ironwatch-Server noch sein Stack-Netz (siehe [oben](#erweiterungen-nutzen));
 HTTP-Proxys aus der Umgebung werden für sie nicht verwendet.
 
@@ -514,6 +545,8 @@ Summen und die in Ironwatch eingebaute Kopie des Katalogs.
   Fehlerfall mit HTTP 503 antwortet.
 - [gitea.yaml](../../extensions/gitea.yaml) – eine `text`-Anfrage, deren `regex` zwei unterschiedlich aufgebaute
   Antworten liest (Gitea und Forgejo), `$value[0]` eines Objekts aus Listen, ein optionales Bearer-Token.
+- [redfish-bmc.yaml](../../extensions/redfish-bmc.yaml) – `follow` durch verknüpfte Dokumente (Redfish-Sammlungen),
+  Labels über `$parent`, Alarme, die einen Messwert mit einer Schwelle aus derselben Antwort vergleichen (`>= bool`).
 - [keycloak.yaml](../../extensions/keycloak.yaml) – `collect.login` mit OAuth2 Client Credentials Grant, Health und
   Prometheus-Metriken an einer zweiten Adresse ohne Zugangsdaten.
 - [nextcloud.yaml](../../extensions/nextcloud.yaml) – eine öffentliche Statusabfrage entscheidet über die
@@ -953,6 +986,53 @@ Fehler), *Festplattentemperatur hoch* (55 °C) und *TrueNAS-Update verfügbar* (
 wurde oder dessen letzter Lauf ein Resilver war, hat kein Scrub-Datum und löst *Lange kein Scrub* nicht aus.
 SMART-Fehler meldet TrueNAS selbst; sie kommen als *TrueNAS-Meldung* an. TrueNAS 25.04 kennzeichnet die
 REST-API als veraltet zugunsten einer WebSocket-API; das Paket funktioniert, solange TrueNAS sie noch anbietet.
+
+### Server-Hardware (Redfish) einrichten
+
+Das Paket *Server-Hardware (Redfish)* liest den Baseboard Management Controller (BMC) eines Servers über die
+DMTF-Redfish-API – Dell iDRAC 8/9, HPE iLO 4/5/6, Lenovo XClarity Controller, Supermicro, Fujitsu iRMC, OpenBMC und
+andere. Es sieht, was das Betriebssystem nicht sieht: Gesamtzustand und Einschaltstatus, Netzteile und ihre
+Redundanz, Leistungsaufnahme, Temperaturen mit den im BMC eingestellten Schwellen, Lüfter und Lüfter-Redundanz,
+RAID- und NVMe-Controller, Laufwerke (Zustand, vorhergesagter Ausfall, Restlebensdauer von SSDs) und Volumes
+(virtuelle Laufwerke), Speicher- und Prozessorzustand sowie als Inventar Hersteller, Modell, Seriennummer, BIOS und
+BMC-Firmware. Es deckt auch Hosts ohne Ironwatch-Agent ab (ESXi-Hosts, Appliances). Die Ressourcen-Pfade
+unterscheiden sich je Hersteller; das Paket beginnt bei den Redfish-Sammlungen und folgt deren Verweisen, daher
+genügt die BMC-Adresse.
+
+1. Auf dem BMC einen **Benutzer nur mit Leserechten** anlegen:
+   - **Dell iDRAC 9:** *iDRAC Settings → Users → Local Users → Add*, Rolle *Read Only*. Redfish ist standardmäßig
+     eingeschaltet (*iDRAC Settings → Services → Redfish*). iDRAC 8 braucht eine aktuelle Firmware.
+   - **HPE iLO 5/6:** *Administration → User Administration → New*, keine Rechte außer *Login*. iLO 4 braucht eine
+     aktuelle Firmware (Storage-Angaben können dort fehlen).
+   - **Lenovo XClarity Controller:** *BMC Configuration → User/LDAP → Create*, Rolle *Read-only*.
+   - **Supermicro:** *Configuration → Users → Add User*, Recht *User* (oder *Operator*). Je nach Board brauchen
+     Storage-Angaben über Redfish eine Zusatzlizenz; der Rest funktioniert ohne.
+   - **Fujitsu iRMC:** *User Management → New User*, Recht *User*, Redfish-Rolle *ReadOnly*.
+   - **OpenBMC:** ein Benutzer mit der Rolle *ReadOnly*.
+2. In Ironwatch das Paket installieren, *Gerät hinzufügen*, BMC-Adresse (`https://bmc-srv01.example.local`),
+   Benutzer und Passwort eintragen und **Verbindung testen**. BMC-Netze sind meist getrennt: unter *Abgefragt von*
+   den Standort-Collector dieses Netzes wählen. *Selbstsigniertes Zertifikat akzeptieren* eingeschaltet lassen,
+   solange der BMC kein vertrauenswürdiges Zertifikat hat.
+
+Das Paket meldet sich bei jeder Anfrage mit HTTP Basic Authentication an (unterstützen alle Redfish-Dienste);
+Redfish-Sitzungen (`X-Auth-Token`) werden noch nicht genutzt. Ein Durchlauf liest 20–60 Dokumente und läuft alle
+3 Minuten; BMCs antworten langsam, daher beträgt das Zeitlimit 90 Sekunden.
+
+Alarme: *Server-Hardware kritisch* (Gesamtzustand des Systems), *Netzteil ausgefallen*, *Netzteil-Redundanz
+verloren*, *Lüfter defekt* (Zustand kritisch oder Drehzahl an oder unter der unteren kritischen Schwelle des BMC),
+*Temperatur kritisch* (Messwert an oder über der kritischen Schwelle des BMC, bei Sensoren ohne diese Schwelle
+Zustand kritisch), *Laufwerk ausgefallen* und *Volume beeinträchtigt* (beeinträchtigtes oder ausgefallenes
+virtuelles Laufwerk) sind kritisch. Dazu *Netzteil mit Warnung* (10 Minuten, z. B. keine Eingangsspannung),
+*Lüfter-Redundanz verloren*, *Temperatur hoch* (10 Minuten über der Warnschwelle des BMC), *Laufwerk beeinträchtigt
+oder Ausfall vorhergesagt*, *Speicher-Controller nicht in Ordnung* und *Arbeitsspeicher nicht in Ordnung*. Ein BMC,
+der nicht antwortet, löst die allgemeine Regel *Gerät antwortet nicht* aus. Leere Schächte (Zustand `Absent`)
+werden ignoriert.
+
+Nicht enthalten: das Ereignisprotokoll (Pfade und Größe unterscheiden sich je Hersteller, und die Einträge zeigen
+sich bereits in den Zuständen), Garantiedaten und die neueren Ressourcen `PowerSubsystem`/`ThermalSubsystem` (das
+Paket nutzt `Power` und `Thermal`, die alle verbreiteten BMCs anbieten). Ältere Firmware, die Lüfter mit `FanName`
+statt `Name` benennt, zeigt Lüfter ohne Namen. IPMI wird nicht unterstützt: BMCs bieten Redfish seit etwa 2016 (iDRAC 8,
+iLO 4, Supermicro X10), und IPMI bräuchte einen eigenen Anfrage-Typ.
 
 ### OPNsense einrichten
 

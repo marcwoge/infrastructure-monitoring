@@ -181,6 +181,7 @@ Test it: upload it under *Settings → Extensions*, add a service and press *Tes
 | `optional` | `true`: a failure does not mark the device as down (e.g. features only some models have) |
 | `metrics` | values to extract (json, xml, text) |
 | `include`, `prefix` | only `prometheus`: keep metrics whose name matches the regex, add a prefix |
+| `follow` | only `json`: read the documents the answer links to ([below](#following-links)) |
 
 **Templates:** `{{key}}` inserts a setting; `{{key|url}}`, `{{key|xml}}`, `{{key|json}}` escape it for URLs,
 XML bodies and JSON bodies. `{{name}}` and `{{site}}` are the instance's name and site.
@@ -229,6 +230,34 @@ credential of the instance: login, logout and every request with `auth: {type: l
 address (`{{url}}`, `{{address}}` or `{{host}}`, as for password settings). The token is kept for one poll only.
 Site collectors need Ironwatch 0.1.32 or later for packages with a login, 0.1.33 or later for `header` and
 `logoutMethod`.
+
+### Following links
+
+APIs such as Redfish spread one device over documents that link to each other, and the paths differ between vendors
+(`/Systems/1`, `/Systems/System.Embedded.1`, …). `follow` reads the documents an answer links to instead of the
+answer itself: each entry is a path to a link or a list of links – an OData link `{"@odata.id": "/redfish/v1/Systems/1"}`
+or a string – and the steps are followed one after the other. The metrics apply to the documents of the last step.
+
+```yaml
+- id: drives
+  url: "{{url}}/redfish/v1/Systems"
+  auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+  format: json
+  follow: [Members, Storage, Members, Drives]   # systems → storage collection → controllers → drives
+  metrics:
+    - {name: x_drive_health, value: Status.Health, map: {OK: 0, Warning: 1, Critical: 2}, labels: {storage: $parent.Id, drive: Name}}
+```
+
+- A followed document sees the document that linked to it as `$parent` (`$parent.Id`, `$parent.$parent.Name`);
+  elements of `each` see the document they belong to as `$parent`.
+- Links are only followed on the same instance: a link must be an absolute path (`/redfish/v1/…`), so scheme, host
+  and port stay those of the request. Other links are skipped with a warning. A fragment (`#/Fans/0`) is ignored; a
+  path prefix of the request URL (a reverse proxy) is not kept, because links are absolute.
+- The followed requests are `GET` with the request's `headers`, `auth` and `insecureTLS`. Within one poll each
+  document is fetched only once, even if several requests walk through it.
+- A missing link is not an error (e.g. a chassis without power supplies); a request whose steps end without any
+  document reports an error. At most 6 steps and 200 documents per request.
+- Site collectors need Ironwatch 0.1.34 or later for packages with `follow`.
 
 ### SNMP requests
 
@@ -422,7 +451,7 @@ Panel types: `stat` (one number), `table` (one row per series; columns are label
 ### Limits
 
 Manifest max. 256 KB, 20 requests, 300 metric definitions, request body 64 KB, response 4 MB, 10,000 series
-per Prometheus request, 10,000 rows per SNMP table, 50 syslog rules. Redirects are not followed; only `http`/`https` URLs are allowed. Central requests cannot
+per Prometheus request, 10,000 rows per SNMP table, 50 syslog rules. 6 `follow` steps and 200 followed documents per request. Redirects are not followed; only `http`/`https` URLs are allowed. Central requests cannot
 reach the Ironwatch server and its stack network (see [above](#using-extensions)); HTTP proxies from the
 environment are not used for them.
 
@@ -503,6 +532,8 @@ and the copy of the catalog built into Ironwatch.
   groups, compared with a public release list in PromQL; a check that answers HTTP 503 when it fails.
 - [gitea.yaml](../../extensions/gitea.yaml) – one `text` request with a `regex` that reads two differently shaped
   answers (Gitea and Forgejo), `$value[0]` of an object of lists, an optional bearer token.
+- [redfish-bmc.yaml](../../extensions/redfish-bmc.yaml) – `follow` through linked documents (Redfish collections),
+  `$parent` labels, alerts comparing a reading with a threshold from the same answer (`>= bool`).
 - [keycloak.yaml](../../extensions/keycloak.yaml) – `collect.login` with an OAuth2 client credentials grant,
   health and Prometheus metrics on a second address without credentials.
 - [nextcloud.yaml](../../extensions/nextcloud.yaml) – a public status request decides availability, a second optional
@@ -925,6 +956,50 @@ tasks only), *TrueNAS alert* (levels warning and error), *disk temperature high*
 available* (info). A pool that was never scrubbed or whose last scan was a resilver has no scrub date and does not
 fire *no scrub for a long time*. TrueNAS reports SMART errors itself; they arrive as *TrueNAS alert*. TrueNAS 25.04 marks the REST API as
 deprecated in favour of a WebSocket API; the package works as long as TrueNAS still offers it.
+
+### Setting up server hardware (Redfish)
+
+The *Server hardware (Redfish)* package reads the baseboard management controller (BMC) of a server through the
+DMTF Redfish API – Dell iDRAC 8/9, HPE iLO 4/5/6, Lenovo XClarity Controller, Supermicro, Fujitsu iRMC, OpenBMC and
+others. It sees what the operating system does not: overall health and power state, power supplies and their
+redundancy, power consumption, temperatures with the thresholds configured in the BMC, fans and fan redundancy, RAID
+and NVMe controllers, drives (health, predicted failure, remaining life of SSDs) and volumes (virtual disks), memory
+and processor health, and as inventory manufacturer, model, serial number, BIOS and BMC firmware. It also covers
+hosts without an Ironwatch agent (ESXi hosts, appliances). Resource paths differ between vendors; the package starts
+at the Redfish collections and follows their links, so only the BMC address is needed.
+
+1. Create a **read-only user** on the BMC:
+   - **Dell iDRAC 9:** *iDRAC Settings → Users → Local Users → Add*, role *Read Only*. Redfish is on by default
+     (*iDRAC Settings → Services → Redfish*). iDRAC 8 needs a current firmware.
+   - **HPE iLO 5/6:** *Administration → User Administration → New*, no privileges besides *Login*. iLO 4 needs a
+     current firmware (storage details may be missing there).
+   - **Lenovo XClarity Controller:** *BMC Configuration → User/LDAP → Create*, role *Read-only*.
+   - **Supermicro:** *Configuration → Users → Add User*, privilege *User* (or *Operator*). Depending on the board,
+     storage information over Redfish needs an additional license; the rest works without it.
+   - **Fujitsu iRMC:** *User Management → New User*, privilege *User*, Redfish role *ReadOnly*.
+   - **OpenBMC:** a user with the role *ReadOnly*.
+2. In Ironwatch, install the package, choose *Add device*, enter the BMC address (`https://bmc-srv01.example.local`),
+   user and password, then click **Test connection**. BMC networks are usually separated: choose the site collector
+   of that network under *Polled by*. Leave *Accept self-signed certificate* on unless the BMC has a trusted
+   certificate.
+
+The package signs in with HTTP Basic authentication on every request (supported by all Redfish services); Redfish
+sessions (`X-Auth-Token`) are not used yet. A poll reads 20–60 documents and runs every 3 minutes; BMCs answer
+slowly, so the time limit is 90 seconds.
+
+Alerts: *server hardware critical* (health rollup of the system), *power supply failed*, *power supply redundancy
+lost*, *fan failed* (health critical or the reading at or below the BMC's lower critical threshold), *temperature
+critical* (reading at or above the BMC's critical threshold, or health critical for sensors without that threshold),
+*drive failed* and *volume degraded* (degraded or failed virtual disk) are critical. Further *power supply warning*
+(10 minutes, e.g. no input power), *fan redundancy lost*, *temperature high* (above the BMC's warning threshold for
+10 minutes), *drive degraded or failure predicted*, *storage controller not OK* and *memory not OK*. A BMC that does
+not answer fires the general *device not responding* rule. Empty bays (state `Absent`) are ignored.
+
+Not covered: the system event log (paths and sizes differ between vendors, and the entries already show up in the
+health states), warranty data and the newer `PowerSubsystem`/`ThermalSubsystem` resources (the package uses `Power`
+and `Thermal`, which all common BMCs offer). Old firmware that names fans `FanName` instead of `Name` shows fans
+without a name. IPMI is not supported: BMCs offer Redfish since about 2016 (iDRAC 8, iLO 4, Supermicro X10), and IPMI
+would need a request type of its own.
 
 ### Setting up OPNsense
 

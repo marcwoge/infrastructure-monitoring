@@ -215,6 +215,11 @@ type Request struct {
 	// Prometheus format only: keep metrics whose name matches (regex, default all) and prefix them.
 	Include string `json:"include,omitempty"`
 	Prefix  string `json:"prefix,omitempty"`
+	// Follow (format json) reads the documents the answer links to instead of the answer itself:
+	// each entry is a path to a link or a list of links (OData {"@odata.id": "/path"}, as in
+	// Redfish), followed one step after the other; the metrics apply to the documents of the
+	// last step. Links must be paths on the same instance (see followLinks).
+	Follow []string `json:"follow,omitempty"`
 }
 
 // Auth for a request; username/password/token are templates.
@@ -514,8 +519,8 @@ func (m *Manifest) Validate() error {
 			}
 			ids[r.ID] = true
 			if r.Format == "snmp" {
-				if r.URL != "" || r.Body != "" || r.Auth != nil || len(r.Headers) > 0 || r.Include != "" || r.Prefix != "" {
-					fail("%s: url, body, auth, headers, include and prefix are not used with SNMP", p)
+				if r.URL != "" || r.Body != "" || r.Auth != nil || len(r.Headers) > 0 || r.Include != "" || r.Prefix != "" || len(r.Follow) > 0 {
+					fail("%s: url, body, auth, headers, include, prefix and follow are not used with SNMP", p)
 				}
 				if len(r.Metrics) == 0 {
 					fail("%s.metrics: at least one metric", p)
@@ -540,8 +545,8 @@ func (m *Manifest) Validate() error {
 				fail("%s.snmp: only with format snmp", p)
 			}
 			if r.Format == "nut" {
-				if r.URL != "" || r.Method != "" || r.Body != "" || r.Auth != nil || len(r.Headers) > 0 || r.Insecure != "" || r.Include != "" || r.Prefix != "" {
-					fail("%s: url, method, body, auth, headers, insecureTLS, include and prefix are not used with NUT", p)
+				if r.URL != "" || r.Method != "" || r.Body != "" || r.Auth != nil || len(r.Headers) > 0 || r.Insecure != "" || r.Include != "" || r.Prefix != "" || len(r.Follow) > 0 {
+					fail("%s: url, method, body, auth, headers, insecureTLS, include, prefix and follow are not used with NUT", p)
 				}
 				if len(r.Metrics) == 0 {
 					fail("%s.metrics: at least one metric", p)
@@ -596,6 +601,19 @@ func (m *Manifest) Validate() error {
 				fail("%s.id: login and logout are reserved with device.collect.login", p)
 			}
 			validateCredentials(d, r, p, fail)
+			if len(r.Follow) > 0 {
+				if r.Format != "json" {
+					fail("%s.follow: only with format json", p)
+				}
+				if len(r.Follow) > maxFollowSteps {
+					fail("%s.follow: at most %d steps", p, maxFollowSteps)
+				}
+				for j, f := range r.Follow {
+					if strings.TrimSpace(f) == "" {
+						fail("%s.follow[%d]: path to a link or a list of links", p, j)
+					}
+				}
+			}
 			switch r.Format {
 			case "json", "xml", "text":
 				if len(r.Metrics) == 0 {

@@ -22,6 +22,7 @@ or upload the `.yaml` file there.
 | [proxmox-backup-server.yaml](proxmox-backup-server.yaml) | Proxmox Backup Server | API token (role Audit): datastore usage and forecast, failed backups, age of the last backup per group, GC/verify/sync/prune jobs, certificate |
 | [proxmox-ve.yaml](proxmox-ve.yaml) | Proxmox VE hosts and clusters | API token: nodes, VMs, LXC containers, storage, guests without backup |
 | [rabbitmq.yaml](rabbitmq.yaml) | RabbitMQ clusters | management API with a monitoring user: memory and disk alarms, nodes not running, network partitions, file descriptors, ready/unacknowledged messages per queue, queues without consumers |
+| [redfish-bmc.yaml](redfish-bmc.yaml) | Server hardware via the BMC (Dell iDRAC, HPE iLO, Lenovo XCC, Supermicro, Fujitsu iRMC, OpenBMC) | Redfish API with a read-only BMC user: health and power state, power supplies and redundancy, fans, temperatures with the BMC's thresholds, RAID controllers, drives, volumes, memory, BIOS and BMC firmware |
 | [snipe-it.yaml](snipe-it.yaml) | Snipe-IT asset management | REST API with a personal access token: assets by state, audits due/overdue, licenses with seats and expiry, expiring warranties |
 | [step-ca.yaml](step-ca.yaml) | smallstep step-ca | HTTPS API (no login): health, version, provisioners, response time |
 | [unifi-network.yaml](unifi-network.yaml) | UniFi Network (UniFi OS consoles) | official Network API with an API key: devices offline/disconnected/stuck, firmware updates, clients, WAN and internet status, ISP, gateway uptime, CPU and memory |
