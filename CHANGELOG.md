@@ -11,6 +11,8 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ## [Unreleased]
 
+## [0.1.34] - 2026-11-28
+
 ### Added
 
 - Extension packages: **Modbus TCP requests** (#62). A request with a `modbus` block reads coils, discrete inputs,
@@ -940,7 +942,8 @@ First published release. Container images: `ghcr.io/marcwoge/ironwatch-core` and
   `IRONWATCH_VERSION` (formerly only a build label), remove it: it would now select the images. To keep
   building from source, use `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
 
-[Unreleased]: https://github.com/marcwoge/infrastructure-monitoring/compare/v0.1.33...HEAD
+[Unreleased]: https://github.com/marcwoge/infrastructure-monitoring/compare/v0.1.34...HEAD
+[0.1.34]: https://github.com/marcwoge/infrastructure-monitoring/releases/tag/v0.1.34
 [0.1.33]: https://github.com/marcwoge/infrastructure-monitoring/releases/tag/v0.1.33
 [0.1.32]: https://github.com/marcwoge/infrastructure-monitoring/releases/tag/v0.1.32
 [0.1.31]: https://github.com/marcwoge/infrastructure-monitoring/releases/tag/v0.1.31
