@@ -1,0 +1,27 @@
+{
+  "ocs": {
+    "meta": {"status": "ok", "statuscode": 200, "message": "OK"},
+    "data": {
+      "nextcloud": {
+        "system": {
+          "version": "28.0.14.1",
+          "freespace": null,
+          "cpuload": false,
+          "cpunum": 2,
+          "mem_total": -1,
+          "mem_free": -1,
+          "apps": {"num_installed": 41, "num_updates_available": 0, "app_updates": []},
+          "update": {"lastupdatedat": 1795651200, "available": false}
+        },
+        "storage": {"num_users": 5, "num_files": 2345, "num_storages": 6},
+        "shares": {"num_shares": 0, "num_shares_link": 0, "num_shares_link_no_password": 0}
+      },
+      "server": {
+        "webserver": "nginx/1.26.2",
+        "php": {"version": "8.2.26", "memory_limit": 536870912, "opcache": [], "apcu": [], "extensions": null},
+        "database": {"type": "pgsql", "version": "16.6", "size": -1}
+      },
+      "activeUsers": {"last5minutes": 0, "last1hour": 1, "last24hours": 3}
+    }
+  }
+}

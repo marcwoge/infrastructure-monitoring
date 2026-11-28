@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: Nextcloud – status.php (version, maintenance mode, pending database upgrade) and the
+# serverinfo API (storage, users, apps with updates, PHP OPcache and APCu, database size).
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: nextcloud
+version: 1.0.0
+name: Nextcloud
+description:
+  en: Operation of a Nextcloud server – maintenance mode, pending database upgrade, version and available updates, free space, files, active users, PHP OPcache and APCu, database size.
+  de: Betrieb eines Nextcloud-Servers – Wartungsmodus, ausstehendes Datenbank-Upgrade, Version und verfügbare Updates, freier Speicher, Dateien, aktive Benutzer, PHP-OPcache und APCu, Datenbankgröße.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: service
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4 4 0 0 1-.6-7.95A6 6 0 0 1 17.7 9a4.5 4.5 0 0 1-.7 9Z"/><circle cx="8.5" cy="14" r="1.5"/><circle cx="12" cy="14" r="1.5"/><circle cx="15.5" cy="14" r="1.5"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Address, de: Adresse}
+      help: {en: "Address of Nextcloud, e.g. https://cloud.example.org (with the path if Nextcloud runs in a subdirectory)", de: "Adresse von Nextcloud, z. B. https://cloud.example.org (mit Pfad, wenn Nextcloud in einem Unterverzeichnis läuft)"}
+      default: https://cloud.example.org
+      required: true
+    - key: token
+      type: password
+      label: {en: Serverinfo token, de: Serverinfo-Token}
+      help:
+        en: "Recommended: the value set with occ config:app:set serverinfo token --value <random value>. It can only read the server information"
+        de: "Empfohlen: der mit occ config:app:set serverinfo token --value <Zufallswert> gesetzte Wert. Er kann nur die Serverinformationen lesen"
+    - key: username
+      type: text
+      label: {en: Administrator (without token), de: Administrator (ohne Token)}
+      help:
+        en: "Only if no token is set: an account in the group admin, signed in with an app password"
+        de: "Nur ohne Token: ein Konto der Gruppe admin, angemeldet mit einem App-Passwort"
+    - key: password
+      type: password
+      label: {en: App password, de: App-Passwort}
+      help:
+        en: "Created under Personal settings → Security → Devices & sessions"
+        de: "Angelegt unter Persönliche Einstellungen → Sicherheit → Geräte & Sitzungen"
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      default: "false"
+
+  collect:
+    interval: 60s
+    timeout: 20s
+    requests:
+      # public, no login: {"installed":true,"maintenance":false,"needsDbUpgrade":false,"version":"31.0.5.1",
+      # "versionstring":"31.0.5",…}; it answers in maintenance mode too, so it decides whether Nextcloud is up
+      - id: status
+        url: "{{url}}/status.php"
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: nextcloud_info, const: 1, labels: {version: versionstring, product: productname}}
+          - {name: nextcloud_installed, value: installed}
+          - {name: nextcloud_maintenance, value: maintenance}
+          - {name: nextcloud_db_upgrade_needed, value: needsDbUpgrade}
+      # serverinfo app (shipped with Nextcloud): NC-Token header, or Basic auth of an administrator when the token
+      # is empty. apps and update are only included with skipApps=false and skipUpdate=false. It fails in
+      # maintenance mode, so it is optional (alert serverinfo_failed).
+      - id: serverinfo
+        url: "{{url}}/ocs/v2.php/apps/serverinfo/api/v1/info?format=json&skipApps=false&skipUpdate=false"
+        headers: {NC-Token: "{{token}}", OCS-APIRequest: "true", Accept: application/json}
+        auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: nextcloud_server_info, const: 1, labels: {php: ocs.data.server.php.version, database: ocs.data.server.database.type, database_version: ocs.data.server.database.version, webserver: ocs.data.server.webserver}}
+          # free space of the data directory in bytes (null when unknown)
+          - {name: nextcloud_free_bytes, value: ocs.data.nextcloud.system.freespace, optional: true}
+          # memory and swap of the server in KiB (-1 when not available)
+          - {name: nextcloud_memory_total_bytes, value: ocs.data.nextcloud.system.mem_total, scale: 1024, optional: true}
+          - {name: nextcloud_memory_available_bytes, value: ocs.data.nextcloud.system.mem_free, scale: 1024, optional: true}
+          - {name: nextcloud_cpu_load1, value: "ocs.data.nextcloud.system.cpuload[0]", optional: true}
+          - {name: nextcloud_cpu_threads, value: ocs.data.nextcloud.system.cpunum, optional: true}
+          # apps (skipApps=false): number of updates and one series per app with a newer version
+          - {name: nextcloud_apps_installed, value: ocs.data.nextcloud.system.apps.num_installed, optional: true}
+          - {name: nextcloud_app_updates_available, value: ocs.data.nextcloud.system.apps.num_updates_available, optional: true}
+          - {name: nextcloud_app_update_available, each: ocs.data.nextcloud.system.apps.app_updates, const: 1, labels: {app: $key, version: $value}}
+          # Nextcloud update (skipUpdate=false); lastupdatedat is the last update check (Unix time)
+          - {name: nextcloud_update_available, value: ocs.data.nextcloud.system.update.available, labels: {version: ocs.data.nextcloud.system.update.available_version}, optional: true}
+          - {name: nextcloud_update_check_timestamp_seconds, value: ocs.data.nextcloud.system.update.lastupdatedat, optional: true}
+          # counts cached by Nextcloud (refreshed by background jobs)
+          - {name: nextcloud_users, value: ocs.data.nextcloud.storage.num_users}
+          - {name: nextcloud_users_disabled, value: ocs.data.nextcloud.storage.num_disabled_users, optional: true}
+          - {name: nextcloud_files, value: ocs.data.nextcloud.storage.num_files}
+          - {name: nextcloud_storages, value: ocs.data.nextcloud.storage.num_storages, optional: true}
+          - {name: nextcloud_shares, value: ocs.data.nextcloud.shares.num_shares, optional: true}
+          - {name: nextcloud_shares_link, value: ocs.data.nextcloud.shares.num_shares_link, optional: true}
+          - {name: nextcloud_shares_link_no_password, value: ocs.data.nextcloud.shares.num_shares_link_no_password, optional: true}
+          # users who logged in within the period
+          - {name: nextcloud_active_users_5m, value: ocs.data.activeUsers.last5minutes}
+          - {name: nextcloud_active_users_1h, value: ocs.data.activeUsers.last1hour}
+          - {name: nextcloud_active_users_24h, value: ocs.data.activeUsers.last24hours}
+          # bytes, -1 when the size cannot be determined
+          - {name: nextcloud_database_size_bytes, value: ocs.data.server.database.size, optional: true}
+          - {name: nextcloud_php_memory_limit_bytes, value: ocs.data.server.php.memory_limit, optional: true}
+          # PHP OPcache (opcache_get_status; empty without the extension)
+          - {name: nextcloud_opcache_enabled, value: ocs.data.server.php.opcache.opcache_enabled, optional: true}
+          - {name: nextcloud_opcache_full, value: ocs.data.server.php.opcache.cache_full, optional: true}
+          - {name: nextcloud_opcache_used_bytes, value: ocs.data.server.php.opcache.memory_usage.used_memory, optional: true}
+          - {name: nextcloud_opcache_free_bytes, value: ocs.data.server.php.opcache.memory_usage.free_memory, optional: true}
+          - {name: nextcloud_opcache_wasted_bytes, value: ocs.data.server.php.opcache.memory_usage.wasted_memory, optional: true}
+          - {name: nextcloud_opcache_hit_ratio, value: ocs.data.server.php.opcache.opcache_statistics.opcache_hit_rate, optional: true}
+          - {name: nextcloud_opcache_interned_strings_used_bytes, value: ocs.data.server.php.opcache.interned_strings_usage.used_memory, optional: true}
+          - {name: nextcloud_opcache_interned_strings_size_bytes, value: ocs.data.server.php.opcache.interned_strings_usage.buffer_size, optional: true}
+          # APCu shared memory (apcu_sma_info; empty without the extension)
+          - {name: nextcloud_apcu_segments, value: ocs.data.server.php.apcu.sma.num_seg, optional: true}
+          - {name: nextcloud_apcu_segment_size_bytes, value: ocs.data.server.php.apcu.sma.seg_size, optional: true}
+          - {name: nextcloud_apcu_free_bytes, value: ocs.data.server.php.apcu.sma.avail_mem, optional: true}
+
+  views:
+    facts:
+      - {label: {en: Version, de: Version}, query: nextcloud_info, field: version}
+      - {label: {en: Maintenance mode, de: Wartungsmodus}, query: nextcloud_maintenance, unit: "map:0=off,1=on"}
+      - {label: {en: Database upgrade needed, de: Datenbank-Upgrade nötig}, query: nextcloud_db_upgrade_needed, unit: "map:0=no,1=yes"}
+      - {label: {en: Update available, de: Update verfügbar}, query: nextcloud_update_available, field: version}
+      - {label: {en: App updates, de: App-Updates}, query: nextcloud_app_updates_available, unit: count}
+      - {label: {en: Free space, de: Freier Speicher}, query: nextcloud_free_bytes, unit: bytes}
+      - {label: {en: Users, de: Benutzer}, query: nextcloud_users, unit: count}
+      - {label: {en: Active users (5 min), de: Aktive Benutzer (5 min)}, query: nextcloud_active_users_5m, unit: count}
+      - {label: {en: Active users (24 h), de: Aktive Benutzer (24 h)}, query: nextcloud_active_users_24h, unit: count}
+      - {label: {en: Files, de: Dateien}, query: nextcloud_files, unit: count}
+      - {label: {en: Database size, de: Datenbankgröße}, query: nextcloud_database_size_bytes >= 0, unit: bytes}
+      - {label: {en: OPcache fill level, de: OPcache-Füllstand}, query: "100 * (nextcloud_opcache_used_bytes + nextcloud_opcache_wasted_bytes) / (nextcloud_opcache_used_bytes + nextcloud_opcache_free_bytes + nextcloud_opcache_wasted_bytes)", unit: "%"}
+      - {label: {en: APCu fill level, de: APCu-Füllstand}, query: "100 * (1 - nextcloud_apcu_free_bytes / (nextcloud_apcu_segments * nextcloud_apcu_segment_size_bytes))", unit: "%"}
+      - {label: {en: Last update check, de: Letzte Update-Prüfung}, query: time() - nextcloud_update_check_timestamp_seconds, unit: duration}
+      - {label: {en: PHP, de: PHP}, query: nextcloud_server_info, field: php}
+      - {label: {en: Database, de: Datenbank}, query: nextcloud_server_info, field: database}
+    charts:
+      - id: active_users
+        title: {en: Active users, de: Aktive Benutzer}
+        unit: count
+        series:
+          - {name: {en: 5 minutes, de: 5 Minuten}, query: nextcloud_active_users_5m}
+          - {name: {en: 1 hour, de: 1 Stunde}, query: nextcloud_active_users_1h}
+          - {name: {en: 24 hours, de: 24 Stunden}, query: nextcloud_active_users_24h}
+      - id: storage
+        title: {en: Storage, de: Speicher}
+        unit: bytes
+        series:
+          - {name: {en: Free space, de: Freier Speicher}, query: nextcloud_free_bytes}
+          - {name: {en: Database, de: Datenbank}, query: nextcloud_database_size_bytes >= 0}
+      - id: files
+        title: {en: Files, de: Dateien}
+        unit: count
+        series: [{name: {en: Files, de: Dateien}, query: nextcloud_files}]
+      - id: php_cache
+        title: {en: PHP caches, de: PHP-Caches}
+        unit: "%"
+        series:
+          - {name: {en: OPcache, de: OPcache}, query: "100 * (nextcloud_opcache_used_bytes + nextcloud_opcache_wasted_bytes) / (nextcloud_opcache_used_bytes + nextcloud_opcache_free_bytes + nextcloud_opcache_wasted_bytes)"}
+          - {name: {en: OPcache strings, de: OPcache-Strings}, query: "100 * nextcloud_opcache_interned_strings_used_bytes / nextcloud_opcache_interned_strings_size_bytes"}
+          - {name: {en: APCu, de: APCu}, query: "100 * (1 - nextcloud_apcu_free_bytes / (nextcloud_apcu_segments * nextcloud_apcu_segment_size_bytes))"}
+      - id: server
+        title: {en: Server, de: Server}
+        unit: "%"
+        series:
+          - {name: {en: CPU load per thread, de: CPU-Last je Thread}, query: 100 * nextcloud_cpu_load1 / nextcloud_cpu_threads}
+          - {name: {en: Memory used, de: Speicher belegt}, query: "100 * (1 - nextcloud_memory_available_bytes / (nextcloud_memory_total_bytes > 0))"}
+
+  alerts:
+    - id: down
+      name: {en: Nextcloud unreachable, de: Nextcloud nicht erreichbar}
+      message: {en: "{host}: status.php does not answer", de: "{host}: status.php antwortet nicht"}
+      query: 'min by (tenant, site, host) (up{extension="nextcloud"})'
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 3m
+    - id: maintenance
+      name: {en: Nextcloud in maintenance mode, de: Nextcloud im Wartungsmodus}
+      message: {en: "{host}: maintenance mode is on – users cannot work", de: "{host}: Der Wartungsmodus ist eingeschaltet – Benutzer können nicht arbeiten"}
+      query: max by (tenant, site, host) (nextcloud_maintenance)
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 15m
+    - id: db_upgrade
+      name: {en: Nextcloud database upgrade needed, de: Nextcloud-Datenbank-Upgrade nötig}
+      message: {en: "{host}: the code is newer than the database – run occ upgrade", de: "{host}: Der Code ist neuer als die Datenbank – occ upgrade ausführen"}
+      query: max by (tenant, site, host) (nextcloud_db_upgrade_needed)
+      condition: above
+      threshold: 0
+      severity: critical
+      for: 5m
+    - id: serverinfo_failed
+      name: {en: Nextcloud server information not readable, de: Nextcloud-Serverinformationen nicht lesbar}
+      message: {en: "{host}: the serverinfo API refuses the token or app password, or the app is disabled", de: "{host}: Die Serverinfo-API lehnt Token oder App-Passwort ab, oder die App ist abgeschaltet"}
+      query: 'max by (tenant, site, host) (nextcloud_maintenance == bool 0) unless on (tenant, site, host) max by (tenant, site, host) (nextcloud_users)'
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 15m
+    - id: free_space
+      name: {en: Nextcloud storage almost full, de: Nextcloud-Speicher fast voll}
+      message: {en: "{host}: only {value} free in the data directory", de: "{host}: Nur noch {value} frei im Datenverzeichnis"}
+      query: min by (tenant, site, host) (nextcloud_free_bytes)
+      condition: below
+      threshold: 10737418240
+      unit: bytes
+      severity: warning
+      for: 15m
+    - id: opcache_full
+      name: {en: Nextcloud OPcache almost full, de: Nextcloud-OPcache fast voll}
+      message: {en: "{host}: PHP OPcache is {value} full – raise opcache.memory_consumption", de: "{host}: Der PHP-OPcache ist zu {value} belegt – opcache.memory_consumption erhöhen"}
+      query: 'max by (tenant, site, host) (100 * (nextcloud_opcache_used_bytes + nextcloud_opcache_wasted_bytes) / (nextcloud_opcache_used_bytes + nextcloud_opcache_free_bytes + nextcloud_opcache_wasted_bytes) or 100 * nextcloud_opcache_full)'
+      condition: above
+      threshold: 90
+      unit: "%"
+      severity: warning
+      for: 30m
+    - id: update_check_stale
+      name: {en: Nextcloud update check stale, de: Nextcloud-Update-Prüfung veraltet}
+      message: {en: "{host}: Nextcloud last checked for updates {value} ago – are background jobs (cron) running?", de: "{host}: Nextcloud hat zuletzt vor {value} nach Updates gesucht – laufen die Hintergrundjobs (Cron)?"}
+      query: max by (tenant, site, host) ((time() - nextcloud_update_check_timestamp_seconds) / 3600)
+      condition: above
+      threshold: 72
+      unit: h
+      severity: warning
+      for: 1h
+      disabled: true
+    - id: update_available
+      name: {en: Nextcloud update available, de: Nextcloud-Update verfügbar}
+      message: {en: "{host}: Nextcloud {subject} is available", de: "{host}: Nextcloud {subject} ist verfügbar"}
+      query: max by (tenant, site, host, version) (nextcloud_update_available)
+      subject: version
+      condition: above
+      threshold: 0
+      severity: info
+      for: 1h
+    - id: app_updates
+      name: {en: Nextcloud app updates available, de: Nextcloud-App-Updates verfügbar}
+      message: {en: "{host}: {value} apps have updates", de: "{host}: Für {value} Apps gibt es Updates"}
+      query: max by (tenant, site, host) (nextcloud_app_updates_available)
+      condition: above
+      threshold: 0
+      unit: count
+      severity: info
+      for: 1h
