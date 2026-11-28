@@ -217,7 +217,7 @@ services:
   # no published port, no capabilities. (security review M5)
   docker-socket-proxy:
     <<: *hardening
-    image: tecnativa/docker-socket-proxy:0.3.0
+    image: tecnativa/docker-socket-proxy:3.4
     cap_drop: [ALL]
     restart: unless-stopped
     environment:
