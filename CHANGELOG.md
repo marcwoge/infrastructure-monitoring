@@ -43,9 +43,6 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   paths on the same instance, each document once per poll, at most 6 steps and 200 documents per request. Site
   collectors need 0.1.34 for packages that use it. See [Extensions → Following links](docs/en/extensions.md#following-links).
 
-### Upgrade notes
-
-- Site collectors need version 0.1.34 or later for packages with Modbus requests.
 - Notification channel **Ticket system** (#23): opens one ticket per incident in **Zammad** (REST, access token;
   group, customer, priority from the severity) or **GLPI** (REST API with user token and optional app token; entity,
   category, urgency from the severity). Alerts joining the incident are added as notes (articles, follow-ups); on the
@@ -57,6 +54,10 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   ticket is only touched on the helpdesk it was opened on. The test button opens a test ticket and closes it again. Jira, Freshdesk and Redmine are not built in:
   the webhook channel has no templates, so it cannot produce their request formats. See
   [Administration → Ticket systems](docs/en/administration.md#ticket-systems).
+
+### Upgrade notes
+
+- Site collectors need version 0.1.34 or later for packages with Modbus requests.
 
 ## [0.1.33] - 2026-11-28
 
