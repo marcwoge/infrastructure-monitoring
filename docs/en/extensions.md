@@ -988,10 +988,11 @@ sessions (`X-Auth-Token`) are not used yet. A poll reads 20–60 documents and r
 slowly, so the time limit is 90 seconds.
 
 Alerts: *server hardware critical* (health rollup of the system), *power supply failed*, *power supply redundancy
-lost*, *fan failed* (health critical or the reading at or below the BMC's lower critical threshold), *temperature
-critical* (reading at or above the BMC's critical threshold, or health critical for sensors without that threshold),
+lost* (only redundancy groups in state `Enabled`), *fan failed* (health critical, or the reading of a present fan at
+or below the BMC's lower critical threshold; not while the server is switched off), *temperature critical* (health
+critical, or the reading at or above the upper or at or below the lower critical threshold of the BMC),
 *drive failed* and *volume degraded* (degraded or failed virtual disk) are critical. Further *power supply warning*
-(10 minutes, e.g. no input power), *fan redundancy lost*, *temperature high* (above the BMC's warning threshold for
+(10 minutes, e.g. no input power), *fan redundancy lost* (groups in state `Enabled`), *temperature high* (above the BMC's warning threshold for
 10 minutes), *drive degraded or failure predicted*, *storage controller not OK* and *memory not OK*. A BMC that does
 not answer fires the general *device not responding* rule. Empty bays (state `Absent`) are ignored.
 

@@ -1019,11 +1019,12 @@ Redfish-Sitzungen (`X-Auth-Token`) werden noch nicht genutzt. Ein Durchlauf lies
 3 Minuten; BMCs antworten langsam, daher beträgt das Zeitlimit 90 Sekunden.
 
 Alarme: *Server-Hardware kritisch* (Gesamtzustand des Systems), *Netzteil ausgefallen*, *Netzteil-Redundanz
-verloren*, *Lüfter defekt* (Zustand kritisch oder Drehzahl an oder unter der unteren kritischen Schwelle des BMC),
-*Temperatur kritisch* (Messwert an oder über der kritischen Schwelle des BMC, bei Sensoren ohne diese Schwelle
-Zustand kritisch), *Laufwerk ausgefallen* und *Volume beeinträchtigt* (beeinträchtigtes oder ausgefallenes
+verloren* (nur Redundanzgruppen im Zustand `Enabled`), *Lüfter defekt* (Zustand kritisch oder Drehzahl eines
+vorhandenen Lüfters an oder unter der unteren kritischen Schwelle des BMC; nicht bei ausgeschaltetem Server),
+*Temperatur kritisch* (Zustand kritisch oder Messwert an oder über der oberen bzw. an oder unter der unteren
+kritischen Schwelle des BMC), *Laufwerk ausgefallen* und *Volume beeinträchtigt* (beeinträchtigtes oder ausgefallenes
 virtuelles Laufwerk) sind kritisch. Dazu *Netzteil mit Warnung* (10 Minuten, z. B. keine Eingangsspannung),
-*Lüfter-Redundanz verloren*, *Temperatur hoch* (10 Minuten über der Warnschwelle des BMC), *Laufwerk beeinträchtigt
+*Lüfter-Redundanz verloren* (Gruppen im Zustand `Enabled`), *Temperatur hoch* (10 Minuten über der Warnschwelle des BMC), *Laufwerk beeinträchtigt
 oder Ausfall vorhergesagt*, *Speicher-Controller nicht in Ordnung* und *Arbeitsspeicher nicht in Ordnung*. Ein BMC,
 der nicht antwortet, löst die allgemeine Regel *Gerät antwortet nicht* aus. Leere Schächte (Zustand `Absent`)
 werden ignoriert.

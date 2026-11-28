@@ -109,12 +109,14 @@ device:
           - {name: redfish_psu_capacity_watts, each: PowerSupplies, value: PowerCapacityWatts, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, psu: Name}}
           - {name: redfish_psu_output_watts, each: PowerSupplies, value: LastPowerOutputWatts, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, psu: Name}}
           - {name: redfish_psu_input_voltage, each: PowerSupplies, value: LineInputVoltage, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, psu: Name}}
+          # State Disabled/UnavailableOffline: a group that is switched off or not redundant by design
+          # (e.g. a single power supply) – the alert only looks at Enabled groups
           - name: redfish_power_redundancy_health
             each: Redundancy
             value: Status.Health
             map: {OK: 0, Warning: 1, Critical: 2}
             optional: true
-            labels: {chassis: $parent.$parent.Id, member: MemberId, group: Name, mode: Mode}
+            labels: {chassis: $parent.$parent.Id, member: MemberId, group: Name, mode: Mode, state: Status.State}
           - {name: redfish_power_consumed_watts, each: PowerControl, value: PowerConsumedWatts, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId}}
 
       # /Chassis → each chassis → Thermal: temperatures with thresholds, fans and their redundancy
@@ -130,15 +132,16 @@ device:
           - {name: redfish_temperature_upper_warning_celsius, each: Temperatures, value: UpperThresholdNonCritical, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, sensor: Name, context: PhysicalContext}}
           - {name: redfish_temperature_upper_critical_celsius, each: Temperatures, value: UpperThresholdCritical, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, sensor: Name, context: PhysicalContext}}
           - {name: redfish_temperature_upper_fatal_celsius, each: Temperatures, value: UpperThresholdFatal, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, sensor: Name, context: PhysicalContext}}
+          - {name: redfish_temperature_lower_critical_celsius, each: Temperatures, value: LowerThresholdCritical, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, sensor: Name, context: PhysicalContext}}
           - name: redfish_temperature_health
             each: Temperatures
             value: Status.Health
             map: {OK: 0, Warning: 1, Critical: 2}
             optional: true
-            labels: {chassis: $parent.$parent.Id, member: MemberId, sensor: Name, context: PhysicalContext}
+            labels: {chassis: $parent.$parent.Id, member: MemberId, sensor: Name, context: PhysicalContext, state: Status.State}
           # Reading in ReadingUnits (RPM or Percent)
-          - {name: redfish_fan_reading, each: Fans, value: Reading, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, fan: Name, unit: ReadingUnits}}
-          - {name: redfish_fan_lower_critical, each: Fans, value: LowerThresholdCritical, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, fan: Name, unit: ReadingUnits}}
+          - {name: redfish_fan_reading, each: Fans, value: Reading, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, fan: Name, unit: ReadingUnits, state: Status.State}}
+          - {name: redfish_fan_lower_critical, each: Fans, value: LowerThresholdCritical, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, fan: Name, unit: ReadingUnits, state: Status.State}}
           - name: redfish_fan_health
             each: Fans
             value: Status.Health
@@ -150,7 +153,7 @@ device:
             value: Status.Health
             map: {OK: 0, Warning: 1, Critical: 2}
             optional: true
-            labels: {chassis: $parent.$parent.Id, member: MemberId, group: Name, mode: Mode}
+            labels: {chassis: $parent.$parent.Id, member: MemberId, group: Name, mode: Mode, state: Status.State}
 
       # /Systems → system → Storage → each storage subsystem (RAID controller, NVMe, SW RAID)
       - id: storage
@@ -277,7 +280,7 @@ device:
     - id: psu_redundancy_lost
       name: {en: Power supply redundancy lost, de: Netzteil-Redundanz verloren}
       message: {en: "{host}: power supply redundancy {subject} is lost – one more failure switches the server off", de: "{host}: Netzteil-Redundanz {subject} ist verloren – ein weiterer Ausfall schaltet den Server ab"}
-      query: max by (tenant, site, host, chassis, member, group) (redfish_power_redundancy_health)
+      query: max by (tenant, site, host, chassis, member, group) (redfish_power_redundancy_health{state="Enabled"})
       subject: group
       condition: above
       threshold: 0
@@ -285,8 +288,14 @@ device:
     - id: fan_failed
       name: {en: Fan failed, de: Lüfter defekt}
       message: {en: "{host}: fan {subject} has failed", de: "{host}: Lüfter {subject} ist defekt"}
-      # Critical, or the reading at or below the BMC's lower critical threshold
-      query: max by (tenant, site, host, chassis, member, fan) ((redfish_fan_health{state!="Absent"} == bool 2) or (redfish_fan_reading <= bool redfish_fan_lower_critical))
+      # Health Critical, or the reading of a fan that is present and on (State Enabled) at or below the BMC's
+      # lower critical threshold. The "cond" label keeps both conditions apart, so "or" drops neither of them.
+      # A server that is switched off (fans stand still) does not count.
+      query: >-
+        max by (tenant, site, host, chassis, member, fan) (
+          label_replace(redfish_fan_health{state!="Absent"} == bool 2, "cond", "health", "", "")
+          or label_replace(redfish_fan_reading{state="Enabled"} <= bool redfish_fan_lower_critical{state="Enabled"}, "cond", "reading", "", "")
+        ) unless on (tenant, site, host) (max by (tenant, site, host) (redfish_system_power_on) == 0)
       subject: fan
       condition: above
       threshold: 0
@@ -294,16 +303,22 @@ device:
     - id: fan_redundancy_lost
       name: {en: Fan redundancy lost, de: Lüfter-Redundanz verloren}
       message: {en: "{host}: fan redundancy {subject} is lost", de: "{host}: Lüfter-Redundanz {subject} ist verloren"}
-      query: max by (tenant, site, host, chassis, member, group) (redfish_fan_redundancy_health)
+      query: max by (tenant, site, host, chassis, member, group) (redfish_fan_redundancy_health{state="Enabled"})
       subject: group
       condition: above
       threshold: 0
       severity: warning
     - id: temperature_critical
       name: {en: Temperature critical, de: Temperatur kritisch}
-      message: {en: "{host}: temperature sensor {subject} has reached the BMC's critical threshold", de: "{host}: Temperatursensor {subject} hat die kritische Schwelle des BMC erreicht"}
-      # reading at or above UpperThresholdCritical; sensors without that threshold: Health Critical
-      query: max by (tenant, site, host, chassis, member, sensor) ((redfish_temperature_celsius >= bool redfish_temperature_upper_critical_celsius) or (redfish_temperature_health == bool 2))
+      message: {en: "{host}: temperature sensor {subject} is critical (BMC state or critical threshold reached)", de: "{host}: Temperatursensor {subject} ist kritisch (Zustand im BMC oder kritische Schwelle erreicht)"}
+      # Health Critical, or the reading at or above UpperThresholdCritical or at or below LowerThresholdCritical
+      # (where the BMC has them). The "cond" label keeps the conditions apart, so "or" drops none of them.
+      query: >-
+        max by (tenant, site, host, chassis, member, sensor) (
+          label_replace(redfish_temperature_health{state!="Absent"} == bool 2, "cond", "health", "", "")
+          or label_replace(redfish_temperature_celsius >= bool redfish_temperature_upper_critical_celsius, "cond", "upper", "", "")
+          or label_replace(redfish_temperature_celsius <= bool redfish_temperature_lower_critical_celsius, "cond", "lower", "", "")
+        )
       subject: sensor
       condition: above
       threshold: 0

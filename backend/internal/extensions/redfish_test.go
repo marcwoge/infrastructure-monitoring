@@ -181,10 +181,49 @@ func TestRedfishPackageLocalStorage(t *testing.T) {
 // Failures as BMCs report them: a failed power supply, lost redundancy, a failed fan, a hot
 // sensor, a failed and a predicted-to-fail drive and a degraded volume.
 func TestRedfishPackageFailures(t *testing.T) {
+	srv, _ := redfishServer(t, "public-tower", redfishFailures())
+	d := loadPackage(t, "redfish-bmc.yaml")
+	res := Poll(context.Background(), d, redfishValues(srv))
+	if !res.Up {
+		t.Fatalf("down: %+v", res.Requests)
+	}
+	checkSamples(t, res, []sampleCheck{
+		{"redfish_psu_health", []string{"psu", "Power Supply Bay 2", "state", "UnavailableOffline"}, 2},
+		{"redfish_power_redundancy_health", []string{"group", "PowerSupply Redundancy Group 1", "state", "Enabled"}, 2},
+		{"redfish_fan_reading", []string{"fan", "BaseBoard System Fan Backup", "state", "Enabled"}, 0},
+		{"redfish_fan_lower_critical", []string{"fan", "BaseBoard System Fan Backup", "state", "Enabled"}, 500},
+		{"redfish_temperature_celsius", []string{"sensor", "Chassis Intake Temp"}, 44},
+		{"redfish_drive_health", []string{"id", "Disk-1-2"}, 2},
+		{"redfish_drive_failure_predicted", []string{"id", "Disk-2-1"}, 1},
+		{"redfish_volume_health", []string{"id", "Secondary"}, 1},
+	})
+}
+
+// replaceAfter replaces the first old after marker (the next field of that member).
+func replaceAfter(s, marker, old, new string) string {
+	k := strings.Index(s, marker)
+	if k < 0 {
+		return s
+	}
+	return s[:k] + strings.Replace(s[k:], old, new, 1)
+}
+
+// replaceLast replaces the last old (the redundancy group comes last in Power and Thermal).
+func replaceLast(s, old, new string) string {
+	i := strings.LastIndex(s, old)
+	if i < 0 {
+		return s
+	}
+	return s[:i] + new + s[i+len(old):]
+}
+
+// redfishFailures: a failed power supply, lost redundancy, a stopped fan, a hot sensor, a failed
+// and a predicted-to-fail drive and a degraded volume.
+func redfishFailures() map[string]func(string) string {
 	health := func(old, new string) func(string) string {
 		return func(s string) string { return strings.Replace(s, old, new, 1) }
 	}
-	srv, _ := redfishServer(t, "public-tower", map[string]func(string) string{
+	return map[string]func(string) string{
 		"/redfish/v1/Chassis/Tower/Power": func(s string) string {
 			// bay 2: no input power; the redundancy group is lost
 			k := strings.Index(s, `"Power Supply Bay 2"`)
@@ -200,21 +239,65 @@ func TestRedfishPackageFailures(t *testing.T) {
 		"/redfish/v1/Chassis/Tower/Drives/Disk-1-2":                                health(`"Health": "OK"`, `"Health": "Critical"`),
 		"/redfish/v1/Chassis/Tower/Drives/Disk-2-1":                                health(`"Status": {`, `"FailurePredicted": true, "Status": {`),
 		"/redfish/v1/Systems/437XR1238R2/Storage/RAIDIntegrated/Volumes/Secondary": health(`"Health": "OK"`, `"Health": "Warning"`),
-	})
+	}
+}
+
+// redfishQuirks: states that must not raise alarms by themselves – an empty fan bay that reads 0
+// below its threshold, a fan redundancy group that is switched off and a power redundancy group
+// that is not redundant by design (both Warning) – plus two critical sensors the alert must see:
+// CPU1 with Health Critical below its threshold, the intake below its lower critical threshold.
+func redfishQuirks() map[string]func(string) string {
+	return map[string]func(string) string{
+		"/redfish/v1/Chassis/Tower/Power": func(s string) string {
+			s = replaceLast(s, `"State": "Enabled"`, `"State": "UnavailableOffline"`)
+			return replaceLast(s, `"Health": "OK"`, `"Health": "Warning"`)
+		},
+		"/redfish/v1/Chassis/Tower/Thermal": func(s string) string {
+			s = replaceAfter(s, `"BaseBoard System Fan Backup"`, `"State": "Enabled"`, `"State": "Absent"`)
+			s = strings.Replace(s, `"Reading": 2050,`, `"Reading": 0, "LowerThresholdCritical": 500,`, 1)
+			s = replaceLast(s, `"State": "Enabled"`, `"State": "Disabled"`)
+			s = replaceLast(s, `"Health": "OK"`, `"Health": "Warning"`)
+			s = replaceAfter(s, `"CPU1 Temp"`, `"Health": "OK"`, `"Health": "Critical"`)
+			return strings.Replace(s, `"ReadingCelsius": 25,`, `"ReadingCelsius": 3,`, 1)
+		},
+	}
+}
+
+// redfishPoweredOff: the server is off and its fans stand still below their threshold.
+func redfishPoweredOff() map[string]func(string) string {
+	return map[string]func(string) string{
+		"/redfish/v1/Systems/437XR1238R2": func(s string) string {
+			return strings.Replace(s, `"PowerState": "On"`, `"PowerState": "Off"`, 1)
+		},
+		"/redfish/v1/Chassis/Tower/Thermal": func(s string) string {
+			s = strings.Replace(s, `"Reading": 2100,`, `"Reading": 0, "LowerThresholdCritical": 500,`, 1)
+			return strings.Replace(s, `"Reading": 2050,`, `"Reading": 0, "LowerThresholdCritical": 500,`, 1)
+		},
+	}
+}
+
+func TestRedfishPackageQuirks(t *testing.T) {
+	srv, _ := redfishServer(t, "public-tower", redfishQuirks())
 	d := loadPackage(t, "redfish-bmc.yaml")
 	res := Poll(context.Background(), d, redfishValues(srv))
-	if !res.Up {
-		t.Fatalf("down: %+v", res.Requests)
-	}
+	requireClean(t, res)
 	checkSamples(t, res, []sampleCheck{
-		{"redfish_psu_health", []string{"psu", "Power Supply Bay 2", "state", "UnavailableOffline"}, 2},
-		{"redfish_power_redundancy_health", []string{"group", "PowerSupply Redundancy Group 1"}, 2},
-		{"redfish_fan_reading", []string{"fan", "BaseBoard System Fan Backup"}, 0},
-		{"redfish_fan_lower_critical", []string{"fan", "BaseBoard System Fan Backup"}, 500},
-		{"redfish_temperature_celsius", []string{"sensor", "Chassis Intake Temp"}, 44},
-		{"redfish_drive_health", []string{"id", "Disk-1-2"}, 2},
-		{"redfish_drive_failure_predicted", []string{"id", "Disk-2-1"}, 1},
-		{"redfish_volume_health", []string{"id", "Secondary"}, 1},
+		{"redfish_fan_reading", []string{"fan", "BaseBoard System Fan Backup", "state", "Absent"}, 0},
+		{"redfish_fan_lower_critical", []string{"fan", "BaseBoard System Fan Backup", "state", "Absent"}, 500},
+		{"redfish_fan_redundancy_health", []string{"group", "BaseBoard System Fans", "state", "Disabled"}, 1},
+		{"redfish_power_redundancy_health", []string{"group", "PowerSupply Redundancy Group 1", "state", "UnavailableOffline"}, 1},
+		{"redfish_temperature_health", []string{"sensor", "CPU1 Temp", "state", "Enabled"}, 2},
+		{"redfish_temperature_celsius", []string{"sensor", "CPU1 Temp"}, 41},
+		{"redfish_temperature_celsius", []string{"sensor", "Chassis Intake Temp"}, 3},
+		{"redfish_temperature_lower_critical_celsius", []string{"sensor", "Chassis Intake Temp"}, 5},
+	})
+
+	srv, _ = redfishServer(t, "public-tower", redfishPoweredOff())
+	res = Poll(context.Background(), d, redfishValues(srv))
+	requireClean(t, res)
+	checkSamples(t, res, []sampleCheck{
+		{"redfish_system_power_on", []string{"state", "Off"}, 0},
+		{"redfish_fan_reading", []string{"fan", "BaseBoard System Fan", "state", "Enabled"}, 0},
 	})
 }
 
