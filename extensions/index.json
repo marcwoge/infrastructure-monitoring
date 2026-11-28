@@ -227,7 +227,7 @@
       "version": "1.0.0",
       "category": "hardware",
       "file": "redfish-bmc.yaml",
-      "sha256": "06053dc7b70645fd73ac68482c261b8923e06733516220e1e301f44d1b44db3d"
+      "sha256": "17fe8829bde21995ccbd6ad57e0edc917c145a327c0011e86a8aa8c13a2b5e29"
     },
     {
       "id": "snipe-it",
