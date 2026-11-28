@@ -200,10 +200,13 @@ ticket was closed, the ticket is reopened. The ticket number is shown at the inc
 - Several Ironwatch instances open only one ticket per incident. If the ticket system cannot be reached, the error
   is shown at the channel (*Last delivery*) and the ticket is opened again after 5 minutes while the incident is open
   and unacknowledged. First Ironwatch looks for the ticket of the earlier attempt by a reference (Zammad: tag
-  `ironwatch-…`, GLPI: external ID) – if only the answer got lost, no second ticket is opened. Searching tags needs
-  Elasticsearch in Zammad.
+  `ironwatch-…`, GLPI: external ID) – if only the answer got lost, no second ticket is opened. If the incident is
+  resolved meanwhile, a ticket found this way is closed; without a hit nothing is opened any more. Searching tags
+  needs Elasticsearch in Zammad: **without Elasticsearch, Zammad can end up with duplicate tickets when an answer
+  gets lost.**
 - Notes and all-clears that arrive while the ticket is still being opened wait and are written afterwards; what the
-  ticket system refuses is tried again after 5 minutes. A closed ticket counts as reopened only once the ticket
+  ticket system refuses is tried again every 5 minutes, for about an hour at most. Closing can be repeated: a ticket
+  that is closed already gets no second article or solution. A closed ticket counts as reopened only once the ticket
   system confirmed it.
 - A ticket belongs to the ticket system it was opened in. If the channel then points to another URL or system,
   Ironwatch no longer touches the old ticket; an incident still open gets a new ticket in the new system. Switching

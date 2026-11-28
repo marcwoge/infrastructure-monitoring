@@ -67,13 +67,29 @@ func newFakeZammad(t *testing.T) (*fakeZammad, *httptest.Server) {
 			}
 			_, _ = w.Write([]byte(`{}`))
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/tickets/search":
+			// like a full-text search: also tickets whose tag only resembles the query
+			q := strings.TrimSuffix(strings.TrimPrefix(r.URL.Query().Get("query"), `tags:"`), `"`)
 			var out []map[string]any
 			for id, tk := range z.tickets {
-				if r.URL.Query().Get("query") == `tags:"`+jsonString(tk["tags"])+`"` {
+				if strings.HasPrefix(jsonString(tk["tags"]), q) {
 					out = append(out, map[string]any{"id": json.Number(id), "number": "860" + id})
 				}
 			}
 			_ = json.NewEncoder(w).Encode(out)
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/tags":
+			tk := z.tickets[r.URL.Query().Get("o_id")]
+			if tk == nil {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"tags": []string{jsonString(tk["tags"])}})
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/tickets/"):
+			tk := z.tickets[strings.TrimPrefix(r.URL.Path, "/api/v1/tickets/")]
+			if tk == nil {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"state": tk["state"]})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -128,6 +144,10 @@ func TestZammadTicket(t *testing.T) {
 	if _, ok, err := tk.Find(ctx, "ironwatch-other"); err != nil || ok {
 		t.Fatalf("found a ticket of another reference: %v %v", ok, err)
 	}
+	// a search hit counts only with exactly this tag
+	if _, ok, err := tk.Find(ctx, "ironwatch-ref"); err != nil || ok {
+		t.Fatalf("took a search hit without the tag: %v %v", ok, err)
+	}
 
 	if err := tk.Note(ctx, ref.ID, Message{Title: "update", Body: "one more"}, false); err != nil {
 		t.Fatal(err)
@@ -137,6 +157,10 @@ func TestZammadTicket(t *testing.T) {
 	}
 	if z.tickets["10"]["state"] != "closed" || len(z.articles["10"]) != 3 || z.articles["10"][2]["body"] != "all clear" {
 		t.Fatalf("closed: %+v %+v", z.tickets["10"], z.articles["10"])
+	}
+	// closing again (an attempt whose outcome was not stored) adds nothing
+	if err := tk.Close(ctx, ref.ID, Message{Title: "resolved", Body: "all clear"}); err != nil || len(z.articles["10"]) != 3 {
+		t.Fatalf("closed twice: %v %+v", err, z.articles["10"])
 	}
 	if err := tk.Note(ctx, ref.ID, Message{Title: "again", Body: "back"}, true); err != nil {
 		t.Fatal(err)
@@ -247,6 +271,12 @@ func newFakeGLPI(t *testing.T) (*fakeGLPI, *httptest.Server) {
 			}
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`{"id":1}`))
+		case r.Method == http.MethodGet && len(parts) == 2 && parts[0] == "Ticket":
+			if g.tickets[parts[1]] == nil {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": json.Number(parts[1]), "status": g.tickets[parts[1]]["status"]})
 		case r.Method == http.MethodPut && len(parts) == 2 && parts[0] == "Ticket":
 			g.tickets[parts[1]]["status"] = in.Input["status"]
 			_, _ = w.Write([]byte(`[{"` + parts[1] + `":true,"message":""}]`))
@@ -303,6 +333,15 @@ func TestGLPITicket(t *testing.T) {
 	}
 	if g.tickets["1"]["status"] != 6.0 || len(g.followups["1"]) != 1 || len(g.solutions["1"]) != 1 {
 		t.Fatalf("closed: %+v %v %v", g.tickets["1"], g.followups, g.solutions)
+	}
+	// closing again is done without a second solution (GLPI would refuse it)
+	if err := tk.Close(ctx, ref.ID, Message{Body: "resolved"}); err != nil || len(g.solutions["1"]) != 1 {
+		t.Fatalf("closed twice: %v %v", err, g.solutions)
+	}
+	// solved but not closed (the status change failed before): only the status is set
+	g.tickets["1"]["status"] = 5.0
+	if err := tk.Close(ctx, ref.ID, Message{Body: "resolved"}); err != nil || len(g.solutions["1"]) != 1 || g.tickets["1"]["status"] != 6.0 {
+		t.Fatalf("solved ticket: %v %v %+v", err, g.solutions, g.tickets["1"])
 	}
 	// a closed ticket takes a follow-up only after it is reopened
 	if err := tk.Note(ctx, ref.ID, Message{Body: "again"}, true); err != nil {

@@ -84,6 +84,20 @@ func newHelpdesk(t *testing.T) (*helpdesk, string) {
 			_ = json.NewEncoder(w).Encode(out)
 			return
 		}
+		if r.Method == http.MethodGet {
+			// tags or state of a ticket
+			id, _ := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/api/v1/tickets/"))
+			if r.URL.Path == "/api/v1/tags" {
+				id, _ = strconv.Atoi(r.URL.Query().Get("o_id"))
+			}
+			if id < 1 || id > len(h.tickets) {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			tk := h.tickets[id-1]
+			_ = json.NewEncoder(w).Encode(map[string]any{"tags": []string{tk.tags}, "state": tk.state})
+			return
+		}
 		if h.failWrites {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -454,5 +468,96 @@ func TestIncidentTicketTargetChange(t *testing.T) {
 	f.eval()
 	if hA.requestCount() != seenA || hB.requestCount() != seenB {
 		t.Fatalf("all-clear sent to a foreign ticket: A %d→%d, B %d→%d", seenA, hA.requestCount(), seenB, hB.requestCount())
+	}
+}
+
+// The answer to "open ticket" got lost and the incident is resolved before the next attempt: the waiting all-clear
+// closes the ticket found by its reference. Without a ticket in the helpdesk nothing is opened and the claim goes.
+func TestIncidentTicketLostAnswerResolved(t *testing.T) {
+	f := incidentFixture(t)
+	h, url := newHelpdesk(t)
+	addTicketChannel(t, f, url, notify.OnResolveClose)
+	ctx := context.Background()
+
+	h.set(func(h *helpdesk) { h.loseAnswer = true })
+	f.setUsage(nil, map[string]float64{"srv-a": 97})
+	f.eval()
+	inc := *firstIncident(f, "srv-a")
+	h.set(func(h *helpdesk) { h.loseAnswer = false })
+	f.now = f.now.Add(time.Minute)
+	f.setUsage(nil, nil)
+	f.eval() // resolved: the all-clear waits at the claim
+	if tickets, _ := h.snapshot(); tickets[0].state != "new" {
+		t.Fatalf("closed without a known ticket: %+v", tickets[0])
+	}
+	f.now = f.now.Add(ticketRetryAfter)
+	f.eval()
+	tickets, creates := h.snapshot()
+	if len(tickets) != 1 || creates != 1 || tickets[0].state != "closed" {
+		t.Fatalf("not looked up and closed: %+v (%d attempts)", tickets, creates)
+	}
+	if list, _ := f.st.IncidentTickets(ctx, []int64{inc}); len(list) != 1 || list[0].TicketNumber != "86001" || list[0].ClosedAt == nil {
+		t.Fatalf("stored: %+v", list)
+	}
+
+	// the helpdesk opened nothing: nothing is opened for the resolved incident, the claim is removed
+	f.now = f.now.Add(time.Hour)
+	h.set(func(h *helpdesk) { h.fail = true })
+	f.setUsage(nil, map[string]float64{"srv-a": 97})
+	f.eval()
+	inc2 := *firstIncident(f, "srv-a")
+	h.set(func(h *helpdesk) { h.fail = false })
+	f.now = f.now.Add(time.Minute)
+	f.setUsage(nil, nil)
+	f.eval()
+	f.now = f.now.Add(ticketRetryAfter)
+	f.eval()
+	if tickets, creates = h.snapshot(); len(tickets) != 1 || creates != 2 {
+		t.Fatalf("opened a ticket for a resolved incident: %+v (%d attempts)", tickets, creates)
+	}
+	if list, _ := f.st.IncidentTickets(ctx, []int64{inc2}); len(list) != 0 {
+		t.Fatalf("claim left: %+v", list)
+	}
+}
+
+// Closing a ticket that is closed in the helpdesk already (an attempt whose outcome was not stored) adds nothing; a
+// note the helpdesk keeps refusing is given up after ticketMaxAttempts.
+func TestIncidentTicketIdempotentAndBounded(t *testing.T) {
+	f := incidentFixture(t)
+	h, url := newHelpdesk(t)
+	chID := addTicketChannel(t, f, url, notify.OnResolveClose)
+	ctx := context.Background()
+	inc := ticketIncidentFixture(t, f)
+	ch, _ := f.st.Channel(ctx, chID)
+	now := f.now
+	n := instance(f, &now)
+	opening := ticketMsg("opening")
+	n.ticketIncident(ctx, ch, inc, opening, &opening)
+
+	h.set(func(h *helpdesk) { h.tickets[0].state = "closed" }) // closed, but not recorded
+	n.ticketResolved(ctx, ch, inc, ticketMsg("all clear"))
+	tickets, _ := h.snapshot()
+	if len(tickets[0].articles) != 1 {
+		t.Fatalf("closed twice: %+v", tickets[0])
+	}
+	if list, _ := f.st.IncidentTickets(ctx, []int64{inc}); list[0].ClosedAt == nil {
+		t.Fatal("close not stored")
+	}
+
+	h.set(func(h *helpdesk) { h.failWrites = true })
+	again := ticketMsg("again")
+	n.ticketIncident(ctx, ch, inc, opening, &again)
+	for i := 0; i < ticketMaxAttempts+2; i++ {
+		now = now.Add(ticketRetryAfter)
+		n.FlushTickets(ctx)
+	}
+	if pending, _ := f.st.PendingIncidentTickets(ctx, now.Add(time.Hour)); len(pending) != 0 {
+		t.Fatalf("note retried forever: %+v", pending)
+	}
+	h.set(func(h *helpdesk) { h.failWrites = false })
+	now = now.Add(ticketRetryAfter)
+	n.FlushTickets(ctx)
+	if tickets, _ = h.snapshot(); len(tickets[0].articles) != 1 {
+		t.Fatalf("given-up note written: %+v", tickets[0])
 	}
 }

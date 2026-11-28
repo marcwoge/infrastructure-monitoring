@@ -82,7 +82,7 @@ func TestTicketChannel(t *testing.T) {
 	mu.Lock()
 	got := strings.Join(calls, ", ")
 	mu.Unlock()
-	if got != "POST /api/v1/tickets, PUT /api/v1/tickets/7" {
+	if got != "POST /api/v1/tickets, GET /api/v1/tickets/7, PUT /api/v1/tickets/7" {
 		t.Fatalf("calls: %s", got)
 	}
 

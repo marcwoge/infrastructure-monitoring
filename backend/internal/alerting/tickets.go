@@ -33,6 +33,10 @@ import (
 // ticketRetryAfter is how long a failed (or interrupted) attempt to open a ticket or write to it blocks the next one.
 const ticketRetryAfter = 5 * time.Minute
 
+// ticketMaxAttempts bounds the retries of a note or all-clear the helpdesk refuses, and the lookups of a ticket of a
+// resolved incident whose answer got lost (about an hour with ticketRetryAfter).
+const ticketMaxAttempts = 12
+
 // ticketTimeout bounds one ticket operation (GLPI needs up to four requests).
 const ticketTimeout = 60 * time.Second
 
@@ -204,6 +208,13 @@ func (n *Notifier) flushTicket(ctx context.Context, ch store.Channel, incidentID
 		return
 	}
 	closed := t.ClosedAt != nil
+	// the state after a helpdesk call that worked: a store error must not repeat the call (a second note)
+	setClosed := func(c bool) {
+		closed = c
+		if err := n.st.SetIncidentTicketClosed(ctx, incidentID, ch.ID, t.Ref, c, now); err != nil {
+			n.log.Warn("store ticket state failed", "channel", ch.Name, "incident", incidentID, "err", err)
+		}
+	}
 	done := 0
 	err = n.ticketOp(ctx, ch, func(ctx context.Context, tk notify.Ticketer, cfg notify.TicketConfig) error {
 		for _, op := range ops {
@@ -218,21 +229,16 @@ func (n *Notifier) flushTicket(ctx context.Context, ch store.Channel, incidentID
 					return err
 				}
 				if closed {
-					closed = false
-					if err := n.st.SetIncidentTicketClosed(ctx, incidentID, ch.ID, t.Ref, false, now); err != nil {
-						return err
-					}
+					setClosed(false)
 				}
 			case op.Kind == ticketResolve && closed:
 				// closed already: nothing to add
 			case op.Kind == ticketResolve && cfg.OnResolve == notify.OnResolveClose:
+				// Close is idempotent: a ticket closed by an earlier attempt counts as done
 				if err := tk.Close(ctx, t.TicketID, m); err != nil {
 					return err
 				}
-				closed = true
-				if err := n.st.SetIncidentTicketClosed(ctx, incidentID, ch.ID, t.Ref, true, now); err != nil {
-					return err
-				}
+				setClosed(true)
 			case op.Kind == ticketResolve && cfg.OnResolve == notify.OnResolveNote:
 				if err := tk.Note(ctx, t.TicketID, m, false); err != nil {
 					return err
@@ -242,20 +248,78 @@ func (n *Notifier) flushTicket(ctx context.Context, ch store.Channel, incidentID
 		}
 		return nil
 	})
-	if err != nil && done < len(ops) {
-		if rerr := n.st.ReturnTicketOps(ctx, incidentID, ch.ID, t.Ref, ops[done:], now.Add(ticketRetryAfter)); rerr != nil {
-			n.log.Warn("requeue ticket notes failed", "channel", ch.Name, "incident", incidentID, "err", rerr)
-		}
+	if err == nil || done >= len(ops) {
+		return
+	}
+	rest := slices.Clone(ops[done:])
+	rest[0].Attempts++
+	if rest[0].Attempts >= ticketMaxAttempts {
+		n.log.Warn("ticket note given up", "channel", ch.Name, "incident", incidentID, "kind", rest[0].Kind, "attempts", rest[0].Attempts)
+		rest = rest[1:]
+	}
+	if len(rest) == 0 {
+		return
+	}
+	if rerr := n.st.ReturnTicketOps(ctx, incidentID, ch.ID, t.Ref, rest, now.Add(ticketRetryAfter)); rerr != nil {
+		n.log.Warn("requeue ticket notes failed", "channel", ch.Name, "incident", incidentID, "err", rerr)
 	}
 }
 
-// FlushTickets writes the queued notes and all-clears whose retry is due (see flushTicket); called every cycle.
-func (n *Notifier) FlushTickets(ctx context.Context) {
-	list, err := n.st.PendingIncidentTickets(ctx, n.now())
-	if err != nil || len(list) == 0 {
-		if err != nil {
-			n.log.Warn("load pending tickets failed", "err", err)
+// lookupTicket handles the claim of a resolved incident whose ticket was not opened, with an all-clear (or notes)
+// waiting: the helpdesk may have opened it although the answer got lost. Found by its reference, the ticket is stored
+// and the waiting all-clear written; not found, nothing is opened for an incident that is over and the claim goes.
+// The lookup is given up after ticketMaxAttempts.
+func (n *Notifier) lookupTicket(ctx context.Context, ch store.Channel, incidentID int64) {
+	now := n.now()
+	claimed, retry, t, err := n.st.ClaimIncidentTicket(ctx, incidentID, ch.ID, notify.TicketTarget(ch.Config), notify.NewTicketReference(), now, now.Add(-ticketRetryAfter))
+	if err != nil || !claimed {
+		return
+	}
+	drop := func() {
+		if err := n.st.DropIncidentTicket(ctx, incidentID, ch.ID, t.Ref); err != nil {
+			n.log.Warn("drop ticket claim failed", "channel", ch.Name, "incident", incidentID, "err", err)
 		}
+	}
+	if !retry {
+		drop() // the channel points to another helpdesk now: the ticket of the old attempt is not looked for there
+		return
+	}
+	found := false
+	err = n.ticketOp(ctx, ch, func(ctx context.Context, tk notify.Ticketer, _ notify.TicketConfig) error {
+		ref, ok, err := tk.Find(ctx, t.Ref)
+		if err != nil || !ok {
+			return err
+		}
+		found = true
+		_, err = n.st.SetIncidentTicket(ctx, incidentID, ch.ID, t.Ref, ref.ID, ref.Number, now)
+		return err
+	})
+	switch {
+	case err == nil && found:
+		n.flushTicket(ctx, ch, incidentID)
+	case err == nil:
+		drop()
+	case t.Attempts >= ticketMaxAttempts:
+		n.log.Warn("ticket lookup given up", "channel", ch.Name, "incident", incidentID, "attempts", t.Attempts)
+		drop()
+	}
+}
+
+// FlushTickets writes the queued notes and all-clears whose retry is due (see flushTicket) and looks for tickets of
+// resolved incidents whose answer got lost (see lookupTicket); called every cycle.
+func (n *Notifier) FlushTickets(ctx context.Context) {
+	now := n.now()
+	list, err := n.st.PendingIncidentTickets(ctx, now)
+	if err != nil {
+		n.log.Warn("load pending tickets failed", "err", err)
+		return
+	}
+	unopened, err := n.st.UnopenedIncidentTickets(ctx, now.Add(-ticketRetryAfter))
+	if err != nil {
+		n.log.Warn("load unopened tickets failed", "err", err)
+		return
+	}
+	if len(list)+len(unopened) == 0 {
 		return
 	}
 	channels, err := n.st.ListChannels(ctx)
@@ -269,5 +333,12 @@ func (n *Notifier) FlushTickets(ctx context.Context) {
 			continue
 		}
 		n.flushTicket(ctx, channels[i], t.IncidentID)
+	}
+	for _, t := range unopened {
+		i := slices.IndexFunc(channels, func(c store.Channel) bool { return c.ID == t.ChannelID })
+		if i < 0 || channels[i].Type != notify.TypeTicket || !channels[i].Enabled {
+			continue
+		}
+		n.lookupTicket(ctx, channels[i], t.IncidentID)
 	}
 }

@@ -20,26 +20,30 @@ type IncidentTicket struct {
 	// Ref is the reference sent with the ticket, to find it again.
 	Ref string `json:"-"`
 	// TicketID is "" while the ticket is being opened (or opening it failed).
-	TicketID     string     `json:"-"`
-	TicketNumber string     `json:"number"`
-	ClaimedAt    time.Time  `json:"-"`
-	OpenedAt     *time.Time `json:"openedAt"`
-	ClosedAt     *time.Time `json:"closedAt"`
+	TicketID     string    `json:"-"`
+	TicketNumber string    `json:"number"`
+	ClaimedAt    time.Time `json:"-"`
+	// Attempts to open the ticket after the first one.
+	Attempts int        `json:"-"`
+	OpenedAt *time.Time `json:"openedAt"`
+	ClosedAt *time.Time `json:"closedAt"`
 }
 
 // TicketOp is a note or the all-clear waiting to be written to a ticket.
 type TicketOp struct {
 	Kind    string          `json:"kind"` // note | resolve
 	Message json.RawMessage `json:"message"`
+	// Attempts that failed so far.
+	Attempts int `json:"attempts,omitempty"`
 }
 
 const incidentTicketCols = `t.incident_id, t.channel_id, c.name, t.target, t.ref, t.ticket_id, t.ticket_number, t.claimed_at,
-	t.opened_at, t.closed_at`
+	t.attempts, t.opened_at, t.closed_at`
 
 func scanIncidentTicket(r rowScanner) (IncidentTicket, error) {
 	var t IncidentTicket
 	err := r.Scan(&t.IncidentID, &t.ChannelID, &t.Channel, &t.Target, &t.Ref, &t.TicketID, &t.TicketNumber, &t.ClaimedAt,
-		&t.OpenedAt, &t.ClosedAt)
+		&t.Attempts, &t.OpenedAt, &t.ClosedAt)
 	return t, mapErr(err)
 }
 
@@ -72,6 +76,21 @@ func (s *Store) PendingIncidentTickets(ctx context.Context, now time.Time) ([]In
 		AND (t.pending_retry_at IS NULL OR t.pending_retry_at <= $1) ORDER BY t.incident_id, t.channel_id`, now)
 }
 
+// UnopenedIncidentTickets returns the claims of resolved incidents whose ticket was not opened (or its answer got
+// lost) with an all-clear or notes waiting, claimed before staleBefore.
+func (s *Store) UnopenedIncidentTickets(ctx context.Context, staleBefore time.Time) ([]IncidentTicket, error) {
+	return s.queryIncidentTickets(ctx, `JOIN incidents i ON i.id = t.incident_id
+		WHERE t.ticket_id = '' AND t.pending <> '[]' AND t.claimed_at < $1 AND i.resolved_at IS NOT NULL
+		ORDER BY t.incident_id, t.channel_id`, staleBefore)
+}
+
+// DropIncidentTicket removes a claim with the reference ref whose ticket was never opened.
+func (s *Store) DropIncidentTicket(ctx context.Context, incidentID, channelID int64, ref string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM incident_tickets WHERE incident_id = $1 AND channel_id = $2 AND ref = $3 AND ticket_id = ''`,
+		incidentID, channelID, ref)
+	return err
+}
+
 // ClaimIncidentTicket reserves opening the ticket of an incident on a channel whose helpdesk is target (ref: the
 // reference for a new ticket). claimed: this caller is to open it – there is no ticket yet; or an earlier attempt
 // did not open one and claimed it before staleBefore (retry: look for a ticket with t.Ref first, the answer may
@@ -79,17 +98,20 @@ func (s *Store) PendingIncidentTickets(ctx context.Context, now time.Time) ([]In
 // existing row (TicketID "" while another instance is opening the ticket).
 func (s *Store) ClaimIncidentTicket(ctx context.Context, incidentID, channelID int64, target, ref string, now, staleBefore time.Time) (claimed, retry bool, t IncidentTicket, err error) {
 	var gotRef string
+	var attempts int
 	err = s.pool.QueryRow(ctx, `INSERT INTO incident_tickets (incident_id, channel_id, target, ref, claimed_at)
 		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (incident_id, channel_id) DO UPDATE SET claimed_at = EXCLUDED.claimed_at,
 			ref = CASE WHEN incident_tickets.target = EXCLUDED.target THEN incident_tickets.ref ELSE EXCLUDED.ref END,
+			attempts = CASE WHEN incident_tickets.target = EXCLUDED.target THEN incident_tickets.attempts + 1 ELSE 0 END,
 			pending = CASE WHEN incident_tickets.target = EXCLUDED.target THEN incident_tickets.pending ELSE '[]' END,
 			pending_retry_at = NULL, target = EXCLUDED.target, ticket_id = '', ticket_number = '', opened_at = NULL,
 			closed_at = NULL
 		WHERE (incident_tickets.ticket_id = '' AND incident_tickets.claimed_at < $6) OR incident_tickets.target <> EXCLUDED.target
-		RETURNING ref`, incidentID, channelID, target, ref, now, staleBefore).Scan(&gotRef)
+		RETURNING ref, attempts`, incidentID, channelID, target, ref, now, staleBefore).Scan(&gotRef, &attempts)
 	if err == nil {
-		return true, gotRef != ref, IncidentTicket{IncidentID: incidentID, ChannelID: channelID, Target: target, Ref: gotRef, ClaimedAt: now}, nil
+		return true, gotRef != ref, IncidentTicket{IncidentID: incidentID, ChannelID: channelID, Target: target, Ref: gotRef,
+			ClaimedAt: now, Attempts: attempts}, nil
 	}
 	if !errors.Is(mapErr(err), ErrNotFound) {
 		return false, false, IncidentTicket{}, err

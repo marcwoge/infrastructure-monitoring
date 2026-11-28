@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -337,7 +338,9 @@ func (z *zammad) Open(ctx context.Context, m Message, ref string) (TicketRef, er
 	return tr, nil
 }
 
-// Find searches the ticket with the reference as tag (Zammad's search; it covers tags with Elasticsearch).
+// Find searches the ticket with the reference as tag. Zammad's search covers tags only with Elasticsearch: without
+// it nothing is found, and a ticket whose answer got lost is opened a second time. A hit counts only if the ticket
+// carries exactly this tag.
 func (z *zammad) Find(ctx context.Context, ref string) (TicketRef, bool, error) {
 	q := url.Values{"query": {`tags:"` + ref + `"`}, "limit": {"5"}, "expand": {"true"}}
 	var raw json.RawMessage
@@ -360,14 +363,35 @@ func (z *zammad) Find(ctx context.Context, ref string) (TicketRef, bool, error) 
 		}
 	}
 	for _, t := range list {
-		if r := (TicketRef{ID: idString(t.ID), Number: idString(t.Number)}); validID(r.ID) {
-			if r.Number == "" {
-				r.Number = r.ID
-			}
-			return r, true, nil
+		r := TicketRef{ID: idString(t.ID), Number: idString(t.Number)}
+		if !validID(r.ID) {
+			continue
 		}
+		var tags struct {
+			Tags []string `json:"tags"`
+		}
+		q := url.Values{"object": {"Ticket"}, "o_id": {r.ID}}
+		if err := z.do(ctx, "zammad", http.MethodGet, "/api/v1/tags?"+q.Encode(), z.headers(), nil, &tags, zammadReason); err != nil {
+			return TicketRef{}, false, err
+		}
+		if !slices.Contains(tags.Tags, ref) {
+			continue
+		}
+		if r.Number == "" {
+			r.Number = r.ID
+		}
+		return r, true, nil
 	}
 	return TicketRef{}, false, nil
+}
+
+// state reads the state name of a ticket.
+func (z *zammad) state(ctx context.Context, id string) (string, error) {
+	var t struct {
+		State string `json:"state"`
+	}
+	err := z.do(ctx, "zammad", http.MethodGet, "/api/v1/tickets/"+id+"?expand=true", z.headers(), nil, &t, zammadReason)
+	return t.State, err
 }
 
 func (z *zammad) Note(ctx context.Context, id string, m Message, reopen bool) error {
@@ -387,6 +411,12 @@ func (z *zammad) Close(ctx context.Context, id string, m Message) error {
 	if !validID(id) {
 		return errors.New("zammad: invalid ticket ID")
 	}
+	// closed already (an earlier attempt whose outcome was not stored): done, no second article
+	if st, err := z.state(ctx, id); err != nil {
+		return err
+	} else if st == "closed" {
+		return nil
+	}
 	in := map[string]any{"state": "closed", "article": z.article(m)}
 	return z.do(ctx, "zammad", http.MethodPut, "/api/v1/tickets/"+id, z.headers(), in, nil, zammadReason)
 }
@@ -403,6 +433,7 @@ type glpi struct {
 // GLPI ticket states
 const (
 	glpiAssigned = 2
+	glpiSolved   = 5
 	glpiClosed   = 6
 )
 
@@ -542,9 +573,21 @@ func (g *glpi) Close(ctx context.Context, id string, m Message) error {
 		return err
 	}
 	defer end()
-	// the solution sets the ticket to "solved", the status change closes it
-	if err := g.followup(ctx, h, id, m, "ITILSolution"); err != nil {
+	// an earlier attempt may have got that far: closed is done, solved needs no second solution
+	var t struct {
+		Status int `json:"status"`
+	}
+	if err := g.do(ctx, "glpi", http.MethodGet, "/apirest.php/Ticket/"+url.PathEscape(id), h, nil, &t, glpiReason); err != nil {
 		return err
+	}
+	if t.Status == glpiClosed {
+		return nil
+	}
+	if t.Status != glpiSolved {
+		// the solution sets the ticket to "solved", the status change closes it
+		if err := g.followup(ctx, h, id, m, "ITILSolution"); err != nil {
+			return err
+		}
 	}
 	return g.status(ctx, h, id, glpiClosed)
 }

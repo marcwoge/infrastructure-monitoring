@@ -23,11 +23,13 @@ CREATE TABLE incident_tickets (
     -- the number people see in the helpdesk (Zammad: ticket number; GLPI: the ID)
     ticket_number    TEXT        NOT NULL DEFAULT '',
     claimed_at       TIMESTAMPTZ NOT NULL,
+    -- attempts to open the ticket after the first one (a resolved incident gives up looking after a while)
+    attempts         INT         NOT NULL DEFAULT 0,
     opened_at        TIMESTAMPTZ,
     -- when Ironwatch closed the ticket (all-clear); a later alert of the incident reopens it
     closed_at        TIMESTAMPTZ,
     -- notes and the all-clear not yet written to the ticket (it is still being opened, or the helpdesk failed):
-    -- [{"kind": "note"|"resolve", "message": {...}}], written in this order
+    -- [{"kind": "note"|"resolve", "message": {...}, "attempts": n}], written in this order
     pending          JSONB       NOT NULL DEFAULT '[]',
     pending_retry_at TIMESTAMPTZ,
     PRIMARY KEY (incident_id, channel_id)
