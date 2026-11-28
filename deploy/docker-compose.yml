@@ -331,7 +331,7 @@ services:
 
   wazuh.dashboard:
     <<: *wazuh-defaults
-    image: wazuh/wazuh-dashboard:4.14.10
+    image: wazuh/wazuh-dashboard:4.14.11
     profiles: [security]
     hostname: wazuh.dashboard
     entrypoint: ["/bin/bash", "/ironwatch/dashboard.sh"]
