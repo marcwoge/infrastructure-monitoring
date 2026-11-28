@@ -66,6 +66,14 @@ func newFakeZammad(t *testing.T) (*fakeZammad, *httptest.Server) {
 				z.articles[id] = append(z.articles[id], a)
 			}
 			_, _ = w.Write([]byte(`{}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/tickets/search":
+			var out []map[string]any
+			for id, tk := range z.tickets {
+				if r.URL.Query().Get("query") == `tags:"`+jsonString(tk["tags"])+`"` {
+					out = append(out, map[string]any{"id": json.Number(id), "number": "860" + id})
+				}
+			}
+			_ = json.NewEncoder(w).Encode(out)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -99,7 +107,7 @@ func TestZammadTicket(t *testing.T) {
 	tk := zammadChannel(t, ts.URL)
 	ctx := context.Background()
 
-	ref, err := tk.Open(ctx, Message{Status: StatusFiring, Severity: SeverityCritical, Title: "[CRITICAL] srv-a down", Body: "srv-a is down", Link: "https://iw.example.org/alerts"})
+	ref, err := tk.Open(ctx, Message{Status: StatusFiring, Severity: SeverityCritical, Title: "[CRITICAL] srv-a down", Body: "srv-a is down", Link: "https://iw.example.org/alerts"}, "ironwatch-ref1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +120,13 @@ func TestZammadTicket(t *testing.T) {
 	}
 	if body := z.articles["10"][0]["body"]; body != "srv-a is down\n\nhttps://iw.example.org/alerts" {
 		t.Fatalf("article: %q", body)
+	}
+	// the reference finds the ticket again (an answer that got lost)
+	if found, ok, err := tk.Find(ctx, "ironwatch-ref1"); err != nil || !ok || found != ref {
+		t.Fatalf("find: %+v %v %v", found, ok, err)
+	}
+	if _, ok, err := tk.Find(ctx, "ironwatch-other"); err != nil || ok {
+		t.Fatalf("found a ticket of another reference: %v %v", ok, err)
 	}
 
 	if err := tk.Note(ctx, ref.ID, Message{Title: "update", Body: "one more"}, false); err != nil {
@@ -132,7 +147,7 @@ func TestZammadTicket(t *testing.T) {
 
 	// the reason of the helpdesk is shown, a secret in it is not
 	z.fail = 1
-	_, err = tk.Open(ctx, Message{Severity: SeverityInfo, Title: "x"})
+	_, err = tk.Open(ctx, Message{Severity: SeverityInfo, Title: "x"}, "ironwatch-ref2")
 	if err == nil || !strings.Contains(err.Error(), "HTTP 422") || !strings.Contains(err.Error(), "No such group") || strings.Contains(err.Error(), "zammad-secret") {
 		t.Fatalf("error: %v", err)
 	}
@@ -152,7 +167,7 @@ func TestTicketNoRedirects(t *testing.T) {
 		http.Redirect(w, r, target.URL+r.URL.Path, http.StatusTemporaryRedirect)
 	}))
 	defer ts.Close()
-	_, err := zammadChannel(t, ts.URL).Open(context.Background(), Message{Title: "x"})
+	_, err := zammadChannel(t, ts.URL).Open(context.Background(), Message{Title: "x"}, "ironwatch-ref")
 	if err == nil || !strings.Contains(err.Error(), "HTTP 307") || leaked {
 		t.Fatalf("followed a redirect: %v leaked=%v", err, leaked)
 	}
@@ -201,6 +216,16 @@ func newFakeGLPI(t *testing.T) (*fakeGLPI, *httptest.Server) {
 		switch {
 		case p == "/killSession":
 			g.sessions--
+		case r.Method == http.MethodGet && p == "/Ticket":
+			// searchText matches parts of the value
+			want := r.URL.Query().Get("searchText[externalid]")
+			out := []map[string]any{}
+			for id, tk := range g.tickets {
+				if ext, _ := tk["externalid"].(string); want != "" && strings.Contains(ext, want) {
+					out = append(out, map[string]any{"id": json.Number(id), "externalid": ext})
+				}
+			}
+			_ = json.NewEncoder(w).Encode(out)
 		case r.Method == http.MethodPost && p == "/Ticket":
 			id := string(rune('1' + len(g.tickets)))
 			in.Input["status"] = 1.0
@@ -249,7 +274,7 @@ func TestGLPITicket(t *testing.T) {
 	tk := glpiChannel(t, ts.URL, TicketSecret{UserToken: "user-secret", AppToken: "app-secret"})
 	ctx := context.Background()
 
-	ref, err := tk.Open(ctx, Message{Severity: SeverityWarning, Title: "[WARNING] disk", Body: "Disk /var <full>\nsecond line"})
+	ref, err := tk.Open(ctx, Message{Severity: SeverityWarning, Title: "[WARNING] disk", Body: "Disk /var <full>\nsecond line"}, "ironwatch-ref1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,6 +284,16 @@ func TestGLPITicket(t *testing.T) {
 	tick := g.tickets["1"]
 	if tick["name"] != "[WARNING] disk" || tick["content"] != "Disk /var &lt;full&gt;<br>second line" || tick["urgency"] != 3.0 || tick["entities_id"] != 3.0 || tick["type"] != 1.0 {
 		t.Fatalf("ticket: %+v", tick)
+	}
+	if tick["externalid"] != "ironwatch-ref1" {
+		t.Fatalf("reference missing: %+v", tick)
+	}
+	if found, ok, err := tk.Find(ctx, "ironwatch-ref1"); err != nil || !ok || found.ID != "1" {
+		t.Fatalf("find: %+v %v %v", found, ok, err)
+	}
+	// only the exact reference counts, not one that contains it
+	if _, ok, err := tk.Find(ctx, "ironwatch-ref"); err != nil || ok {
+		t.Fatalf("found a ticket of another reference: %v %v", ok, err)
 	}
 	if err := tk.Note(ctx, ref.ID, Message{Body: "more"}, false); err != nil {
 		t.Fatal(err)
@@ -281,7 +316,7 @@ func TestGLPITicket(t *testing.T) {
 	}
 
 	// a wrong user token: GLPI's reason, not the token
-	_, err = glpiChannel(t, ts.URL, TicketSecret{UserToken: "wrong-token", AppToken: "app-secret"}).Open(ctx, Message{Title: "x"})
+	_, err = glpiChannel(t, ts.URL, TicketSecret{UserToken: "wrong-token", AppToken: "app-secret"}).Open(ctx, Message{Title: "x"}, "ironwatch-x")
 	if err == nil || !strings.Contains(err.Error(), "ERROR_GLPI_LOGIN_USER_TOKEN") || strings.Contains(err.Error(), "wrong-token") {
 		t.Fatalf("error: %v", err)
 	}
@@ -345,5 +380,27 @@ func TestTicketValidate(t *testing.T) {
 	}
 	if f := SecretRetargeted(TypeTicket, old, old, json.RawMessage(`{"token":"x"}`), json.RawMessage(`{}`)); f != "" {
 		t.Fatalf("unchanged: %q", f)
+	}
+
+	// Zammad -> GLPI: the Zammad token is dropped, GLPI needs its own tokens
+	g := TicketConfig{System: TicketGLPI, URL: "https://helpdesk.example.net/glpi", OnResolve: OnResolveClose}
+	gj, _ := json.Marshal(g)
+	stored := TicketSecretForSystem(old, gj, json.RawMessage(`{"token":"x"}`))
+	if stored != nil {
+		t.Fatalf("old tokens kept: %s", stored)
+	}
+	if f := SecretRetargeted(TypeTicket, old, gj, stored, json.RawMessage(`{"userToken":"u"}`)); f != "" {
+		t.Fatalf("system switch with new tokens refused: %q", f)
+	}
+	var fe *FieldError
+	if err := Validate(TypeTicket, gj, stored, true); !errors.As(err, &fe) || fe.Field != "secret.userToken" {
+		t.Fatalf("GLPI without user token: %v", err)
+	}
+	if TicketSecretForSystem(old, nw, json.RawMessage(`{"token":"x"}`)) == nil {
+		t.Fatal("dropped the tokens without a system switch")
+	}
+	// the target of a ticket follows system and URL, not the spelling of the URL
+	if TicketTarget(old) != TicketTarget(json.RawMessage(`{"system":"zammad","url":"https://HELPDESK.example.org/"}`)) || TicketTarget(old) == TicketTarget(nw) || TicketTarget(old) == TicketTarget(gj) {
+		t.Fatal("ticket target")
 	}
 }

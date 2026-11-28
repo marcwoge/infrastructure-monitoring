@@ -460,6 +460,10 @@ func (s *Server) validateChannel(w http.ResponseWriter, req *channelRequest, exi
 		}
 		oldConfig = existing.Config
 	}
+	if req.Type == notify.TypeTicket {
+		// another ticket system: the tokens of the old one are dropped, the new one needs its own
+		stored = notify.TicketSecretForSystem(oldConfig, req.Config, stored)
+	}
 	if req.Type == notify.TypeWebhook {
 		req.Config, req.Secret, stored = webhookURLToSecret(req.Config, req.Secret, oldConfig, stored)
 	}

@@ -6,6 +6,9 @@ package notify
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -104,10 +107,29 @@ type TicketRef struct {
 	Number string `json:"number"`
 }
 
+// TicketTarget identifies the helpdesk a channel points to (system and base URL). A ticket ID is only valid on the
+// helpdesk it was opened on: tickets of a channel whose target changed are not touched again.
+func TicketTarget(config json.RawMessage) string {
+	var c TicketConfig
+	_ = json.Unmarshal(config, &c)
+	sum := sha256.Sum256([]byte(c.System + "|" + strings.ToLower(strings.TrimRight(strings.TrimSpace(c.URL), "/"))))
+	return hex.EncodeToString(sum[:16])
+}
+
+// NewTicketReference returns a random reference that goes into a new ticket (Zammad: tag, GLPI: external ID), so a
+// ticket whose answer got lost can be found again instead of being opened twice.
+func NewTicketReference() string {
+	b := make([]byte, 9)
+	_, _ = rand.Read(b)
+	return "ironwatch-" + hex.EncodeToString(b)
+}
+
 // Ticketer talks to a ticket system.
 type Ticketer interface {
-	// Open creates a ticket from the message (title, body, priority from the severity).
-	Open(ctx context.Context, m Message) (TicketRef, error)
+	// Open creates a ticket from the message (title, body, priority from the severity) with the reference ref.
+	Open(ctx context.Context, m Message, ref string) (TicketRef, error)
+	// Find looks for the ticket opened with the reference ref (found false: there is none).
+	Find(ctx context.Context, ref string) (TicketRef, bool, error)
 	// Note adds the message to the ticket; reopen sets a closed ticket to open again first.
 	Note(ctx context.Context, id string, m Message, reopen bool) error
 	// Close adds the message as the solution and closes the ticket.
@@ -146,7 +168,7 @@ func (s *ticketSender) Send(ctx context.Context, m Message) error {
 	if m.Status != StatusTest {
 		return fmt.Errorf("ticket: only incidents open tickets")
 	}
-	ref, err := s.t.Open(ctx, m)
+	ref, err := s.t.Open(ctx, m, NewTicketReference())
 	if err != nil {
 		return err
 	}
@@ -293,10 +315,10 @@ func (z *zammad) article(m Message) map[string]any {
 	return map[string]any{"subject": m.Title, "body": ticketText(m), "type": "note", "internal": false, "content_type": "text/plain"}
 }
 
-func (z *zammad) Open(ctx context.Context, m Message) (TicketRef, error) {
+func (z *zammad) Open(ctx context.Context, m Message, ref string) (TicketRef, error) {
 	in := map[string]any{
 		"title": m.Title, "group": z.cfg.Group, "customer_id": "guess:" + strings.TrimSpace(z.cfg.Customer),
-		"priority_id": zammadPriority(m.Severity), "article": z.article(m),
+		"priority_id": zammadPriority(m.Severity), "article": z.article(m), "tags": ref,
 	}
 	var out struct {
 		ID     json.RawMessage `json:"id"`
@@ -305,14 +327,47 @@ func (z *zammad) Open(ctx context.Context, m Message) (TicketRef, error) {
 	if err := z.do(ctx, "zammad", http.MethodPost, "/api/v1/tickets", z.headers(), in, &out, zammadReason); err != nil {
 		return TicketRef{}, err
 	}
-	ref := TicketRef{ID: idString(out.ID), Number: idString(out.Number)}
-	if !validID(ref.ID) {
+	tr := TicketRef{ID: idString(out.ID), Number: idString(out.Number)}
+	if !validID(tr.ID) {
 		return TicketRef{}, errors.New("zammad: answer without ticket ID")
 	}
-	if ref.Number == "" {
-		ref.Number = ref.ID
+	if tr.Number == "" {
+		tr.Number = tr.ID
 	}
-	return ref, nil
+	return tr, nil
+}
+
+// Find searches the ticket with the reference as tag (Zammad's search; it covers tags with Elasticsearch).
+func (z *zammad) Find(ctx context.Context, ref string) (TicketRef, bool, error) {
+	q := url.Values{"query": {`tags:"` + ref + `"`}, "limit": {"5"}, "expand": {"true"}}
+	var raw json.RawMessage
+	if err := z.do(ctx, "zammad", http.MethodGet, "/api/v1/tickets/search?"+q.Encode(), z.headers(), nil, &raw, zammadReason); err != nil {
+		return TicketRef{}, false, err
+	}
+	type ticket struct {
+		ID     json.RawMessage `json:"id"`
+		Number json.RawMessage `json:"number"`
+	}
+	var list []ticket
+	if json.Unmarshal(raw, &list) != nil {
+		// without expand: {"tickets": [ids]}
+		var ids struct {
+			Tickets []json.RawMessage `json:"tickets"`
+		}
+		_ = json.Unmarshal(raw, &ids)
+		for _, id := range ids.Tickets {
+			list = append(list, ticket{ID: id})
+		}
+	}
+	for _, t := range list {
+		if r := (TicketRef{ID: idString(t.ID), Number: idString(t.Number)}); validID(r.ID) {
+			if r.Number == "" {
+				r.Number = r.ID
+			}
+			return r, true, nil
+		}
+	}
+	return TicketRef{}, false, nil
 }
 
 func (z *zammad) Note(ctx context.Context, id string, m Message, reopen bool) error {
@@ -398,14 +453,14 @@ func (g *glpi) session(ctx context.Context) (map[string]string, func(), error) {
 	return sh, end, nil
 }
 
-func (g *glpi) Open(ctx context.Context, m Message) (TicketRef, error) {
+func (g *glpi) Open(ctx context.Context, m Message, ref string) (TicketRef, error) {
 	h, end, err := g.session(ctx)
 	if err != nil {
 		return TicketRef{}, err
 	}
 	defer end()
 	u := glpiUrgency(m.Severity)
-	input := map[string]any{"name": m.Title, "content": glpiContent(m), "type": 1, "urgency": u, "impact": 3, "priority": u}
+	input := map[string]any{"name": m.Title, "content": glpiContent(m), "type": 1, "urgency": u, "impact": 3, "priority": u, "externalid": ref}
 	if g.cfg.EntityID > 0 {
 		input["entities_id"] = g.cfg.EntityID
 	}
@@ -423,6 +478,30 @@ func (g *glpi) Open(ctx context.Context, m Message) (TicketRef, error) {
 		return TicketRef{}, errors.New("glpi: answer without ticket ID")
 	}
 	return TicketRef{ID: id, Number: id}, nil
+}
+
+// Find searches the ticket with the reference as external ID.
+func (g *glpi) Find(ctx context.Context, ref string) (TicketRef, bool, error) {
+	h, end, err := g.session(ctx)
+	if err != nil {
+		return TicketRef{}, false, err
+	}
+	defer end()
+	q := url.Values{"searchText[externalid]": {ref}, "range": {"0-49"}, "is_deleted": {"0"}}
+	var list []struct {
+		ID         json.RawMessage `json:"id"`
+		ExternalID string          `json:"externalid"`
+	}
+	if err := g.do(ctx, "glpi", http.MethodGet, "/apirest.php/Ticket?"+q.Encode(), h, nil, &list, glpiReason); err != nil {
+		return TicketRef{}, false, err
+	}
+	for _, t := range list {
+		// searchText matches parts: only the exact reference counts
+		if id := idString(t.ID); t.ExternalID == ref && validID(id) {
+			return TicketRef{ID: id, Number: id}, true, nil
+		}
+	}
+	return TicketRef{}, false, nil
 }
 
 func (g *glpi) followup(ctx context.Context, h map[string]string, id string, m Message, kind string) error {

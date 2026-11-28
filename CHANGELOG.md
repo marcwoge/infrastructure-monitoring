@@ -52,7 +52,9 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   all-clear the ticket is closed or gets a note (configurable), and a later alert of the still open incident reopens
   it. The ticket number is shown at the incident under *Alerts*. Several instances open only one ticket per
   incident; if the helpdesk cannot be reached, the error is shown at the channel and the ticket is opened again after
-  5 minutes. The test button opens a test ticket and closes it again. Jira, Freshdesk and Redmine are not built in:
+  5 minutes, after looking for the ticket of the earlier attempt by its reference (Zammad tag, GLPI external ID).
+  Notes and the all-clear wait while the ticket is being opened and are retried when the helpdesk refuses them. A
+  ticket is only touched on the helpdesk it was opened on. The test button opens a test ticket and closes it again. Jira, Freshdesk and Redmine are not built in:
   the webhook channel has no templates, so it cannot produce their request formats. See
   [Administration → Ticket systems](docs/en/administration.md#ticket-systems).
 

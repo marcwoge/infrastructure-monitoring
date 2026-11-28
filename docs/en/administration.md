@@ -199,7 +199,15 @@ ticket was closed, the ticket is reopened. The ticket number is shown at the inc
   step.
 - Several Ironwatch instances open only one ticket per incident. If the ticket system cannot be reached, the error
   is shown at the channel (*Last delivery*) and the ticket is opened again after 5 minutes while the incident is open
-  and unacknowledged. Notes and all-clears that fail meanwhile are not repeated.
+  and unacknowledged. First Ironwatch looks for the ticket of the earlier attempt by a reference (Zammad: tag
+  `ironwatch-…`, GLPI: external ID) – if only the answer got lost, no second ticket is opened. Searching tags needs
+  Elasticsearch in Zammad.
+- Notes and all-clears that arrive while the ticket is still being opened wait and are written afterwards; what the
+  ticket system refuses is tried again after 5 minutes. A closed ticket counts as reopened only once the ticket
+  system confirmed it.
+- A ticket belongs to the ticket system it was opened in. If the channel then points to another URL or system,
+  Ironwatch no longer touches the old ticket; an incident still open gets a new ticket in the new system. Switching
+  between Zammad and GLPI drops the stored tokens.
 - Tokens are stored encrypted and never appear in error messages; when the URL or system changes they have to be
   entered again. The ticket system has to be reachable like a webhook target – addresses of the Ironwatch services
   themselves are blocked, redirects are not followed.

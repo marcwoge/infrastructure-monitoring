@@ -168,6 +168,8 @@ func (e *Engine) updateIncidents(ctx context.Context, window time.Duration) erro
 // closeIncidents sends the all-clear of resolved incident alerts (see IncidentResolved) and closes incidents whose
 // alerts are all resolved.
 func (e *Engine) closeIncidents(ctx context.Context, now time.Time) error {
+	// afterwards: ticket notes and all-clears that waited for their ticket or failed before
+	defer e.notifier.FlushTickets(ctx)
 	waiting, err := e.st.IncidentsAwaitingAllClear(ctx)
 	if err != nil {
 		return err

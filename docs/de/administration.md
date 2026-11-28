@@ -217,7 +217,15 @@ zum noch offenen Vorfall, wird das Ticket wieder geöffnet. Die Ticketnummer ste
   in einem Schritt geprüft.
 - Mehrere Ironwatch-Instanzen eröffnen je Vorfall nur ein Ticket. Ist das Ticketsystem nicht erreichbar, steht der
   Fehler am Kanal (*Letzte Zustellung*), und das Ticket wird nach 5 Minuten erneut eröffnet, solange der Vorfall
-  offen und unbestätigt ist. Notizen und Entwarnungen, die in dieser Zeit fehlschlagen, werden nicht wiederholt.
+  offen und unbestätigt ist. Vorher sucht Ironwatch das Ticket des ersten Versuchs über eine Referenz (Zammad: Tag
+  `ironwatch-…`, GLPI: externe ID) – ging nur die Antwort verloren, entsteht kein zweites Ticket. Die Suche nach
+  Tags braucht in Zammad Elasticsearch.
+- Notizen und Entwarnungen, die eintreffen, während das Ticket noch eröffnet wird, warten und werden danach
+  geschrieben; was das Ticketsystem ablehnt, wird nach 5 Minuten wiederholt. Ein geschlossenes Ticket gilt erst als
+  wieder geöffnet, wenn das Ticketsystem das bestätigt hat.
+- Ein Ticket gehört zu dem Ticketsystem, in dem es eröffnet wurde. Zeigt der Kanal danach auf eine andere Adresse
+  oder ein anderes System, rührt Ironwatch das alte Ticket nicht mehr an; ein noch offener Vorfall bekommt im neuen
+  System ein neues Ticket. Beim Wechsel zwischen Zammad und GLPI werden die gespeicherten Tokens verworfen.
 - Tokens werden verschlüsselt gespeichert und erscheinen nie in Fehlermeldungen; ändert sich Adresse oder System,
   müssen sie neu eingegeben werden. Das Ticketsystem muss wie ein Webhook-Ziel erreichbar sein – Adressen der
   Ironwatch-Dienste selbst sind gesperrt, Weiterleitungen werden nicht verfolgt.

@@ -20,13 +20,27 @@ import (
 //
 // Several instances: the ticket of an incident is claimed in the store before the helpdesk is asked
 // (ClaimIncidentTicket), so only one instance opens it. If the helpdesk does not answer, the claim stays and the
-// ticket is opened again once it is older than ticketRetryAfter.
+// ticket is opened again once it is older than ticketRetryAfter – after looking for the ticket of the earlier attempt
+// by its reference, as only the answer may have been lost.
+//
+// Notes and the all-clear go through a queue at the ticket (store.TicketOp): queued while the ticket is still being
+// opened (also by another instance), written right away otherwise, and taken exclusively, so none is lost or written
+// twice. What the helpdesk refuses is tried again after ticketRetryAfter (FlushTickets, every cycle).
+//
+// A ticket belongs to the helpdesk it was opened on (notify.TicketTarget): once the channel points to another one,
+// the old ticket ID is not used again; an incident still open gets a new ticket there.
 
-// ticketRetryAfter is how long a failed (or interrupted) attempt to open a ticket blocks the next one.
+// ticketRetryAfter is how long a failed (or interrupted) attempt to open a ticket or write to it blocks the next one.
 const ticketRetryAfter = 5 * time.Minute
 
 // ticketTimeout bounds one ticket operation (GLPI needs up to four requests).
 const ticketTimeout = 60 * time.Second
+
+// Kinds of queued ticket operations
+const (
+	ticketNote    = "note"
+	ticketResolve = "resolve"
+)
 
 // ticketer builds the helpdesk client of a ticket channel (decrypting its secret).
 func (n *Notifier) ticketer(ch store.Channel) (notify.Ticketer, notify.TicketConfig, error) {
@@ -83,14 +97,15 @@ func (n *Notifier) ticketOpening(ch store.Channel, alerts, members []store.Alert
 	return RenderIncident(ch.Locale, list, nil, visibleTo(ch, members), nil, product, baseURL, loc, now)
 }
 
-// ticketRetry decides whether a ticket channel that has nothing due is to try again to open the ticket of the
-// incident: it was told about the incident, an open alert still concerns it, and no ticket was opened (no claim, or
-// the claim of the failed attempt expired). It returns the open alerts for the ticket.
+// ticketRetry decides whether a ticket channel that has nothing due is to (try again to) open the ticket of the
+// incident: it was told about the incident, an open alert still concerns it, and it has no ticket on its current
+// helpdesk (none claimed, the claim of a failed attempt expired, or the ticket lives on the helpdesk the channel
+// pointed to before). It returns the open alerts for the ticket.
 func ticketRetry(ch store.Channel, members []store.Alert, logs map[int64][]store.AlertNotification, tickets map[int64]store.IncidentTicket, now time.Time) ([]store.Alert, bool) {
 	if !ch.Enabled {
 		return nil, false
 	}
-	if t, ok := tickets[ch.ID]; ok && (t.TicketID != "" || now.Sub(t.ClaimedAt) < ticketRetryAfter) {
+	if t, ok := tickets[ch.ID]; ok && t.Target == notify.TicketTarget(ch.Config) && (t.TicketID != "" || now.Sub(t.ClaimedAt) < ticketRetryAfter) {
 		return nil, false
 	}
 	told := false
@@ -107,61 +122,152 @@ func ticketRetry(ch store.Channel, members []store.Alert, logs map[int64][]store
 }
 
 // ticketIncident opens the ticket of an incident on a channel (opening: its text), or adds note to the ticket
-// opened before (a closed ticket is reopened). note nil: only open a missing ticket. Nothing happens while another
-// instance is opening the ticket or a failed attempt blocks the next one.
+// (queued while another instance is opening it). note nil: only open a missing ticket.
 func (n *Notifier) ticketIncident(ctx context.Context, ch store.Channel, incidentID int64, opening notify.Message, note *notify.Message) {
 	now := n.now()
-	claimed, t, err := n.st.ClaimIncidentTicket(ctx, incidentID, ch.ID, now, now.Add(-ticketRetryAfter))
+	target := notify.TicketTarget(ch.Config)
+	claimed, retry, t, err := n.st.ClaimIncidentTicket(ctx, incidentID, ch.ID, target, notify.NewTicketReference(), now, now.Add(-ticketRetryAfter))
 	if err != nil {
 		n.log.Warn("claim ticket failed", "channel", ch.Name, "incident", incidentID, "err", err)
 		return
 	}
-	switch {
-	case claimed:
-		_ = n.ticketOp(ctx, ch, func(ctx context.Context, tk notify.Ticketer, _ notify.TicketConfig) error {
-			ref, err := tk.Open(ctx, opening)
-			if err != nil {
-				return err // the claim stays: the next attempt after ticketRetryAfter
+	if claimed {
+		err := n.ticketOp(ctx, ch, func(ctx context.Context, tk notify.Ticketer, _ notify.TicketConfig) error {
+			var ref notify.TicketRef
+			found := false
+			if retry {
+				// the earlier attempt may have opened the ticket and only its answer got lost
+				var err error
+				if ref, found, err = tk.Find(ctx, t.Ref); err != nil {
+					return err
+				}
 			}
-			n.log.Info("ticket opened", "channel", ch.Name, "incident", incidentID, "ticket", ref.Number)
-			return n.st.SetIncidentTicket(ctx, incidentID, ch.ID, ref.ID, ref.Number, now)
+			if !found {
+				var err error
+				if ref, err = tk.Open(ctx, opening, t.Ref); err != nil {
+					return err // the claim stays: the next attempt after ticketRetryAfter
+				}
+			}
+			ok, err := n.st.SetIncidentTicket(ctx, incidentID, ch.ID, t.Ref, ref.ID, ref.Number, now)
+			if err == nil && !ok {
+				n.log.Warn("ticket opened for a helpdesk the channel no longer points to", "channel", ch.Name, "incident", incidentID, "ticket", ref.Number)
+			} else if err == nil {
+				n.log.Info("ticket opened", "channel", ch.Name, "incident", incidentID, "ticket", ref.Number)
+			}
+			return err
 		})
-	case t.TicketID != "" && note != nil:
-		reopen := false
-		if t.ClosedAt != nil {
-			// only one instance reopens
-			if reopen, err = n.st.SetIncidentTicketClosed(ctx, incidentID, ch.ID, false, now); err != nil {
-				n.log.Warn("reopen ticket failed", "channel", ch.Name, "incident", incidentID, "err", err)
-			}
+		if err == nil {
+			// notes and an all-clear queued while the ticket was being opened
+			n.flushTicket(ctx, ch, incidentID)
 		}
-		_ = n.ticketOp(ctx, ch, func(ctx context.Context, tk notify.Ticketer, _ notify.TicketConfig) error {
-			return tk.Note(ctx, t.TicketID, *note, reopen)
-		})
+		return
 	}
+	if note == nil {
+		return
+	}
+	if err := n.enqueueTicket(ctx, ch, incidentID, target, ticketNote, *note); err != nil {
+		n.log.Warn("queue ticket note failed", "channel", ch.Name, "incident", incidentID, "err", err)
+		return
+	}
+	n.flushTicket(ctx, ch, incidentID)
+}
+
+func (n *Notifier) enqueueTicket(ctx context.Context, ch store.Channel, incidentID int64, target, kind string, msg notify.Message) error {
+	b, err := json.Marshal(msg)
+	if err != nil {
+		return err
+	}
+	_, err = n.st.EnqueueTicketOps(ctx, incidentID, ch.ID, target, []store.TicketOp{{Kind: kind, Message: b}})
+	return err
 }
 
 // ticketResolved closes the ticket of a resolved incident or adds the all-clear as a note (TicketConfig.OnResolve).
+// While the ticket is still being opened, the all-clear waits in its queue.
 func (n *Notifier) ticketResolved(ctx context.Context, ch store.Channel, incidentID int64, msg notify.Message) {
-	tickets, err := n.incidentTickets(ctx, incidentID)
-	if err != nil {
-		n.log.Warn("load incident tickets failed", "incident", incidentID, "err", err)
+	if err := n.enqueueTicket(ctx, ch, incidentID, notify.TicketTarget(ch.Config), ticketResolve, msg); err != nil {
+		n.log.Warn("queue ticket all-clear failed", "channel", ch.Name, "incident", incidentID, "err", err)
 		return
 	}
-	t, ok := tickets[ch.ID]
-	if !ok || t.TicketID == "" || t.ClosedAt != nil {
-		return // no ticket was opened (helpdesk unreachable), or it is closed already
+	n.flushTicket(ctx, ch, incidentID)
+}
+
+// flushTicket writes the queued notes and all-clear of an opened ticket, in order. A closed ticket is reopened for a
+// note (and recorded as open only once the helpdesk did it). What fails goes back to the queue.
+func (n *Notifier) flushTicket(ctx context.Context, ch store.Channel, incidentID int64) {
+	now := n.now()
+	t, ops, ok, err := n.st.TakeTicketOps(ctx, incidentID, ch.ID, notify.TicketTarget(ch.Config), now)
+	if err != nil {
+		n.log.Warn("take ticket notes failed", "channel", ch.Name, "incident", incidentID, "err", err)
+		return
 	}
-	_ = n.ticketOp(ctx, ch, func(ctx context.Context, tk notify.Ticketer, cfg notify.TicketConfig) error {
-		switch cfg.OnResolve {
-		case notify.OnResolveClose:
-			if err := tk.Close(ctx, t.TicketID, msg); err != nil {
-				return err
+	if !ok {
+		return
+	}
+	closed := t.ClosedAt != nil
+	done := 0
+	err = n.ticketOp(ctx, ch, func(ctx context.Context, tk notify.Ticketer, cfg notify.TicketConfig) error {
+		for _, op := range ops {
+			var m notify.Message
+			if err := json.Unmarshal(op.Message, &m); err != nil {
+				done++ // unreadable: dropped
+				continue
 			}
-			_, err := n.st.SetIncidentTicketClosed(ctx, incidentID, ch.ID, true, n.now())
-			return err
-		case notify.OnResolveNote:
-			return tk.Note(ctx, t.TicketID, msg, false)
+			switch {
+			case op.Kind == ticketNote:
+				if err := tk.Note(ctx, t.TicketID, m, closed); err != nil {
+					return err
+				}
+				if closed {
+					closed = false
+					if err := n.st.SetIncidentTicketClosed(ctx, incidentID, ch.ID, t.Ref, false, now); err != nil {
+						return err
+					}
+				}
+			case op.Kind == ticketResolve && closed:
+				// closed already: nothing to add
+			case op.Kind == ticketResolve && cfg.OnResolve == notify.OnResolveClose:
+				if err := tk.Close(ctx, t.TicketID, m); err != nil {
+					return err
+				}
+				closed = true
+				if err := n.st.SetIncidentTicketClosed(ctx, incidentID, ch.ID, t.Ref, true, now); err != nil {
+					return err
+				}
+			case op.Kind == ticketResolve && cfg.OnResolve == notify.OnResolveNote:
+				if err := tk.Note(ctx, t.TicketID, m, false); err != nil {
+					return err
+				}
+			}
+			done++
 		}
 		return nil
 	})
+	if err != nil && done < len(ops) {
+		if rerr := n.st.ReturnTicketOps(ctx, incidentID, ch.ID, t.Ref, ops[done:], now.Add(ticketRetryAfter)); rerr != nil {
+			n.log.Warn("requeue ticket notes failed", "channel", ch.Name, "incident", incidentID, "err", rerr)
+		}
+	}
+}
+
+// FlushTickets writes the queued notes and all-clears whose retry is due (see flushTicket); called every cycle.
+func (n *Notifier) FlushTickets(ctx context.Context) {
+	list, err := n.st.PendingIncidentTickets(ctx, n.now())
+	if err != nil || len(list) == 0 {
+		if err != nil {
+			n.log.Warn("load pending tickets failed", "err", err)
+		}
+		return
+	}
+	channels, err := n.st.ListChannels(ctx)
+	if err != nil {
+		n.log.Error("load channels failed", "err", err)
+		return
+	}
+	for _, t := range list {
+		i := slices.IndexFunc(channels, func(c store.Channel) bool { return c.ID == t.ChannelID })
+		if i < 0 || channels[i].Type != notify.TypeTicket || !channels[i].Enabled {
+			continue
+		}
+		n.flushTicket(ctx, channels[i], t.IncidentID)
+	}
 }
