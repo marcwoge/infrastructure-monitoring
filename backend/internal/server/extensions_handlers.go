@@ -125,6 +125,7 @@ type extensionView struct {
 	Instances   int                  `json:"instances"`
 	SNMP        bool                 `json:"snmp,omitempty"`
 	NUT         bool                 `json:"nut,omitempty"`
+	Modbus      bool                 `json:"modbus,omitempty"`
 	SyslogRules int                  `json:"syslogRules,omitempty"`
 	// Network: hosts the package contacts and whether it switches off TLS certificate checks.
 	Network extensions.Network `json:"network"`
@@ -160,6 +161,7 @@ func viewOf(i *extensions.Installed, instances int) extensionView {
 		for _, r := range d.Collect.Requests {
 			v.SNMP = v.SNMP || r.Format == "snmp"
 			v.NUT = v.NUT || r.Format == "nut"
+			v.Modbus = v.Modbus || r.Format == "modbus"
 		}
 		v.SyslogRules = len(d.Syslog)
 	}

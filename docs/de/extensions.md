@@ -179,7 +179,7 @@ Ausprobieren: unter *Einstellungen → Erweiterungen* hochladen, einen Dienst hi
 | `headers`, `body` | optional; Platzhalter erlaubt |
 | `auth` | `{type: basic, username, password}`, `{type: digest, …}` (z. B. FRITZ!Box), `{type: bearer, token}` oder `{type: login}` (das Token aus [`collect.login`](#anmeldung-mit-sitzungs-token)) |
 | `insecureTLS` | `true` oder eine `bool`-Einstellung wie `"{{skip_tls_verify}}"`, um selbstsignierte Zertifikate zu akzeptieren |
-| `format` | `json`, `xml` (auch SOAP), `text` (reguläre Ausdrücke), `prometheus` (Text-Format), `snmp` ([unten](#snmp-anfragen)) oder `nut` ([unten](#nut-anfragen)) |
+| `format` | `json`, `xml` (auch SOAP), `text` (reguläre Ausdrücke), `prometheus` (Text-Format), `snmp` ([unten](#snmp-anfragen)), `nut` ([unten](#nut-anfragen)) oder `modbus` ([unten](#modbus-anfragen)) |
 | `optional` | `true`: ein Fehler markiert das Gerät nicht als gestört (z. B. Funktionen, die nur manche Modelle haben) |
 | `metrics` | auszulesende Werte (json, xml, text) |
 | `include`, `prefix` | nur `prometheus`: nur Metriken, deren Name zum regulären Ausdruck passt; Präfix voranstellen |
@@ -311,6 +311,66 @@ Variablen, die eine USV nicht meldet, ergeben eine Warnung, außer die Metrik is
 `ERR UNKNOWN-UPS` oder `ERR DATA-STALE` erscheinen als Fehler der Anfrage. NUT-Anfragen laufen wie HTTP-Anfragen durch
 den Netzwerkschutz; TLS (`STARTTLS`) und Server, die zum Lesen eine Anmeldung verlangen, werden nicht unterstützt.
 Standort-Collectoren brauchen für NUT-Pakete Version 0.1.33 oder neuer.
+
+### Modbus-Anfragen
+
+Eine Anfrage mit einem `modbus`-Block liest Register eines Modbus-TCP-Geräts – USV-Karten, Steuerungen von
+Netzersatzanlagen und Umschaltern, Energiezähler, Sensoren oder serielle Modbus-RTU-Geräte hinter einem
+Modbus-TCP-Gateway (`format: modbus` ergibt sich daraus). Der Client ist **schon vom Aufbau her nur lesend**: Er
+kennt nur die Funktionscodes 1 bis 4 (Coils, Discrete Inputs, Holding Register, Input Register lesen); einen Weg zum
+Schreiben gibt es nicht. Modbus hat keine Authentifizierung – solche Geräte daher von einem Standort-Collector im
+selben Netz abfragen, statt das Netz zu öffnen.
+
+```yaml
+requests:
+  - id: status
+    modbus:
+      reads:
+        - {name: battery_charge, function: input, address: 30, type: uint16, scale: 0.1}
+        - {name: output_power, function: holding, address: 120, type: float32, order: cdab}
+        - {name: on_battery, function: discrete, address: 4}
+        - {name: alarm_fan, function: holding, address: 200, type: bits, bit: 3}
+        - {name: serial, function: holding, address: 300, type: string, count: 8}
+    metrics:
+      - {name: myups_battery_charge_percent, value: battery_charge}
+      - {name: myups_output_power_watts, value: output_power, labels: {phase: "'L1'"}}
+      - {name: myups_on_battery, value: on_battery}
+      - {name: myups_info, const: 1, labels: {serial: serial}}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `modbus.target` | Gerät oder Gateway als `host` oder `host:port` (Standardport 502); Standard `{{address}}` |
+| `modbus.unit` | Unit-ID (Slave-Adresse) 0–255, als Zahl oder Einstellung; Standard `{{unit}}` |
+| `modbus.base` | `0` (Standard): Adressen sind Protokolladressen; `1`: Adressen zählen ab 1 wie in vielen Handbüchern |
+| `modbus.gap` | Werte, die höchstens so viele Register auseinanderliegen, in einer Anfrage lesen (Standard `0`: nur direkt benachbarte) |
+| `modbus.pause` | Pause zwischen zwei Anfragen für langsame Geräte und Gateways, z. B. `100ms` (höchstens `5s`) |
+| `modbus.reads` | 1 bis 200 Werte, siehe unten |
+
+Jeder Wert:
+
+| Feld | Bedeutung |
+|---|---|
+| `name` | Bezeichner; Metriken nennen ihn in `value`, Labels können String-Werte nennen |
+| `function` | `coil` (1), `discrete` (2, Discrete Inputs), `holding` (3, Holding Register), `input` (4, Input Register) |
+| `address` | Register- bzw. Coil-Adresse wie in der Registerkarte (dezimal oder `0x…`), siehe `base` |
+| `type` | `uint16` (Standard bei Registern), `int16`, `uint32`, `int32`, `uint64`, `int64`, `float32`, `float64`, `string` (`count` Register), `bits` (ein Bit eines Registers, `bit` 0–15), `bool` (Register ungleich null; der einzige Typ für Coils und Discrete Inputs) |
+| `order` | Byte-Reihenfolge mehrbytiger Werte auf der Leitung, bezogen auf den Big-Endian-Wert ABCD: `abcd` (Standard, hohes Wort zuerst), `cdab` (niedriges Wort zuerst), `badc` (Bytes in jedem Wort vertauscht), `dcba` |
+| `scale`, `offset` | numerische Typen: Wert = Rohwert × scale + offset, z. B. `scale: 0.1, offset: -40` |
+
+Die Einstellungen `address` und `unit` (Zahl, Standard 1) kommen automatisch ins Formular, wenn das Paket sie nicht
+selbst festlegt. Metriken nennen in `value` einen Wert; `scale` und `map` der Metrik gelten wie gewohnt. Labels
+nennen einen Wert (meist einen `string`) oder festen Text in einfachen Anführungszeichen, etwa `phase: "'L1'"` –
+Register haben keine Namen, deshalb stehen Labels wie die Phase im Paket.
+
+Werte derselben Funktion werden zu möglichst wenigen Anfragen zusammengefasst (je höchstens 125 Register oder 2000
+Coils). **Verbindung testen** listet jeden Wert mit Adresse, Rohregistern und dekodiertem Wert, z. B.
+`output_power (holding 120) [0x0000 0x4348] = 200` – so findet man am schnellsten das richtige `base`, `type` und
+`order`, denn Registerkarten der Hersteller sind oft um eins verschoben. Eine Exception-Antwort (z. B. *illegal data
+address*) wird für diesen Block gemeldet, die übrigen Blöcke werden trotzdem gelesen; Timeout, geschlossene
+Verbindung oder eine Antwort mit falscher Transaction-ID oder Unit lassen die Anfrage scheitern. Modbus-Anfragen
+laufen wie HTTP-Anfragen durch den Netzwerkschutz. Standort-Collectoren brauchen für Modbus-Pakete Version 0.1.34
+oder neuer.
 
 ### Metriken
 
@@ -506,6 +566,8 @@ Summen und die in Ironwatch eingebaute Kopie des Katalogs.
   Datumswerte mit `timestamp` und Ablauf-Abfragen mit `time()`, `optional`-Anfragen für ältere Versionen.
 - [nut-ups.yaml](../../extensions/nut-ups.yaml) – `format: nut` mit den Standard-Einstellungen, Status-Flags als
   Metriken, ein aus zwei Flags berechneter Kennwert.
+- [eastron-sdm630.yaml](../../extensions/eastron-sdm630.yaml) – `format: modbus` mit float32-Input-Registern in
+  mehreren Blöcken, festen `phase`-Labels und einer Pause für langsame Gateways.
 - [guacamole.yaml](../../extensions/guacamole.yaml) – Anmeldung mit Formular-Body, Token in einem eigenen Header
   (`login.header`), Abmeldung mit `DELETE`, `each` über ein Objekt mit Kennungen als Schlüssel und `$key`.
 - [step-ca.yaml](../../extensions/step-ca.yaml) – öffentlicher Health-Endpunkt mit `map`, `optional`-Anfragen.
@@ -895,6 +957,27 @@ Nicht jede USV meldet jeden Wert – eine APC Back-UPS etwa hat keine Ausgangssp
 Alarme: *USV im Batteriebetrieb*, *USV-Batterie schwach* und *USV überlastet* (kritisch), *USV-Batterie tauschen*,
 *Kurze USV-Restlaufzeit* (unter 10 Minuten für 2 Minuten) und *Hohe USV-Last* (über 80 % für 10 Minuten). Antwortet
 der NUT-Server nicht, meldet sich *Netzwerkgerät antwortet nicht*.
+
+### Energiezähler Eastron SDM630 einrichten
+
+Das Paket *Energiezähler Eastron SDM630 (Modbus)* liest einen dreiphasigen SDM630 (auch SDM630-Modbus V2) über
+Modbus TCP: Spannung, Strom, Wirkleistung und Leistungsfaktor je Phase, gesamte Wirk- und Scheinleistung,
+Gesamt-Leistungsfaktor, Frequenz sowie bezogene, gelieferte und gesamte Energie. Es liest nur Input Register
+(Funktionscode 4). Der Zähler selbst spricht Modbus RTU über RS485 und wird deshalb über ein Modbus-TCP-Gateway
+(RS485 auf Ethernet; am Zähler standardmäßig 9600 Baud, 8N1) angebunden.
+
+1. Zähler mit dem Gateway verbinden und das Gateway als Modbus-TCP-Server auf Port 502 einstellen. Die
+   Modbus-Adresse des Zählers notieren (Standard 1).
+2. In Ironwatch das Paket installieren, *Gerät hinzufügen*, unter *Abgefragt von* den Collector im Netz des Zählers
+   wählen, Adresse des Gateways und die Zähleradresse als *Unit-ID* eintragen, dann **Verbindung testen**. Das
+   Ergebnis listet jedes Register mit seinem Rohwert. *Gateway target device failed to respond* bedeutet eine
+   falsche Unit-ID oder Baudrate.
+
+Energie wird in Wh gespeichert (`sdm630_import_energy_wh` usw.). Alarme: *Phasenspannung fehlt* (kritisch, unter
+50 V), *Niedrige Phasenspannung* (unter 207 V für 5 Minuten), *Hohe Phasenspannung* (über 253 V für 5 Minuten) und
+*Netzfrequenz außerhalb des Bereichs* (mehr als 0,5 Hz von 50 Hz entfernt für 2 Minuten). Antwortet das Gateway
+nicht, meldet sich *Netzwerkgerät antwortet nicht*. Weitere Zähler lassen sich mit demselben Anfragetyp als eigene
+Pakete ergänzen, siehe [Modbus-Anfragen](#modbus-anfragen).
 
 ### Synology-NAS einrichten
 

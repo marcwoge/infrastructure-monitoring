@@ -11,6 +11,25 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ## [Unreleased]
 
+### Added
+
+- Extension packages: **Modbus TCP requests** (#62). A request with a `modbus` block reads coils, discrete inputs,
+  holding and input registers of a Modbus TCP device or gateway – read-only by construction, the client only knows
+  the function codes 1 to 4. Types `uint16`, `int16`, `uint32`, `int32`, `uint64`, `int64`, `float32`, `float64`,
+  `string`, `bits` and `bool`, byte and word order (`abcd`, `cdab`, `badc`, `dcba`), `scale` and `offset`, address
+  base 0 or 1. Adjacent reads are merged into few requests, with an optional pause for slow gateways; exception
+  answers, timeouts and answers with the wrong transaction ID are reported as errors. *Test connection* lists every
+  read with raw registers and decoded value. The settings *Modbus device* and *Unit ID* are added automatically.
+  See [Extensions → Modbus requests](docs/en/extensions.md#modbus-requests).
+- Extension package **Energy meter Eastron SDM630 (Modbus)**: voltage, current, power and power factor per phase,
+  total power, frequency and energy of an SDM630 behind a Modbus TCP gateway, with alerts for a missing phase,
+  voltage out of range and mains frequency. See
+  [Extensions → Eastron SDM630](docs/en/extensions.md#setting-up-an-eastron-sdm630-energy-meter).
+
+### Upgrade notes
+
+- Site collectors need version 0.1.34 or later for packages with Modbus requests.
+
 ## [0.1.33] - 2026-11-28
 
 ### Added

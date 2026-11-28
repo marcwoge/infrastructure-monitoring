@@ -177,7 +177,7 @@ Test it: upload it under *Settings → Extensions*, add a service and press *Tes
 | `headers`, `body` | optional; templates allowed |
 | `auth` | `{type: basic, username, password}`, `{type: digest, …}` (e.g. FRITZ!Box), `{type: bearer, token}` or `{type: login}` (the token of [`collect.login`](#login-with-a-session-token)) |
 | `insecureTLS` | `true` or a `bool` setting like `"{{skip_tls_verify}}"` to accept self-signed certificates |
-| `format` | `json`, `xml` (also SOAP), `text` (regular expressions), `prometheus` (text exposition format), `snmp` ([below](#snmp-requests)) or `nut` ([below](#nut-requests)) |
+| `format` | `json`, `xml` (also SOAP), `text` (regular expressions), `prometheus` (text exposition format), `snmp` ([below](#snmp-requests)), `nut` ([below](#nut-requests)) or `modbus` ([below](#modbus-requests)) |
 | `optional` | `true`: a failure does not mark the device as down (e.g. features only some models have) |
 | `metrics` | values to extract (json, xml, text) |
 | `include`, `prefix` | only `prometheus`: keep metrics whose name matches the regex, add a prefix |
@@ -305,6 +305,64 @@ Variables a UPS does not report are a warning unless the metric is `optional`. A
 `ERR DATA-STALE` appear as the request's error. NUT requests go through the network guard like HTTP requests; TLS
 (`STARTTLS`) and servers that require a login for reading are not supported. Site collectors need version 0.1.33 or
 later for NUT packages.
+
+### Modbus requests
+
+A request with a `modbus` block reads registers of a Modbus TCP device – UPS cards, generator and ATS
+controllers, energy meters, sensors, or serial Modbus RTU devices behind a Modbus TCP gateway (`format: modbus` is
+implied). The client is **read-only by construction**: it only knows the function codes 1 to 4 (read coils,
+discrete inputs, holding registers, input registers); there is no code path that writes. Modbus has no
+authentication, so poll such devices from a site collector inside their network rather than opening it up.
+
+```yaml
+requests:
+  - id: status
+    modbus:
+      reads:
+        - {name: battery_charge, function: input, address: 30, type: uint16, scale: 0.1}
+        - {name: output_power, function: holding, address: 120, type: float32, order: cdab}
+        - {name: on_battery, function: discrete, address: 4}
+        - {name: alarm_fan, function: holding, address: 200, type: bits, bit: 3}
+        - {name: serial, function: holding, address: 300, type: string, count: 8}
+    metrics:
+      - {name: myups_battery_charge_percent, value: battery_charge}
+      - {name: myups_output_power_watts, value: output_power, labels: {phase: "'L1'"}}
+      - {name: myups_on_battery, value: on_battery}
+      - {name: myups_info, const: 1, labels: {serial: serial}}
+```
+
+| Field | Meaning |
+|---|---|
+| `modbus.target` | device or gateway as `host` or `host:port` (default port 502); default `{{address}}` |
+| `modbus.unit` | unit identifier (slave address) 0–255, a number or a setting; default `{{unit}}` |
+| `modbus.base` | `0` (default): addresses are protocol addresses; `1`: addresses count from 1 as in many manuals |
+| `modbus.gap` | merge reads that are at most this many registers apart into one request (default `0`: only adjacent ones) |
+| `modbus.pause` | pause between two requests for slow devices and gateways, e.g. `100ms` (at most `5s`) |
+| `modbus.reads` | 1 to 200 values, see below |
+
+Each read:
+
+| Field | Meaning |
+|---|---|
+| `name` | identifier; metrics name it in `value`, labels may name string reads |
+| `function` | `coil` (1), `discrete` (2, discrete inputs), `holding` (3, holding registers), `input` (4, input registers) |
+| `address` | register or coil address as in the register map (decimal or `0x…`), see `base` |
+| `type` | `uint16` (default for registers), `int16`, `uint32`, `int32`, `uint64`, `int64`, `float32`, `float64`, `string` (`count` registers), `bits` (one bit of a register, `bit` 0–15), `bool` (register not zero; the only type for coils and discrete inputs) |
+| `order` | byte order of multi-byte values on the wire, for the big-endian value ABCD: `abcd` (default, high word first), `cdab` (low word first), `badc` (bytes in each word swapped), `dcba` |
+| `scale`, `offset` | numeric types: value = raw × scale + offset, e.g. `scale: 0.1, offset: -40` |
+
+The settings `address` and `unit` (number, default 1) are added to the form automatically when the package does
+not define them. Metrics name a read in `value`; `scale` and `map` of the metric apply as usual. Labels name a
+read (usually a `string`) or fixed text in single quotes, such as `phase: "'L1'"` – registers have no names, so
+labels like the phase are written into the package.
+
+Reads of the same function are merged into as few requests as possible (at most 125 registers or 2000 coils
+each). **Test connection** lists every read with its address, raw registers and decoded value, e.g.
+`output_power (holding 120) [0x0000 0x4348] = 200` – that is the quickest way to find the right `base`, `type` and
+`order`, because vendor register maps are often off by one. An exception answer (e.g. *illegal data address*) is
+reported for that block and the other blocks are still read; a timeout, a closed connection or an answer with the
+wrong transaction ID or unit fail the request. Modbus requests go through the network guard like HTTP requests.
+Site collectors need version 0.1.34 or later for Modbus packages.
 
 ### Metrics
 
@@ -496,6 +554,8 @@ and the copy of the catalog built into Ironwatch.
   dates as `timestamp` and expiry queries with `time()`, `optional` requests for older versions.
 - [nut-ups.yaml](../../extensions/nut-ups.yaml) – `format: nut` with the standard settings, status flags as
   metrics, a fact computed from two flags.
+- [eastron-sdm630.yaml](../../extensions/eastron-sdm630.yaml) – `format: modbus` with float32 input registers in
+  several blocks, fixed `phase` labels, a pause for slow gateways.
 - [guacamole.yaml](../../extensions/guacamole.yaml) – sign-in with a form body, the token in a header of its own
   (`login.header`), logout with `DELETE`, `each` over an object keyed by identifier with `$key`.
 - [step-ca.yaml](../../extensions/step-ca.yaml) – public health endpoint with a `map`, `optional` requests.
@@ -871,6 +931,26 @@ Not every UPS reports every value – an APC Back-UPS, for example, has no outpu
 out. Alerts: *UPS on battery*, *UPS battery low* and *UPS overloaded* (critical), *Replace UPS battery*, *Short UPS
 runtime* (below 10 minutes for 2 minutes) and *High UPS load* (above 80 % for 10 minutes). *Network device not
 responding* fires when the NUT server does not answer.
+
+### Setting up an Eastron SDM630 energy meter
+
+The *Energy meter Eastron SDM630 (Modbus)* package reads a three-phase SDM630 (also SDM630-Modbus V2) over Modbus
+TCP: voltage, current, active power and power factor per phase, total active and apparent power, total power
+factor, frequency, and imported, exported and total energy. It only reads input registers (function code 4). The
+meter itself speaks Modbus RTU on RS485, so it is connected through a Modbus TCP gateway (RS485 to Ethernet;
+9600 baud, 8N1 by default on the meter).
+
+1. Wire the meter to the gateway and set the gateway to Modbus TCP server mode on port 502. Note the meter's
+   Modbus address (default 1).
+2. In Ironwatch install the package, *Add device*, choose the collector in the meter's network under *Polled by*,
+   enter the gateway address and the meter address as *Unit ID*, then **Test connection**. The result lists every
+   register with its raw value. *Gateway target device failed to respond* means a wrong unit ID or baud rate.
+
+Energy is stored in Wh (`sdm630_import_energy_wh` and so on). Alerts: *Phase voltage missing* (critical, below
+50 V), *Low phase voltage* (below 207 V for 5 minutes), *High phase voltage* (above 253 V for 5 minutes) and
+*Mains frequency out of range* (more than 0.5 Hz away from 50 Hz for 2 minutes). *Network device not responding*
+fires when the gateway does not answer. Other meters can be added as packages of their own with the same request
+type, see [Modbus requests](#modbus-requests).
 
 ### Setting up a Synology NAS
 

@@ -295,6 +295,7 @@ function NetworkSummary({ network: n, hasDevice }: { network: ExtNetwork; hasDev
       )}
       {n.snmp && <li>{t("settings.extensions.review.snmp")}</li>}
       {n.nut && <li>{t("settings.extensions.review.nut")}</li>}
+      {n.modbus && <li>{t("settings.extensions.review.modbus")}</li>}
       <li className={n.insecureTls === "always" ? "warn-text" : undefined}>{t(`settings.extensions.review.tls.${n.insecureTls}`)}</li>
     </ul>
   );
@@ -355,6 +356,7 @@ function ExtensionCard(props: {
       <div className="chips small">
         {x.snmp && <span className="chip">SNMP</span>}
         {x.nut && <span className="chip">NUT</span>}
+        {x.modbus && <span className="chip">Modbus</span>}
         {x.network?.hosts.map((h) => (
           <span key={h} className="chip" title={t("settings.extensions.review.hosts")}>
             {h}
@@ -595,6 +597,16 @@ function TestResult({ r }: { r: ExtTestResult }) {
                 · {q.error}
                 {q.optional ? ` (${t("settings.extensions.optional")})` : ""}
               </span>
+            )}
+            {q.warning && <span className="warn-text"> · {q.warning}</span>}
+            {q.details && q.details.length > 0 && (
+              <ul className="plain-list muted">
+                {q.details.map((d, i) => (
+                  <li key={i}>
+                    <code>{d}</code>
+                  </li>
+                ))}
+              </ul>
             )}
           </li>
         ))}

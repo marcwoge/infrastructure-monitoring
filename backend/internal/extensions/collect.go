@@ -44,6 +44,8 @@ type RequestResult struct {
 	Warning  string `json:"warning,omitempty"` // some values missing, the request itself worked
 	Optional bool   `json:"optional,omitempty"`
 	Samples  int    `json:"samples"`
+	// Details are lines for the test output, e.g. raw registers and decoded value per Modbus read.
+	Details []string `json:"details,omitempty"`
 }
 
 // Result of one collection run.
@@ -122,6 +124,8 @@ func PollWith(ctx context.Context, d *Device, v Values, dial DialFunc) Result {
 			samples, rr = runSNMP(ctx, d, r, v, dial)
 		case r.Format == "nut":
 			samples, rr = runNUT(ctx, d, r, v, dial)
+		case r.Format == "modbus":
+			samples, rr = runModbus(ctx, d, r, v, dial)
 		case r.Auth != nil && r.Auth.Type == "login" && token == "":
 			rr = RequestResult{ID: r.ID, Error: "not sent – the login failed"}
 		default:
