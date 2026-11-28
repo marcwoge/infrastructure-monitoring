@@ -230,6 +230,18 @@
       "sha256": "20a226475a97eb7f208af27868f262ce23fb97682627595f2d3476efa8d8b31c"
     },
     {
+      "id": "redfish-bmc",
+      "name": {"en": "Server hardware (Redfish)", "de": "Server-Hardware (Redfish)"},
+      "description": {
+        "en": "Health and power state, power supplies and redundancy, fans, temperatures with the BMC's thresholds, RAID controllers, drives and volumes, memory and processor health, BIOS and BMC firmware of servers via the Redfish API of their management controller (iDRAC, iLO, XClarity, Supermicro, iRMC, OpenBMC).",
+        "de": "Zustand und Einschaltstatus, Netzteile und Redundanz, Lüfter, Temperaturen mit den Schwellen des BMC, RAID-Controller, Laufwerke und Volumes, Speicher- und Prozessorzustand, BIOS- und BMC-Firmware von Servern über die Redfish-API ihres Management-Controllers (iDRAC, iLO, XClarity, Supermicro, iRMC, OpenBMC)."
+      },
+      "version": "1.0.0",
+      "category": "hardware",
+      "file": "redfish-bmc.yaml",
+      "sha256": "17fe8829bde21995ccbd6ad57e0edc917c145a327c0011e86a8aa8c13a2b5e29"
+    },
+    {
       "id": "snipe-it",
       "name": {"en": "Snipe-IT", "de": "Snipe-IT"},
       "description": {

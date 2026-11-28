@@ -1,0 +1,374 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: server hardware via the baseboard management controller (BMC) and the
+# DMTF Redfish API – Dell iDRAC, HPE iLO, Lenovo XClarity Controller, Supermicro, Fujitsu iRMC,
+# OpenBMC and others. Polls with a read-only BMC user (HTTP Basic authentication).
+# The resource paths differ between vendors (/Systems/1, /Systems/System.Embedded.1, …): the
+# requests start at the collections (/redfish/v1/Systems, /Chassis, /Managers) and follow the
+# links ("follow"), so no path has to be entered.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: redfish-bmc
+version: 1.0.0
+name: {en: Server hardware (Redfish), de: Server-Hardware (Redfish)}
+description:
+  en: Health and power state, power supplies and redundancy, fans, temperatures with the BMC's thresholds, RAID controllers, drives and volumes, memory and processor health, BIOS and BMC firmware of servers via the Redfish API of their management controller (iDRAC, iLO, XClarity, Supermicro, iRMC, OpenBMC).
+  de: Zustand und Einschaltstatus, Netzteile und Redundanz, Lüfter, Temperaturen mit den Schwellen des BMC, RAID-Controller, Laufwerke und Volumes, Speicher- und Prozessorzustand, BIOS- und BMC-Firmware von Servern über die Redfish-API ihres Management-Controllers (iDRAC, iLO, XClarity, Supermicro, iRMC, OpenBMC).
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: hardware
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg>
+
+device:
+  class: network
+  settings:
+    - key: url
+      type: text
+      label: {en: BMC address, de: BMC-Adresse}
+      help: {en: "Address of the management controller, e.g. https://bmc-srv01.example.local", de: "Adresse des Management-Controllers, z. B. https://bmc-srv01.example.local"}
+      required: true
+    - key: username
+      type: text
+      label: {en: User, de: Benutzer}
+      help:
+        en: A BMC user with read-only rights (iDRAC role Read Only, iLO without configuration privileges, XClarity/Supermicro/OpenBMC role ReadOnly or Operator)
+        de: Ein BMC-Benutzer nur mit Leserechten (iDRAC-Rolle Read Only, iLO ohne Konfigurationsrechte, XClarity/Supermicro/OpenBMC-Rolle ReadOnly oder Operator)
+      required: true
+    - key: password
+      type: password
+      label: {en: Password, de: Passwort}
+      required: true
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      help: {en: BMCs ship with a self-signed certificate unless you installed your own, de: BMCs haben ein selbstsigniertes Zertifikat, solange kein eigenes eingespielt ist}
+      default: "true"
+
+  collect:
+    # BMCs answer slowly (often 0.3–1 s per request) and one poll reads 20–60 documents
+    interval: 3m
+    timeout: 90s
+    requests:
+      # /Systems → each computer system (usually one)
+      - id: systems
+        url: "{{url}}/redfish/v1/Systems"
+        auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        follow: [Members]
+        metrics:
+          - name: redfish_system_info
+            const: 1
+            labels: {system: Id, manufacturer: Manufacturer, model: Model, serial: SerialNumber, sku: SKU, hostname: HostName, bios: BiosVersion}
+          # Health of the system itself and HealthRollup of everything below it: OK, Warning, Critical
+          - {name: redfish_system_health, value: Status.Health, map: {OK: 0, Warning: 1, Critical: 2}, optional: true, labels: {system: Id}}
+          - {name: redfish_system_health_rollup, value: Status.HealthRollup, map: {OK: 0, Warning: 1, Critical: 2}, optional: true, labels: {system: Id}}
+          # PowerState: On, Off, PoweringOn, PoweringOff, Paused
+          - {name: redfish_system_power_on, value: PowerState, map: {"On": 1, "*": 0}, optional: true, labels: {system: Id, state: PowerState}}
+          - {name: redfish_memory_health, value: MemorySummary.Status.HealthRollup, map: {OK: 0, Warning: 1, Critical: 2}, optional: true, labels: {system: Id}}
+          - {name: redfish_memory_total_gib, value: MemorySummary.TotalSystemMemoryGiB, optional: true, labels: {system: Id}}
+          - {name: redfish_processor_health, value: ProcessorSummary.Status.HealthRollup, map: {OK: 0, Warning: 1, Critical: 2}, optional: true, labels: {system: Id}}
+          - {name: redfish_processor_count, value: ProcessorSummary.Count, optional: true, labels: {system: Id}}
+
+      # /Managers → the BMC itself (firmware version for the inventory and advisories)
+      - id: managers
+        url: "{{url}}/redfish/v1/Managers"
+        auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        follow: [Members]
+        optional: true
+        metrics:
+          - name: redfish_manager_info
+            const: 1
+            labels: {manager: Id, type: ManagerType, model: Model, firmware: FirmwareVersion}
+          - {name: redfish_manager_health, value: Status.Health, map: {OK: 0, Warning: 1, Critical: 2}, optional: true, labels: {manager: Id}}
+
+      # /Chassis → each chassis → Power: power supplies, their redundancy and the consumption.
+      # Power and Thermal are what iDRAC, iLO, XClarity, Supermicro and OpenBMC all offer
+      # (the newer PowerSubsystem/ThermalSubsystem is not available everywhere yet).
+      - id: power
+        url: "{{url}}/redfish/v1/Chassis"
+        auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        follow: [Members, Power]
+        metrics:
+          # a bay without a power supply has State Absent and usually no Health
+          - name: redfish_psu_health
+            each: PowerSupplies
+            value: Status.Health
+            map: {OK: 0, Warning: 1, Critical: 2}
+            optional: true
+            labels: {chassis: $parent.$parent.Id, member: MemberId, psu: Name, state: Status.State}
+          - name: redfish_psu_info
+            each: PowerSupplies
+            const: 1
+            labels: {chassis: $parent.$parent.Id, member: MemberId, psu: Name, model: Model, serial: SerialNumber, firmware: FirmwareVersion}
+          - {name: redfish_psu_capacity_watts, each: PowerSupplies, value: PowerCapacityWatts, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, psu: Name}}
+          - {name: redfish_psu_output_watts, each: PowerSupplies, value: LastPowerOutputWatts, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, psu: Name}}
+          - {name: redfish_psu_input_voltage, each: PowerSupplies, value: LineInputVoltage, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, psu: Name}}
+          # State Disabled/UnavailableOffline: a group that is switched off or not redundant by design
+          # (e.g. a single power supply) – the alert only looks at Enabled groups
+          - name: redfish_power_redundancy_health
+            each: Redundancy
+            value: Status.Health
+            map: {OK: 0, Warning: 1, Critical: 2}
+            optional: true
+            labels: {chassis: $parent.$parent.Id, member: MemberId, group: Name, mode: Mode, state: Status.State}
+          - {name: redfish_power_consumed_watts, each: PowerControl, value: PowerConsumedWatts, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId}}
+
+      # /Chassis → each chassis → Thermal: temperatures with thresholds, fans and their redundancy
+      - id: thermal
+        url: "{{url}}/redfish/v1/Chassis"
+        auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        follow: [Members, Thermal]
+        metrics:
+          # sensors that are switched off (State Disabled, e.g. an empty CPU socket) report no reading
+          - {name: redfish_temperature_celsius, each: Temperatures, value: ReadingCelsius, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, sensor: Name, context: PhysicalContext}}
+          - {name: redfish_temperature_upper_warning_celsius, each: Temperatures, value: UpperThresholdNonCritical, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, sensor: Name, context: PhysicalContext}}
+          - {name: redfish_temperature_upper_critical_celsius, each: Temperatures, value: UpperThresholdCritical, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, sensor: Name, context: PhysicalContext}}
+          - {name: redfish_temperature_upper_fatal_celsius, each: Temperatures, value: UpperThresholdFatal, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, sensor: Name, context: PhysicalContext}}
+          - {name: redfish_temperature_lower_critical_celsius, each: Temperatures, value: LowerThresholdCritical, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, sensor: Name, context: PhysicalContext}}
+          - name: redfish_temperature_health
+            each: Temperatures
+            value: Status.Health
+            map: {OK: 0, Warning: 1, Critical: 2}
+            optional: true
+            labels: {chassis: $parent.$parent.Id, member: MemberId, sensor: Name, context: PhysicalContext, state: Status.State}
+          # Reading in ReadingUnits (RPM or Percent)
+          - {name: redfish_fan_reading, each: Fans, value: Reading, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, fan: Name, unit: ReadingUnits, state: Status.State}}
+          - {name: redfish_fan_lower_critical, each: Fans, value: LowerThresholdCritical, optional: true, labels: {chassis: $parent.$parent.Id, member: MemberId, fan: Name, unit: ReadingUnits, state: Status.State}}
+          - name: redfish_fan_health
+            each: Fans
+            value: Status.Health
+            map: {OK: 0, Warning: 1, Critical: 2}
+            optional: true
+            labels: {chassis: $parent.$parent.Id, member: MemberId, fan: Name, state: Status.State}
+          - name: redfish_fan_redundancy_health
+            each: Redundancy
+            value: Status.Health
+            map: {OK: 0, Warning: 1, Critical: 2}
+            optional: true
+            labels: {chassis: $parent.$parent.Id, member: MemberId, group: Name, mode: Mode, state: Status.State}
+
+      # /Systems → system → Storage → each storage subsystem (RAID controller, NVMe, SW RAID)
+      - id: storage
+        url: "{{url}}/redfish/v1/Systems"
+        auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        follow: [Members, Storage, Members]
+        optional: true
+        metrics:
+          - {name: redfish_storage_health, value: Status.Health, map: {OK: 0, Warning: 1, Critical: 2}, optional: true, labels: {storage: Id, name: Name}}
+          - {name: redfish_storage_health_rollup, value: Status.HealthRollup, map: {OK: 0, Warning: 1, Critical: 2}, optional: true, labels: {storage: Id, name: Name}}
+          - name: redfish_storage_controller_health
+            each: StorageControllers
+            value: Status.Health
+            map: {OK: 0, Warning: 1, Critical: 2}
+            optional: true
+            labels: {storage: $parent.Id, member: MemberId, controller: Name, state: Status.State}
+          - name: redfish_storage_controller_info
+            each: StorageControllers
+            const: 1
+            labels: {storage: $parent.Id, member: MemberId, controller: Name, model: Model, serial: SerialNumber, firmware: FirmwareVersion}
+
+      # … → Storage → each storage subsystem → its drives
+      - id: drives
+        url: "{{url}}/redfish/v1/Systems"
+        auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        follow: [Members, Storage, Members, Drives]
+        optional: true
+        metrics:
+          # an empty bay has State Absent
+          - name: redfish_drive_health
+            value: Status.Health
+            map: {OK: 0, Warning: 1, Critical: 2}
+            optional: true
+            labels: {storage: $parent.Id, id: Id, drive: Name, state: Status.State}
+          - {name: redfish_drive_failure_predicted, value: FailurePredicted, optional: true, labels: {storage: $parent.Id, id: Id, drive: Name}}
+          - {name: redfish_drive_life_left_percent, value: PredictedMediaLifeLeftPercent, optional: true, labels: {storage: $parent.Id, id: Id, drive: Name}}
+          - {name: redfish_drive_capacity_bytes, value: CapacityBytes, optional: true, labels: {storage: $parent.Id, id: Id, drive: Name}}
+          - name: redfish_drive_info
+            const: 1
+            labels: {storage: $parent.Id, id: Id, drive: Name, model: Model, serial: SerialNumber, media: MediaType, protocol: Protocol, firmware: Revision}
+
+      # … → Storage → each storage subsystem → Volumes → each volume (virtual disk)
+      - id: volumes
+        url: "{{url}}/redfish/v1/Systems"
+        auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        follow: [Members, Storage, Members, Volumes, Members]
+        optional: true
+        metrics:
+          - name: redfish_volume_health
+            value: Status.Health
+            map: {OK: 0, Warning: 1, Critical: 2}
+            optional: true
+            labels: {storage: $parent.$parent.Id, id: Id, volume: Name, raid: RAIDType, state: Status.State}
+          - {name: redfish_volume_capacity_bytes, value: CapacityBytes, optional: true, labels: {storage: $parent.$parent.Id, id: Id, volume: Name}}
+
+  views:
+    facts:
+      - {label: {en: Manufacturer, de: Hersteller}, query: redfish_system_info, field: manufacturer}
+      - {label: {en: Model, de: Modell}, query: redfish_system_info, field: model}
+      - {label: {en: Serial number, de: Seriennummer}, query: redfish_system_info, field: serial}
+      - {label: {en: BIOS, de: BIOS}, query: redfish_system_info, field: bios}
+      - {label: {en: BMC firmware, de: BMC-Firmware}, query: 'redfish_manager_info{type="BMC"} or redfish_manager_info', field: firmware}
+      - {label: {en: Power, de: Eingeschaltet}, query: max(redfish_system_power_on), unit: "map:1=on,0=off"}
+      - {label: {en: Health, de: Zustand}, query: max(redfish_system_health_rollup), unit: "map:0=OK,1=warning,2=critical"}
+      - {label: {en: Power consumption, de: Leistungsaufnahme}, query: sum(redfish_power_consumed_watts), unit: W}
+      - label: {en: Power supplies OK, de: Netzteile in Ordnung}
+        query: count(redfish_psu_health{state!="Absent"} == 0) or vector(0)
+        unit: count
+      - label: {en: Drives not OK, de: Laufwerke nicht in Ordnung}
+        query: count(redfish_drive_health{state!="Absent"} > 0) or vector(0)
+        unit: count
+      - {label: {en: Memory, de: Arbeitsspeicher}, query: sum(redfish_memory_total_gib), unit: GiB}
+    charts:
+      - id: power
+        title: {en: Power consumption, de: Leistungsaufnahme}
+        unit: W
+        series:
+          - {name: {en: Consumption, de: Aufnahme}, query: sum(redfish_power_consumed_watts)}
+      - id: temperatures
+        title: {en: Temperatures, de: Temperaturen}
+        unit: "°C"
+        series:
+          - {query: redfish_temperature_celsius, label: sensor}
+      - id: fans
+        title: {en: Fans, de: Lüfter}
+        unit: count
+        series:
+          - {query: redfish_fan_reading, label: fan}
+
+  alerts:
+    - id: system_critical
+      name: {en: Server hardware critical, de: Server-Hardware kritisch}
+      message: {en: "{host}: the BMC reports the hardware of system {subject} as critical", de: "{host}: Der BMC meldet die Hardware von System {subject} als kritisch"}
+      # HealthRollup covers everything below the system (CPUs, memory, storage, …)
+      query: max by (tenant, site, host, system) (redfish_system_health_rollup)
+      subject: system
+      condition: above
+      threshold: 1
+      severity: critical
+    - id: psu_failed
+      name: {en: Power supply failed, de: Netzteil ausgefallen}
+      message: {en: "{host}: power supply {subject} has failed", de: "{host}: Netzteil {subject} ist ausgefallen"}
+      query: max by (tenant, site, host, chassis, member, psu) (redfish_psu_health{state!="Absent"})
+      subject: psu
+      condition: above
+      threshold: 1
+      severity: critical
+    - id: psu_warning
+      name: {en: Power supply warning, de: Netzteil mit Warnung}
+      message: {en: "{host}: the BMC reports a warning for power supply {subject} (e.g. no input power)", de: "{host}: Der BMC meldet eine Warnung für Netzteil {subject} (z. B. keine Eingangsspannung)"}
+      # Warning only – a failed power supply (Critical) raises psu_failed
+      query: max by (tenant, site, host, chassis, member, psu) (redfish_psu_health{state!="Absent"} == 1)
+      subject: psu
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 10m
+    - id: psu_redundancy_lost
+      name: {en: Power supply redundancy lost, de: Netzteil-Redundanz verloren}
+      message: {en: "{host}: power supply redundancy {subject} is lost – one more failure switches the server off", de: "{host}: Netzteil-Redundanz {subject} ist verloren – ein weiterer Ausfall schaltet den Server ab"}
+      query: max by (tenant, site, host, chassis, member, group) (redfish_power_redundancy_health{state="Enabled"})
+      subject: group
+      condition: above
+      threshold: 0
+      severity: critical
+    - id: fan_failed
+      name: {en: Fan failed, de: Lüfter defekt}
+      message: {en: "{host}: fan {subject} has failed", de: "{host}: Lüfter {subject} ist defekt"}
+      # Health Critical, or the reading of a fan that is present and on (State Enabled) at or below the BMC's
+      # lower critical threshold. The "cond" label keeps both conditions apart, so "or" drops neither of them.
+      # A server that is switched off (fans stand still) does not count.
+      query: >-
+        max by (tenant, site, host, chassis, member, fan) (
+          label_replace(redfish_fan_health{state!="Absent"} == bool 2, "cond", "health", "", "")
+          or label_replace(redfish_fan_reading{state="Enabled"} <= bool redfish_fan_lower_critical{state="Enabled"}, "cond", "reading", "", "")
+        ) unless on (tenant, site, host) (max by (tenant, site, host) (redfish_system_power_on) == 0)
+      subject: fan
+      condition: above
+      threshold: 0
+      severity: critical
+    - id: fan_redundancy_lost
+      name: {en: Fan redundancy lost, de: Lüfter-Redundanz verloren}
+      message: {en: "{host}: fan redundancy {subject} is lost", de: "{host}: Lüfter-Redundanz {subject} ist verloren"}
+      query: max by (tenant, site, host, chassis, member, group) (redfish_fan_redundancy_health{state="Enabled"})
+      subject: group
+      condition: above
+      threshold: 0
+      severity: warning
+    - id: temperature_critical
+      name: {en: Temperature critical, de: Temperatur kritisch}
+      message: {en: "{host}: temperature sensor {subject} is critical (BMC state or critical threshold reached)", de: "{host}: Temperatursensor {subject} ist kritisch (Zustand im BMC oder kritische Schwelle erreicht)"}
+      # Health Critical, or the reading at or above UpperThresholdCritical or at or below LowerThresholdCritical
+      # (where the BMC has them). The "cond" label keeps the conditions apart, so "or" drops none of them.
+      query: >-
+        max by (tenant, site, host, chassis, member, sensor) (
+          label_replace(redfish_temperature_health{state!="Absent"} == bool 2, "cond", "health", "", "")
+          or label_replace(redfish_temperature_celsius >= bool redfish_temperature_upper_critical_celsius, "cond", "upper", "", "")
+          or label_replace(redfish_temperature_celsius <= bool redfish_temperature_lower_critical_celsius, "cond", "lower", "", "")
+        )
+      subject: sensor
+      condition: above
+      threshold: 0
+      severity: critical
+    - id: temperature_warning
+      name: {en: Temperature high, de: Temperatur hoch}
+      message: {en: "{host}: temperature sensor {subject} is above the BMC's warning threshold", de: "{host}: Temperatursensor {subject} liegt über der Warnschwelle des BMC"}
+      query: max by (tenant, site, host, chassis, member, sensor) (redfish_temperature_celsius >= bool redfish_temperature_upper_warning_celsius)
+      subject: sensor
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 10m
+    - id: drive_failed
+      name: {en: Drive failed, de: Laufwerk ausgefallen}
+      message: {en: "{host}: drive {subject} has failed", de: "{host}: Laufwerk {subject} ist ausgefallen"}
+      query: max by (tenant, site, host, storage, id, drive) (redfish_drive_health{state!="Absent"})
+      subject: drive
+      condition: above
+      threshold: 1
+      severity: critical
+    - id: drive_degraded
+      name: {en: Drive degraded or failure predicted, de: Laufwerk beeinträchtigt oder Ausfall vorhergesagt}
+      message: {en: "{host}: drive {subject} reports a warning or a predicted failure – plan a replacement", de: "{host}: Laufwerk {subject} meldet eine Warnung oder einen vorhergesagten Ausfall – Tausch einplanen"}
+      query: max by (tenant, site, host, storage, id, drive) ((redfish_drive_health{state!="Absent"} == bool 1) or (redfish_drive_failure_predicted == bool 1))
+      subject: drive
+      condition: above
+      threshold: 0
+      severity: warning
+    - id: volume_degraded
+      name: {en: Volume degraded, de: Volume beeinträchtigt}
+      message: {en: "{host}: volume {subject} is degraded or failed", de: "{host}: Volume {subject} ist beeinträchtigt oder ausgefallen"}
+      query: max by (tenant, site, host, storage, id, volume) (redfish_volume_health)
+      subject: volume
+      condition: above
+      threshold: 0
+      severity: critical
+    - id: storage_controller_unhealthy
+      name: {en: Storage controller not OK, de: Speicher-Controller nicht in Ordnung}
+      message: {en: "{host}: storage controller {subject} is not OK", de: "{host}: Speicher-Controller {subject} ist nicht in Ordnung"}
+      query: max by (tenant, site, host, storage, member, controller) (redfish_storage_controller_health{state!="Absent"})
+      subject: controller
+      condition: above
+      threshold: 0
+      severity: warning
+    - id: memory_unhealthy
+      name: {en: Memory not OK, de: Arbeitsspeicher nicht in Ordnung}
+      message: {en: "{host}: the BMC reports memory errors on system {subject}", de: "{host}: Der BMC meldet Speicherfehler auf System {subject}"}
+      query: max by (tenant, site, host, system) (redfish_memory_health)
+      subject: system
+      condition: above
+      threshold: 0
+      severity: warning

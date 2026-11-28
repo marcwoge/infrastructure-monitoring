@@ -98,6 +98,7 @@ func PollWith(ctx context.Context, d *Device, v Values, dial DialFunc) Result {
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(d.Collect.Timeout))
 	defer cancel()
 	res := Result{Up: true, Samples: []Sample{}}
+	docs := docCache{}
 	token := ""
 	if l := d.Collect.Login; l != nil {
 		var rr RequestResult
@@ -129,7 +130,7 @@ func PollWith(ctx context.Context, d *Device, v Values, dial DialFunc) Result {
 		case r.Auth != nil && r.Auth.Type == "login" && token == "":
 			rr = RequestResult{ID: r.ID, Error: "not sent – the login failed"}
 		default:
-			samples, rr = runRequest(ctx, d, r, v, dial, token)
+			samples, rr = runRequest(ctx, d, r, v, dial, token, docs)
 		}
 		rr.Optional = r.Optional
 		if rr.Error != "" && !r.Optional {
@@ -176,16 +177,17 @@ func runLogin(ctx context.Context, d *Device, l *Login, v Values, dial DialFunc)
 	return "", rr
 }
 
-func runRequest(ctx context.Context, d *Device, r *Request, v Values, dial DialFunc, token string) ([]Sample, RequestResult) {
+func runRequest(ctx context.Context, d *Device, r *Request, v Values, dial DialFunc, token string, docs docCache) ([]Sample, RequestResult) {
+	client, done := newHTTPClient(r, v, dial)
+	defer done()
+	if len(r.Follow) > 0 {
+		return runFollow(ctx, client, d, r, v, token, docs)
+	}
 	rr := RequestResult{ID: r.ID}
-	body, status, err := doHTTP(ctx, d, r, v, dial, token)
+	body, status, err := sendHTTP(ctx, client, d, r, v, token, Expand(r.URL, v), r.Method, Expand(r.Body, v))
 	rr.Status = status
-	switch {
-	case err != nil:
-	case status == http.StatusUnauthorized || status == http.StatusForbidden:
-		err = fmt.Errorf("HTTP %d – login refused (check user, password and permissions)", status)
-	case status < 200 || status > 299:
-		err = fmt.Errorf("HTTP %d", status)
+	if err == nil {
+		err = statusError(status)
 	}
 	if err != nil {
 		rr.Error = err.Error()
@@ -203,16 +205,27 @@ func runRequest(ctx context.Context, d *Device, r *Request, v Values, dial DialF
 	return samples, rr
 }
 
+// statusError turns an HTTP status other than 2xx into an error.
+func statusError(status int) error {
+	switch {
+	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		return fmt.Errorf("HTTP %d – login refused (check user, password and permissions)", status)
+	case status < 200 || status > 299:
+		return fmt.Errorf("HTTP %d", status)
+	}
+	return nil
+}
+
 // doHTTP sends one request; token is the session token of collect.login (auth type login).
 func doHTTP(ctx context.Context, d *Device, r *Request, v Values, dial DialFunc, token string) ([]byte, int, error) {
-	target := Expand(r.URL, v)
-	u, err := url.Parse(target)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, 0, fmt.Errorf("invalid URL %q", target)
-	}
-	if err := checkCredentialTarget(d, r, v, u.Hostname()); err != nil {
-		return nil, 0, err
-	}
+	client, done := newHTTPClient(r, v, dial)
+	defer done()
+	return sendHTTP(ctx, client, d, r, v, token, Expand(r.URL, v), r.Method, Expand(r.Body, v))
+}
+
+// newHTTPClient returns the client for a request (and the documents it follows): connections
+// through dial, the request's TLS setting, no redirects. done closes its idle connections.
+func newHTTPClient(r *Request, v Values, dial DialFunc) (client *http.Client, done func()) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	if dial != nil {
 		// an HTTP proxy from the environment would connect on our behalf, bypassing the guard
@@ -222,12 +235,21 @@ func doHTTP(ctx context.Context, d *Device, r *Request, v Values, dial DialFunc,
 	if Expand(string(r.Insecure), v) == "true" {
 		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // opt-in per request for devices with self-signed certificates
 	}
-	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	defer transport.CloseIdleConnections()
-	body := Expand(r.Body, v)
+	client = &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return client, transport.CloseIdleConnections
+}
 
+// sendHTTP sends the request to target (already expanded) with the request's headers and auth.
+func sendHTTP(ctx context.Context, client *http.Client, d *Device, r *Request, v Values, token, target, method, body string) ([]byte, int, error) {
+	u, err := url.Parse(target)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, 0, fmt.Errorf("invalid URL %q", target)
+	}
+	if err := checkCredentialTarget(d, r, v, u.Hostname()); err != nil {
+		return nil, 0, err
+	}
 	build := func() (*http.Request, error) {
-		req, err := http.NewRequestWithContext(ctx, r.Method, target, strings.NewReader(body))
+		req, err := http.NewRequestWithContext(ctx, method, target, strings.NewReader(body))
 		if err != nil {
 			return nil, err
 		}
@@ -268,7 +290,7 @@ func doHTTP(ctx context.Context, d *Device, r *Request, v Values, dial DialFunc,
 		if err != nil {
 			return nil, 0, err
 		}
-		auth, err := digestAuth(challenge, r.Method, req.URL.RequestURI(), Expand(r.Auth.Username, v), Expand(r.Auth.Password, v))
+		auth, err := digestAuth(challenge, method, req.URL.RequestURI(), Expand(r.Auth.Username, v), Expand(r.Auth.Password, v))
 		if err != nil {
 			return nil, http.StatusUnauthorized, err
 		}
@@ -375,12 +397,22 @@ type node interface {
 }
 
 func extractTree(metrics []Metric, root node) ([]Sample, error) {
+	return extractTreeWith(metrics, root, nil)
+}
+
+// extractTreeWith is extractTree with wrap applied to each element of "each" (see runFollow).
+func extractTreeWith(metrics []Metric, root node, wrap func(node) node) ([]Sample, error) {
 	var out []Sample
 	var problems []string
 	for _, m := range metrics {
 		items := []node{root}
 		if m.Each != "" {
 			items = root.each(m.Each)
+			if wrap != nil {
+				for i := range items {
+					items[i] = wrap(items[i])
+				}
+			}
 		}
 		for _, it := range items {
 			s, err := sampleFrom(m, it)
