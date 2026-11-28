@@ -26,6 +26,18 @@
       "sha256": "baf032b4a3445e9d120ec42d1cead39f421aef81a7d51537fef83407a65ccf1e"
     },
     {
+      "id": "eastron-sdm630",
+      "name": {"en": "Energy meter Eastron SDM630 (Modbus)", "de": "Energiezähler Eastron SDM630 (Modbus)"},
+      "description": {
+        "en": "Voltage, current, power and power factor per phase, total power, frequency and energy of an Eastron SDM630 three-phase meter behind a Modbus TCP gateway – read-only.",
+        "de": "Spannung, Strom, Leistung und Leistungsfaktor je Phase, Gesamtleistung, Frequenz und Energie eines dreiphasigen Eastron-SDM630-Zählers hinter einem Modbus-TCP-Gateway – nur lesend."
+      },
+      "version": "1.0.0",
+      "category": "power",
+      "file": "eastron-sdm630.yaml",
+      "sha256": "c9f373ae3a5a849de15ed30daa9858e0584cca89abf8845d999999211e8ca965"
+    },
+    {
       "id": "elasticsearch",
       "name": {"en": "Elasticsearch", "de": "Elasticsearch"},
       "description": {

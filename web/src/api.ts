@@ -860,6 +860,7 @@ export type Extension = {
   instances: number;
   snmp?: boolean;
   nut?: boolean;
+  modbus?: boolean;
   syslogRules?: number;
   network: ExtNetwork;
 };
@@ -874,6 +875,8 @@ export type ExtNetwork = {
   snmp?: boolean;
   /** Some requests use the Network UPS Tools protocol (TCP 3493). */
   nut?: boolean;
+  /** Some requests read Modbus TCP registers (TCP 502, read-only). */
+  modbus?: boolean;
 };
 
 /** A package as it would be installed (preview before installing). */
@@ -913,7 +916,7 @@ export type ExtInstanceInput = {
 export type ExtTestResult = {
   up: boolean;
   durationMs: number;
-  requests: { id: string; status?: number; error?: string; optional?: boolean; samples: number }[];
+  requests: { id: string; status?: number; error?: string; warning?: string; optional?: boolean; samples: number; details?: string[] }[];
   samples: { name: string; labels?: Record<string, string>; value: number }[];
 };
 

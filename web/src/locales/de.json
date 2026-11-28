@@ -873,6 +873,7 @@
         "instanceAddress": "Anfragen gehen an die Adresse, die Sie je Gerät oder Dienst eintragen. Nur dorthin werden Passwörter gesendet.",
         "hosts": "Weitere Hosts, die das Paket selbst nennt:",
         "snmp": "Fragt das Gerät per SNMP (UDP) ab.",
+        "modbus": "Liest Register über Modbus TCP (TCP 502, nur lesend: Funktionscodes 1 bis 4).",
         "nut": "Liest USV-Werte über das Protokoll von Network UPS Tools (TCP 3493, nur lesend).",
         "tls": {
           "never": "Prüft TLS-Zertifikate immer.",

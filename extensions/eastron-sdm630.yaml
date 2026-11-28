@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: Eastron SDM630 three-phase energy meters (also SDM630-Modbus V2 and compatible
+# meters with the same register map), read over Modbus TCP – the meter itself speaks Modbus RTU on RS485,
+# so it is reached through a Modbus TCP gateway (RS485 to Ethernet). Ironwatch only reads input
+# registers (function code 4); it never writes to the meter.
+# Register map: Eastron SDM630 Modbus protocol, input registers 30001 ff. (protocol address = register - 30001),
+# every value a 32-bit IEEE 754 float, high word first.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: eastron-sdm630
+version: 1.0.0
+name: {en: Energy meter Eastron SDM630 (Modbus), de: Energiezähler Eastron SDM630 (Modbus)}
+description:
+  en: Voltage, current, power and power factor per phase, total power, frequency and energy (import, export, total) of an Eastron SDM630 three-phase meter behind a Modbus TCP gateway – read-only.
+  de: Spannung, Strom, Leistung und Leistungsfaktor je Phase, Gesamtleistung, Frequenz und Energie (Bezug, Lieferung, gesamt) eines dreiphasigen Eastron-SDM630-Zählers hinter einem Modbus-TCP-Gateway – nur lesend.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: power
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><rect x="7" y="6" width="10" height="5" rx="1"/><path d="M12.5 13 10.5 16.5h3l-2 3.5"/></svg>
+
+device:
+  class: network
+  # The settings "address" (gateway, port 502) and "unit" (meter address on the RS485 bus, default 1)
+  # are added automatically.
+  collect:
+    interval: 1m
+    timeout: 10s
+    requests:
+      - id: meter
+        modbus:
+          # slow RS485 gateways: a short pause between the register blocks
+          pause: 100ms
+          reads:
+            - {name: voltage_l1, function: input, address: 0x0000, type: float32}
+            - {name: voltage_l2, function: input, address: 0x0002, type: float32}
+            - {name: voltage_l3, function: input, address: 0x0004, type: float32}
+            - {name: current_l1, function: input, address: 0x0006, type: float32}
+            - {name: current_l2, function: input, address: 0x0008, type: float32}
+            - {name: current_l3, function: input, address: 0x000A, type: float32}
+            - {name: power_l1, function: input, address: 0x000C, type: float32}
+            - {name: power_l2, function: input, address: 0x000E, type: float32}
+            - {name: power_l3, function: input, address: 0x0010, type: float32}
+            - {name: power_factor_l1, function: input, address: 0x001E, type: float32}
+            - {name: power_factor_l2, function: input, address: 0x0020, type: float32}
+            - {name: power_factor_l3, function: input, address: 0x0022, type: float32}
+            - {name: power_total, function: input, address: 0x0034, type: float32}
+            - {name: apparent_power_total, function: input, address: 0x0038, type: float32}
+            - {name: power_factor_total, function: input, address: 0x003E, type: float32}
+            - {name: frequency, function: input, address: 0x0046, type: float32}
+            - {name: import_energy, function: input, address: 0x0048, type: float32}
+            - {name: export_energy, function: input, address: 0x004A, type: float32}
+            - {name: total_energy, function: input, address: 0x0156, type: float32}
+        metrics:
+          - {name: sdm630_voltage_volts, value: voltage_l1, labels: {phase: "'L1'"}}
+          - {name: sdm630_voltage_volts, value: voltage_l2, labels: {phase: "'L2'"}}
+          - {name: sdm630_voltage_volts, value: voltage_l3, labels: {phase: "'L3'"}}
+          - {name: sdm630_current_amperes, value: current_l1, labels: {phase: "'L1'"}}
+          - {name: sdm630_current_amperes, value: current_l2, labels: {phase: "'L2'"}}
+          - {name: sdm630_current_amperes, value: current_l3, labels: {phase: "'L3'"}}
+          - {name: sdm630_power_watts, value: power_l1, labels: {phase: "'L1'"}}
+          - {name: sdm630_power_watts, value: power_l2, labels: {phase: "'L2'"}}
+          - {name: sdm630_power_watts, value: power_l3, labels: {phase: "'L3'"}}
+          - {name: sdm630_power_factor, value: power_factor_l1, labels: {phase: "'L1'"}}
+          - {name: sdm630_power_factor, value: power_factor_l2, labels: {phase: "'L2'"}}
+          - {name: sdm630_power_factor, value: power_factor_l3, labels: {phase: "'L3'"}}
+          - {name: sdm630_power_total_watts, value: power_total}
+          - {name: sdm630_apparent_power_total_voltamperes, value: apparent_power_total}
+          - {name: sdm630_power_factor_total, value: power_factor_total}
+          - {name: sdm630_frequency_hertz, value: frequency}
+          # the meter counts in kWh; stored in Wh like other energy counters
+          - {name: sdm630_import_energy_wh, value: import_energy, scale: 1000}
+          - {name: sdm630_export_energy_wh, value: export_energy, scale: 1000}
+          - {name: sdm630_total_energy_wh, value: total_energy, scale: 1000}
+
+  views:
+    facts:
+      - {label: {en: Total power, de: Gesamtleistung}, query: sdm630_power_total_watts, unit: W}
+      - {label: {en: Frequency, de: Frequenz}, query: sdm630_frequency_hertz, unit: Hz}
+      - {label: {en: Lowest phase voltage, de: Niedrigste Phasenspannung}, query: min(sdm630_voltage_volts), unit: V}
+      - {label: {en: Highest phase current, de: Höchster Phasenstrom}, query: max(sdm630_current_amperes), unit: A}
+      - {label: {en: Power factor, de: Leistungsfaktor}, query: sdm630_power_factor_total}
+      - {label: {en: Energy imported, de: Energie bezogen}, query: sdm630_import_energy_wh / 1000, unit: kWh}
+      - {label: {en: Energy exported, de: Energie geliefert}, query: sdm630_export_energy_wh / 1000, unit: kWh}
+    charts:
+      - id: power
+        title: {en: Power per phase, de: Leistung je Phase}
+        unit: W
+        series:
+          - {query: sdm630_power_watts, label: phase}
+      - id: voltage
+        title: {en: Voltage per phase, de: Spannung je Phase}
+        unit: V
+        series:
+          - {query: sdm630_voltage_volts, label: phase}
+      - id: current
+        title: {en: Current per phase, de: Strom je Phase}
+        unit: A
+        series:
+          - {query: sdm630_current_amperes, label: phase}
+      - id: energy
+        title: {en: Energy per hour, de: Energie je Stunde}
+        unit: Wh
+        series:
+          - {name: {en: Import, de: Bezug}, query: "increase(sdm630_import_energy_wh[1h])"}
+          - {name: {en: Export, de: Lieferung}, query: "increase(sdm630_export_energy_wh[1h])"}
+
+  alerts:
+    - id: phase_loss
+      name: {en: Phase voltage missing, de: Phasenspannung fehlt}
+      message: {en: "{host}: phase {subject} at {value}", de: "{host}: Phase {subject} bei {value}"}
+      query: min by (tenant, site, host, phase) (sdm630_voltage_volts)
+      subject: phase
+      condition: below
+      threshold: 50
+      unit: V
+      severity: critical
+    - id: voltage_low
+      name: {en: Low phase voltage, de: Niedrige Phasenspannung}
+      message: {en: "{host}: phase {subject} at {value}", de: "{host}: Phase {subject} bei {value}"}
+      query: min by (tenant, site, host, phase) (sdm630_voltage_volts) > 50
+      subject: phase
+      condition: below
+      threshold: 207
+      unit: V
+      severity: warning
+      for: 5m
+    - id: voltage_high
+      name: {en: High phase voltage, de: Hohe Phasenspannung}
+      message: {en: "{host}: phase {subject} at {value}", de: "{host}: Phase {subject} bei {value}"}
+      query: max by (tenant, site, host, phase) (sdm630_voltage_volts)
+      subject: phase
+      condition: above
+      threshold: 253
+      unit: V
+      severity: warning
+      for: 5m
+    - id: frequency_off
+      name: {en: Mains frequency out of range, de: Netzfrequenz außerhalb des Bereichs}
+      message: {en: "{host}: frequency off by {value} Hz", de: "{host}: Frequenz weicht um {value} Hz ab"}
+      query: abs(max by (tenant, site, host) (sdm630_frequency_hertz) - 50)
+      condition: above
+      threshold: 0.5
+      severity: warning
+      for: 2m

@@ -77,8 +77,8 @@ func (r *Request) credentialFields() []string {
 		}
 		return out
 	}
-	if r.Format == "nut" {
-		return nil // NUT requests read anonymously
+	if r.Format == "nut" || r.Format == "modbus" {
+		return nil // NUT and Modbus requests read anonymously
 	}
 	out = append(out, r.Body)
 	for _, v := range r.Headers {
@@ -103,6 +103,12 @@ func (r *Request) targetTemplate() string {
 			return "{{address}}"
 		}
 		return r.NUT.Target
+	}
+	if r.Format == "modbus" {
+		if r.Modbus == nil || strings.TrimSpace(r.Modbus.Target) == "" {
+			return "{{address}}"
+		}
+		return r.Modbus.Target
 	}
 	return r.URL
 }
@@ -129,6 +135,9 @@ func validateCredentials(d *Device, r *Request, p string, fail func(string, ...a
 	}
 	if r.Format == "nut" {
 		target = "nut.target"
+	}
+	if r.Format == "modbus" {
+		target = "modbus.target"
 	}
 	if keys := referencedSecrets(secrets, r.targetTemplate(), string(r.Insecure)); len(keys) > 0 {
 		fail("%s.%s: password settings (%s) may only be used in auth, headers and body", p, target, strings.Join(keys, ", "))
@@ -213,6 +222,8 @@ type Network struct {
 	SNMP bool `json:"snmp,omitempty"`
 	// NUT: some requests use the Network UPS Tools protocol (TCP 3493) instead of HTTP.
 	NUT bool `json:"nut,omitempty"`
+	// Modbus: some requests read Modbus TCP registers (TCP 502, read-only) instead of HTTP.
+	Modbus bool `json:"modbus,omitempty"`
 }
 
 // NetworkOf summarises the network access of a package.
@@ -228,6 +239,8 @@ func NetworkOf(m *Manifest) Network {
 			n.SNMP = true
 		} else if r.Format == "nut" {
 			n.NUT = true
+		} else if r.Format == "modbus" {
+			n.Modbus = true
 		} else {
 			switch ins := strings.TrimSpace(string(r.Insecure)); {
 			case ins == "true":

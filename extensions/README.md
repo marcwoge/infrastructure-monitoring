@@ -6,6 +6,7 @@ or upload the `.yaml` file there.
 | Package | Connects | Polls |
 |---|---|---|
 | [avm-fritzbox.yaml](avm-fritzbox.yaml) | AVM FRITZ!Box routers | TR-064 (port 49000): model, firmware, internet connection, public IP, DSL sync/noise margin, traffic, Wi-Fi clients, known devices |
+| [eastron-sdm630.yaml](eastron-sdm630.yaml) | Eastron SDM630 three-phase energy meters behind a Modbus TCP gateway | Modbus TCP (port 502, read-only): voltage, current, power and power factor per phase, total power, frequency, imported/exported/total energy |
 | [elasticsearch.yaml](elasticsearch.yaml) | Elasticsearch / OpenSearch clusters | REST API: cluster health, nodes, shards, JVM heap, disk, CPU |
 | [gitea.yaml](gitea.yaml) | Gitea and Forgejo | health check (database, cache), version, Actions runners offline/busy (token with read:admin), users and repositories from the metrics endpoint |
 | [gitlab.yaml](gitlab.yaml) | GitLab (self-managed) | readiness (database, Redis, Gitaly), version and available patch releases, runners offline, Sidekiq latency and dead jobs (token with read_api) |
