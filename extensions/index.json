@@ -146,6 +146,18 @@
       "sha256": "75a7f49bafd5a27a0cafb16df031cb7ec39865d739ad3ffbb10e79c501d3d191"
     },
     {
+      "id": "nextcloud",
+      "name": {"en": "Nextcloud", "de": "Nextcloud"},
+      "description": {
+        "en": "Maintenance mode, pending database upgrade, version and updates, free space, active users, PHP OPcache and APCu, database size of a Nextcloud server (serverinfo token).",
+        "de": "Wartungsmodus, ausstehendes Datenbank-Upgrade, Version und Updates, freier Speicher, aktive Benutzer, PHP-OPcache und APCu, Datenbankgröße eines Nextcloud-Servers (Serverinfo-Token)."
+      },
+      "version": "1.0.0",
+      "category": "service",
+      "file": "nextcloud.yaml",
+      "sha256": "94436300566b27d829705e5386c6c80978a88478021d692f0a6936f615be25b4"
+    },
+    {
       "id": "nut-ups",
       "name": {"en": "UPS (Network UPS Tools)", "de": "USV (Network UPS Tools)"},
       "description": {

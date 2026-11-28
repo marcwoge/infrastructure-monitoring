@@ -1,0 +1,129 @@
+{
+  "ocs": {
+    "meta": {"status": "ok", "statuscode": 200, "message": "OK"},
+    "data": {
+      "nextcloud": {
+        "system": {
+          "version": "31.0.5.1",
+          "theme": "",
+          "enable_avatars": "yes",
+          "enable_previews": "yes",
+          "memcache.local": "\\OC\\Memcache\\APCu",
+          "memcache.distributed": "none",
+          "filelocking.enabled": "yes",
+          "memcache.locking": "\\OC\\Memcache\\Redis",
+          "debug": "no",
+          "freespace": 412316860416,
+          "cpuload": [0.84, 0.62, 0.55],
+          "cpunum": 4,
+          "mem_total": 8048576,
+          "mem_free": 3145728,
+          "swap_total": 2097148,
+          "swap_free": 2097148,
+          "apps": {
+            "num_installed": 58,
+            "num_updates_available": 2,
+            "app_updates": {"calendar": "5.3.1", "deck": "1.15.2"}
+          },
+          "update": {"lastupdatedat": 1795651200, "available": true, "available_version": "31.0.6"}
+        },
+        "storage": {
+          "num_users": 42,
+          "num_disabled_users": 3,
+          "num_files": 1284567,
+          "num_storages": 47,
+          "num_storages_local": 1,
+          "num_storages_home": 42,
+          "num_storages_other": 4,
+          "size_appdata_storage": 5368709120,
+          "num_files_appdata": 98765
+        },
+        "shares": {
+          "num_shares": 318,
+          "num_shares_user": 201,
+          "num_shares_groups": 37,
+          "num_shares_link": 74,
+          "num_shares_mail": 2,
+          "num_shares_room": 4,
+          "num_shares_link_no_password": 11,
+          "num_fed_shares_sent": 0,
+          "num_fed_shares_received": 0,
+          "permissions_0_1": 12,
+          "permissions_3_17": 74
+        }
+      },
+      "server": {
+        "webserver": "Apache/2.4.62 (Debian)",
+        "php": {
+          "version": "8.3.14",
+          "memory_limit": 536870912,
+          "max_execution_time": 3600,
+          "upload_max_filesize": 536870912,
+          "opcache_revalidate_freq": 60,
+          "opcache": {
+            "opcache_enabled": true,
+            "cache_full": false,
+            "restart_pending": false,
+            "restart_in_progress": false,
+            "memory_usage": {
+              "used_memory": 117440512,
+              "free_memory": 12582912,
+              "wasted_memory": 4194304,
+              "current_wasted_percentage": 3.125
+            },
+            "interned_strings_usage": {
+              "buffer_size": 33554432,
+              "used_memory": 16777216,
+              "free_memory": 16777216,
+              "number_of_strings": 152341
+            },
+            "opcache_statistics": {
+              "num_cached_scripts": 4012,
+              "num_cached_keys": 7620,
+              "max_cached_keys": 16229,
+              "hits": 98123456,
+              "start_time": 1795600000,
+              "last_restart_time": 0,
+              "oom_restarts": 0,
+              "hash_restarts": 0,
+              "manual_restarts": 0,
+              "misses": 4100,
+              "blacklist_misses": 0,
+              "blacklist_miss_ratio": 0,
+              "opcache_hit_rate": 99.99582
+            },
+            "jit": {"enabled": false, "on": false, "kind": 5, "opt_level": 4, "opt_flags": 6, "buffer_size": 0, "buffer_free": 0}
+          },
+          "apcu": {
+            "cache": {
+              "num_slots": 4099,
+              "ttl": 0,
+              "num_hits": 1234567,
+              "num_misses": 2345,
+              "num_inserts": 3456,
+              "num_entries": 812,
+              "expunges": 0,
+              "start_time": 1795600000,
+              "mem_size": 9437184,
+              "memory_type": "mmap"
+            },
+            "sma": {"num_seg": 1, "seg_size": 33554312, "avail_mem": 23068672}
+          },
+          "extensions": ["apcu", "core", "ctype", "curl", "gd", "intl", "mbstring", "pdo_mysql", "redis", "zend opcache"]
+        },
+        "database": {"type": "mysql", "version": "10.11.11", "size": 2147483648}
+      },
+      "activeUsers": {
+        "last5minutes": 4,
+        "last1hour": 11,
+        "last24hours": 29,
+        "last7days": 36,
+        "last1month": 40,
+        "last3months": 41,
+        "last6months": 42,
+        "lastyear": 42,
+        "total": 42
+      }
+    }
+  }
+}

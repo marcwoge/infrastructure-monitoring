@@ -25,6 +25,12 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   total power, frequency and energy of an SDM630 behind a Modbus TCP gateway, with alerts for a missing phase,
   voltage out of range and mains frequency. See
   [Extensions → Eastron SDM630](docs/en/extensions.md#setting-up-an-eastron-sdm630-energy-meter).
+- Extension package **Nextcloud** (#44): reads `status.php` and the serverinfo API (serverinfo token, or the app
+  password of an administrator). It covers maintenance mode, a pending database upgrade, version and available
+  Nextcloud and app updates, free space, files, active users (5 minutes, 1 hour, 24 hours), database size and the fill
+  levels of PHP OPcache and APCu. Alerts fire for maintenance mode, a needed database upgrade, low free space, a nearly
+  full OPcache and refused server information. Nextcloud reports the last cron run over no API; a disabled alert on a
+  stale update check serves as a hint. See [Extensions → Nextcloud](docs/en/extensions.md#setting-up-nextcloud).
 
 ### Upgrade notes
 

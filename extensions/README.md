@@ -16,6 +16,7 @@ or upload the `.yaml` file there.
 | [kibana.yaml](kibana.yaml) | Kibana | status API: availability, response times, requests, heap |
 | [mantisbt.yaml](mantisbt.yaml) | Mantis Bug Tracker | operation: web interface shows its login form, REST API accepts the token, response time and unusual slowdowns |
 | [mediawiki.yaml](mediawiki.yaml) | MediaWiki | action API (no login): version, articles, edits, users, job queue, response time |
+| [nextcloud.yaml](nextcloud.yaml) | Nextcloud | status.php and serverinfo API (token or administrator app password): maintenance mode, pending database upgrade, version and app updates, free space, files, active users, PHP OPcache and APCu, database size |
 | [nut-ups.yaml](nut-ups.yaml) | UPS devices on a Network UPS Tools server (also USB) | NUT protocol (port 3493, read-only): on battery, low battery, replace battery, charge, runtime, load, input and output voltage |
 | [opnsense.yaml](opnsense.yaml) | OPNsense firewalls | REST API with API key and secret: gateways (down, latency, loss), services, updates, CPU, memory, disk, state table, CARP, IPsec/WireGuard/OpenVPN, interface links and errors |
 | [pfsense.yaml](pfsense.yaml) | pfSense firewalls | SNMP (built-in daemon): packet filter running, state table, CPU, file systems, uptime, interface links and errors |
