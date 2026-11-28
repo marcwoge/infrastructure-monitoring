@@ -190,6 +190,11 @@ function IncidentRows(props: {
             {open ? "▾" : "▸"} {t("alerts.incident", { what: describeAlert(t, cause) })}
           </button>{" "}
           <span className="muted small">{t("alerts.incidentMore", { count: alerts.length - 1 })}</span>
+          {(cause.tickets ?? []).map((tk) => (
+            <span key={tk.channelId} className="badge badge-info incident-ticket" title={tk.channel || undefined}>
+              {t(tk.closedAt ? "alerts.ticketClosed" : "alerts.ticket", { number: tk.number })}
+            </span>
+          ))}
         </td>
         <td>{cause.tenant === "platform" ? t("alerts.platform") : cause.tenant || "–"}</td>
         <td className="num">{formatDateTime(props.lang, since)}</td>

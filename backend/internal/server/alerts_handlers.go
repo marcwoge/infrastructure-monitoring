@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -90,10 +91,37 @@ func (s *Server) listAlerts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// helpdesk tickets of the incidents (the channel name only for admins, like the notifications)
+	var incidentIDs []int64
+	for _, a := range append(append([]store.Alert{}, open...), resolved...) {
+		if a.IncidentID != nil && !slices.Contains(incidentIDs, *a.IncidentID) {
+			incidentIDs = append(incidentIDs, *a.IncidentID)
+		}
+	}
+	tickets := map[int64][]store.IncidentTicket{}
+	if len(incidentIDs) > 0 {
+		list, err := s.opt.Store.IncidentTickets(r.Context(), incidentIDs)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		for _, t := range list {
+			if t.TicketNumber == "" {
+				continue // not opened (yet)
+			}
+			if currentUser(r).Role != store.RoleAdmin {
+				t.Channel = ""
+			}
+			tickets[t.IncidentID] = append(tickets[t.IncidentID], t)
+		}
+	}
 	view := func(list []store.Alert) []alertView {
 		out := make([]alertView, 0, len(list))
 		for _, a := range filterAlerts(sc, list) {
 			v := alertView{Alert: a, Notifications: sent[a.ID]}
+			if a.IncidentID != nil {
+				v.Tickets = tickets[*a.IncidentID]
+			}
 			if a.Status == "resolved" {
 				// fired but never notified: silenced by a maintenance window
 				v.Maintenance = a.FiringAt != nil && a.LastNotifiedAt == nil
@@ -112,6 +140,8 @@ type alertView struct {
 	store.Alert
 	Maintenance   bool                      `json:"maintenance"`
 	Notifications []store.AlertNotification `json:"notifications,omitempty"`
+	// Tickets opened in helpdesks for the incident of the alert.
+	Tickets []store.IncidentTicket `json:"tickets,omitempty"`
 }
 
 func (s *Server) ackAlert(w http.ResponseWriter, r *http.Request) {
@@ -430,6 +460,10 @@ func (s *Server) validateChannel(w http.ResponseWriter, req *channelRequest, exi
 		}
 		oldConfig = existing.Config
 	}
+	if req.Type == notify.TypeTicket {
+		// another ticket system: the tokens of the old one are dropped, the new one needs its own
+		stored = notify.TicketSecretForSystem(oldConfig, req.Config, stored)
+	}
 	if req.Type == notify.TypeWebhook {
 		req.Config, req.Secret, stored = webhookURLToSecret(req.Config, req.Secret, oldConfig, stored)
 	}
@@ -451,6 +485,12 @@ func (s *Server) validateChannel(w http.ResponseWriter, req *channelRequest, exi
 	if err != nil {
 		s.internalError(w, err)
 		return nil, false
+	}
+	if req.Type == notify.TypeTicket {
+		// a ticket channel has no daily summary; "resolved" follows what it does on the all-clear
+		var cfg notify.TicketConfig
+		_ = json.Unmarshal(req.Config, &cfg)
+		req.Digest, req.SendResolved = false, cfg.OnResolve != notify.OnResolveNone
 	}
 	if req.Type == notify.TypeWebhook {
 		var sec notify.WebhookSecret

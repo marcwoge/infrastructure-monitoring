@@ -189,6 +189,9 @@ func (n *Notifier) Dispatch(ctx context.Context, a store.Alert) {
 	var wg sync.WaitGroup
 	notified := false
 	for _, ch := range channels {
+		if ch.Type == notify.TypeTicket {
+			continue // tickets are opened per incident (DispatchIncident)
+		}
 		var prev *store.AlertNotification
 		if l, ok := sent[ch.ID]; ok {
 			prev = &l
@@ -240,7 +243,7 @@ func (n *Notifier) Resolved(ctx context.Context, a store.Alert) {
 	now := n.now()
 	var wg sync.WaitGroup
 	for _, ch := range channels {
-		if !sent[ch.ID] {
+		if !sent[ch.ID] || ch.Type == notify.TypeTicket {
 			continue
 		}
 		// told once per channel (several instances; see IncidentResolved)
@@ -291,7 +294,7 @@ func (n *Notifier) Digest(ctx context.Context, open []store.Alert) {
 	product := n.productName(ctx)
 	var wg sync.WaitGroup
 	for _, ch := range channels {
-		if !ch.Enabled || !ch.Digest || (ch.DigestSentOn != nil && !ch.DigestSentOn.Before(day)) {
+		if !ch.Enabled || !ch.Digest || ch.Type == notify.TypeTicket || (ch.DigestSentOn != nil && !ch.DigestSentOn.Before(day)) {
 			continue
 		}
 		var list []store.Alert

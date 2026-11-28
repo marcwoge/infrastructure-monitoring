@@ -37,6 +37,18 @@ func SecretRetargeted(typ string, oldConfig, newConfig, stored, incoming json.Ra
 		if kept("token") && jsonField(newConfig, "serverUrl") != "" && changed("serverUrl") {
 			return "secret.token"
 		}
+	case TypeTicket:
+		// a new helpdesk URL would receive the stored tokens (a new system starts without stored tokens, see
+		// TicketSecretForSystem)
+		keys := []string{"token"}
+		if jsonField(newConfig, "system") == TicketGLPI {
+			keys = []string{"userToken", "appToken"}
+		}
+		for _, k := range keys {
+			if kept(k) && changed("url", "system") {
+				return "secret." + k
+			}
+		}
 	case TypeWebhook:
 		oldURL := jsonField(stored, "url")
 		if oldURL == "" {
@@ -64,4 +76,13 @@ func jsonField(raw json.RawMessage, key string) string {
 		return strconv.FormatBool(v)
 	}
 	return ""
+}
+
+// TicketSecretForSystem drops the stored secret of a ticket channel whose system changes (Zammad <-> GLPI): the
+// tokens of the old system are no use for the new one, and kept, they would count as secrets sent to a new target.
+func TicketSecretForSystem(oldConfig, newConfig, stored json.RawMessage) json.RawMessage {
+	if jsonField(oldConfig, "system") != jsonField(newConfig, "system") {
+		return nil
+	}
+	return stored
 }

@@ -492,6 +492,31 @@
         "authorization": "Authorization-Header (optional)",
         "authorizationHint": "z. B. Bearer <Token>"
       },
+      "ticket": {
+        "system": "Ticketsystem",
+        "url": "Adresse des Ticketsystems",
+        "urlHint": {
+          "zammad": "z. B. https://helpdesk.example.org",
+          "glpi": "Der Ordner mit apirest.php, z. B. https://helpdesk.example.org/glpi – die REST-API muss in GLPI eingeschaltet sein."
+        },
+        "token": "Zugriffstoken",
+        "tokenHint": "Im Profil eines Zammad-Benutzers mit dem Recht ticket.agent anlegen; wird verschlüsselt gespeichert.",
+        "group": "Gruppe",
+        "customer": "Kunde (E-Mail-Adresse)",
+        "customerHint": "Kunde neuer Tickets; Zammad legt ihn an, wenn es ihn noch nicht gibt.",
+        "userToken": "Benutzer-Token (API)",
+        "userTokenHint": "Der API-Token im Profil des API-Benutzers; wird verschlüsselt gespeichert.",
+        "appToken": "App-Token (optional)",
+        "appTokenHint": "Das Anwendungstoken des API-Clients, falls in GLPI hinterlegt.",
+        "entityId": "Entität (ID, optional)",
+        "categoryId": "Kategorie (ID, optional)",
+        "idHint": "0 oder leer: Vorgabe des API-Benutzers",
+        "onResolve": "Bei Entwarnung",
+        "resolveClose": "Ticket schließen",
+        "resolveNote": "Notiz hinzufügen, Ticket offen lassen",
+        "resolveNone": "nichts tun",
+        "explain": "Pro Vorfall wird ein Ticket eröffnet; später hinzukommende Alarme werden als Notiz ergänzt. Voraussetzung: Alarme werden zu Vorfällen gebündelt (Allgemein). Der Testknopf eröffnet ein Testticket und schließt es sofort wieder."
+      },
       "general": "Allgemein",
       "baseUrl": "Adresse der Weboberfläche",
       "baseUrlHint": "Für Links in Benachrichtigungen",
@@ -1239,6 +1264,8 @@
     "incidentMore": "+{{count}} weitere",
     "incidentCount": "{{count}} Alarme",
     "incidentAcked": "{{acked}} von {{count}} bestätigt",
+    "ticket": "Ticket {{number}}",
+    "ticketClosed": "Ticket {{number}} (geschlossen)",
     "incidentAck": "Vorfall bestätigen",
     "incidentShow": "Alarme des Vorfalls zeigen",
     "incidentHide": "Alarme des Vorfalls ausblenden"
@@ -1291,7 +1318,8 @@
     "email": "E-Mail",
     "telegram": "Telegram",
     "ntfy": "Push (ntfy)",
-    "webhook": "Webhook"
+    "webhook": "Webhook",
+    "ticket": "Ticketsystem"
   },
   "units": {
     "days_one": "{{count}} Tag",

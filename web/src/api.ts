@@ -220,7 +220,12 @@ export type Alert = {
   notifications?: { channelId: number; channel: string; first: string; last: string }[];
   /** alerts of the same incident (same cause) share this id */
   incidentId?: number;
+  /** helpdesk tickets of the incident (channel name for admins only) */
+  tickets?: IncidentTicket[];
 };
+
+/** A ticket a ticket channel opened for an incident. */
+export type IncidentTicket = { incidentId: number; channelId: number; channel: string; number: string; openedAt: string | null; closedAt: string | null };
 
 /** A system in a dependency (id 0/missing = not visible or not in the registry). */
 export type SystemRef = { id?: number; tenant: string; host: string; source?: "manual" | "proxmox" | "vsphere" | "collector" };
@@ -257,7 +262,7 @@ export type Rule = {
   unit: string;
 };
 
-export type ChannelType = "email" | "telegram" | "ntfy" | "webhook";
+export type ChannelType = "email" | "telegram" | "ntfy" | "webhook" | "ticket";
 
 /** Weekly window: ISO weekdays (1 = Monday) on which it starts, empty = every day; to before from spans midnight. */
 export type Schedule = { days: number[]; from: string; to: string };
