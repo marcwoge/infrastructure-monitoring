@@ -516,6 +516,9 @@ Summen und die in Ironwatch eingebaute Kopie des Katalogs.
   Antworten liest (Gitea und Forgejo), `$value[0]` eines Objekts aus Listen, ein optionales Bearer-Token.
 - [keycloak.yaml](../../extensions/keycloak.yaml) – `collect.login` mit OAuth2 Client Credentials Grant, Health und
   Prometheus-Metriken an einer zweiten Adresse ohne Zugangsdaten.
+- [nextcloud.yaml](../../extensions/nextcloud.yaml) – eine öffentliche Statusabfrage entscheidet über die
+  Erreichbarkeit, eine zweite optionale Abfrage mit Token-Header *oder* Basic Auth (je nachdem, was ausgefüllt ist),
+  `$key`/`$value` eines Objekts mit App-Updates, Füllstände in PromQL aus mehreren Bytewerten berechnet.
 
 ### FRITZ!Box einrichten
 
@@ -1338,3 +1341,64 @@ Alarme:
 - *Keycloak neu gestartet* (Info).
 
 Für das Zertifikat der öffentlichen Adresse eine Prüfung *Webseite (HTTP/HTTPS)* anlegen.
+
+### Nextcloud einrichten
+
+Das Paket *Nextcloud* liest jede Minute zwei Endpunkte:
+
+- **`status.php`** (öffentlich, ohne Anmeldung): Version, **Wartungsmodus** und ob ein **Datenbank-Upgrade**
+  aussteht. Der Endpunkt antwortet auch im Wartungsmodus und entscheidet deshalb, ob Nextcloud als erreichbar gilt.
+- die **Serverinfo-API** `/ocs/v2.php/apps/serverinfo/api/v1/info` der App *Monitoring* (`serverinfo`, mit Nextcloud
+  ausgeliefert): freier Speicher des Datenverzeichnisses, Benutzer, Dateien, Freigaben, aktive Benutzer der letzten
+  5 Minuten, Stunde und 24 Stunden, installierte Apps und **Apps mit Updates**, ein verfügbares **Nextcloud-Update**,
+  PHP- und Datenbankversion, **Datenbankgröße**, Füllstand von PHP-**OPcache** und **APCu**, CPU-Last und
+  Arbeitsspeicher des Servers.
+
+1. **Token (empfohlen).** Auf dem Nextcloud-Server als Webserver-Benutzer ein langes Zufallstoken setzen:
+
+   ```
+   sudo -u www-data php occ config:app:set serverinfo token --value "$(openssl rand -hex 32)"
+   sudo -u www-data php occ config:app:get serverinfo token
+   ```
+
+   Das Token liest nur die Serverinformationen; es ist kein Benutzerkonto. Als *Serverinfo-Token* eintragen.
+2. **Ohne Token:** ein Konto in der Gruppe *admin* anlegen (z. B. `ironwatch`), als dieses Konto anmelden und unter
+   *Persönliche Einstellungen → Sicherheit → Geräte & Sitzungen* ein **App-Passwort** erzeugen. Konto und App-Passwort
+   eintragen, das Token leer lassen. Besser das Token nehmen: Ein Administratorkonto kann alles ändern.
+3. In Ironwatch das Paket *Nextcloud* installieren, *Dienst hinzufügen* wählen, die Adresse (z. B.
+   `https://cloud.example.org`, mit Pfad, wenn Nextcloud in einem Unterverzeichnis läuft) und Token oder Konto
+   eintragen und **Verbindung testen** klicken.
+
+Falsche Tokens und Passwörter zählen für den Brute-Force-Schutz von Nextcloud als fehlgeschlagene Anmeldungen; er
+verlangsamt danach die Anfragen von der Adresse von Ironwatch. Den Verbindungstest prüfen, bevor der Dienst
+dauerhaft läuft.
+
+**Updates:** Das Paket fragt Apps und Updates mit ab (`skipApps=false`, `skipUpdate=false`). Nextcloud antwortet aus
+den Ergebnissen seiner eigenen Update-Prüfung, die in den Hintergrundjobs läuft; mit `'updatechecker' => false` in
+der `config.php` wird nichts gemeldet. Fehlgeschlagene App-Updates liefert die API nicht.
+
+**Cron:** Nextcloud meldet den Zeitpunkt des letzten Hintergrundjobs (Cron) über keine API. Das Paket zeigt
+stattdessen den Zeitpunkt der letzten **Update-Prüfung**, die Nextcloud etwa einmal am Tag in einem Hintergrundjob
+macht. Der Alarm *Nextcloud-Update-Prüfung veraltet* (älter als 72 Stunden) ist ein Hinweis, dass Cron nicht läuft,
+schlägt aber auch an, wenn der Server den Update-Server nicht erreicht oder die Update-Prüfung abgeschaltet ist, und
+ist deshalb **abgeschaltet**. Zuverlässig lässt sich Cron prüfen durch einen
+Blick in *Verwaltungseinstellungen → Grundeinstellungen → Hintergrund-Aufgaben* oder auf dem Server durch einen
+Vergleich von `occ config:app:get core lastcron` (Unix-Zeit) mit der aktuellen Zeit.
+
+Alarme:
+
+- *Nextcloud nicht erreichbar* (kritisch, nach 3 Minuten): `status.php` antwortet nicht.
+- *Nextcloud im Wartungsmodus* (Warnung, nach 15 Minuten).
+- *Nextcloud-Datenbank-Upgrade nötig* (kritisch, nach 5 Minuten): Der Code ist neuer als die Datenbank,
+  `occ upgrade` ausführen.
+- *Nextcloud-Serverinformationen nicht lesbar* (Warnung, nach 15 Minuten, außerhalb des Wartungsmodus): Die
+  Serverinfo-API lehnt Token oder App-Passwort ab, oder die App *Monitoring* ist abgeschaltet.
+- *Nextcloud-Speicher fast voll* (Warnung): weniger als 10 GiB frei im Datenverzeichnis. Für manche Speicher (z. B.
+  Objektspeicher als primärer Speicher) meldet Nextcloud keinen freien Platz; dann bleibt der Alarm stumm.
+- *Nextcloud-OPcache fast voll* (Warnung, nach 30 Minuten): mehr als 90 % belegt oder OPcache meldet *cache full* –
+  `opcache.memory_consumption` erhöhen (und `opcache.interned_strings_buffer`, wenn die Linie der Strings im Diagramm
+  voll ist).
+- *Nextcloud-Update verfügbar* und *Nextcloud-App-Updates verfügbar* (Info, nach 1 Stunde).
+- *Nextcloud-Update-Prüfung veraltet* (Warnung, abgeschaltet, siehe oben).
+
+Für das Zertifikat eine Prüfung *Webseite (HTTP/HTTPS)* anlegen.
