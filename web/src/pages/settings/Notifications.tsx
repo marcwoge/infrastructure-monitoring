@@ -6,7 +6,7 @@ import { api, type Channel, type ChannelInput, type ChannelType, type Notificati
 import { LANGUAGES } from "../../i18n";
 import { ErrorBanner, Field, formatDateTime, SecretCallout, useAction } from "../../ui";
 
-const TYPES: ChannelType[] = ["email", "telegram", "ntfy", "webhook"];
+const TYPES: ChannelType[] = ["email", "telegram", "ntfy", "webhook", "ticket"];
 const SEVERITIES: Severity[] = ["info", "warning", "critical"];
 const REPEAT = [0, 30, 60, 120, 240, 480, 1440];
 const ZONES = ["Europe/Berlin", "Europe/Vienna", "Europe/Zurich", "Europe/London", "UTC"];
@@ -214,6 +214,16 @@ function ChannelForm(props: { initial?: Channel; type: ChannelType; tenants: Ten
   const [topic, setTopic] = useState(str("topic", props.meta?.ntfyTopicHint ?? "ironwatch-alerts"));
   const [bundled, setBundled] = useState(props.type === "ntfy" && !str("serverUrl") && !!props.meta?.bundledNtfy);
   const [secret, setSecret] = useState("");
+  // ticket system: Zammad (token) or GLPI (user token + optional app token)
+  const [system, setSystem] = useState(str("system", "zammad"));
+  const [ticketUrl, setTicketUrl] = useState(str("url"));
+  const [onResolve, setOnResolve] = useState(str("onResolve", "close"));
+  const [group, setGroup] = useState(str("group"));
+  const [customer, setCustomer] = useState(str("customer"));
+  const [entityId, setEntityId] = useState(cfg.entityId ? String(cfg.entityId) : "");
+  const [categoryId, setCategoryId] = useState(cfg.categoryId ? String(cfg.categoryId) : "");
+  const [appToken, setAppToken] = useState("");
+  const isTicket = props.type === "ticket";
   const save = useAction();
 
   const config = (): Record<string, unknown> => {
@@ -226,15 +236,27 @@ function ChannelForm(props: { initial?: Channel; type: ChannelType; tenants: Ten
         return { serverUrl: bundled ? "" : serverUrl.trim(), topic: topic.trim() };
       case "webhook":
         return {};
+      case "ticket":
+        return system === "zammad"
+          ? { system, url: ticketUrl.trim(), onResolve, group: group.trim(), customer: customer.trim() }
+          : { system, url: ticketUrl.trim(), onResolve, entityId: Number(entityId) || 0, categoryId: Number(categoryId) || 0 };
     }
   };
-  const secretKey = { email: "password", telegram: "botToken", ntfy: "token", webhook: "authorization" }[props.type];
+  const secretKey = { email: "password", telegram: "botToken", ntfy: "token", webhook: "authorization", ticket: system === "glpi" ? "userToken" : "token" }[props.type];
+  const secretInput = (): Record<string, string> => {
+    if (props.type === "webhook") return { url: url.trim(), [secretKey]: secret };
+    if (props.type === "ticket" && system === "glpi") return { userToken: secret, appToken };
+    return { [secretKey]: secret };
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const input: ChannelInput = {
-      name, type: props.type, enabled, minSeverity, tenantId, locale, sendResolved, escalateAfterMinutes: escalate, schedule, digest,
-      config: config(), secret: props.type === "webhook" ? { url: url.trim(), [secretKey]: secret } : { [secretKey]: secret },
+      name, type: props.type, enabled, minSeverity, tenantId, locale, escalateAfterMinutes: escalate, schedule,
+      // a ticket channel has no daily summary; the all-clear follows "on resolve"
+      sendResolved: isTicket ? onResolve !== "none" : sendResolved,
+      digest: isTicket ? false : digest,
+      config: config(), secret: secretInput(),
     };
     const ok = await save.run(() => (init ? api.updateChannel(init.id, input) : api.createChannel(input)));
     if (ok) props.onDone();
@@ -349,6 +371,61 @@ function ChannelForm(props: { initial?: Channel; type: ChannelType; tenants: Ten
           </>
         )}
 
+        {isTicket && (
+          <>
+            <Field label={t("settings.notifications.ticket.system")} error={err("config.system")}>
+              <select value={system} onChange={(e) => setSystem(e.target.value)} disabled={!!init}>
+                <option value="zammad">Zammad</option>
+                <option value="glpi">GLPI</option>
+              </select>
+            </Field>
+            <Field label={t("settings.notifications.ticket.url")} hint={t(`settings.notifications.ticket.urlHint.${system}`)} error={err("config.url")}>
+              <input
+                required
+                type="url"
+                value={ticketUrl}
+                onChange={(e) => setTicketUrl(e.target.value)}
+                placeholder={system === "glpi" ? "https://helpdesk.example.org/glpi" : "https://helpdesk.example.org"}
+              />
+            </Field>
+            {system === "zammad" ? (
+              <>
+                <Field label={t("settings.notifications.ticket.token")} hint={secretHint ?? t("settings.notifications.ticket.tokenHint")} error={err("secret.token")}>
+                  <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="new-password" />
+                </Field>
+                <Field label={t("settings.notifications.ticket.group")} error={err("config.group")}>
+                  <input required value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Users" />
+                </Field>
+                <Field label={t("settings.notifications.ticket.customer")} hint={t("settings.notifications.ticket.customerHint")} error={err("config.customer")}>
+                  <input required type="email" value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="monitoring@example.org" />
+                </Field>
+              </>
+            ) : (
+              <>
+                <Field label={t("settings.notifications.ticket.userToken")} hint={secretHint ?? t("settings.notifications.ticket.userTokenHint")} error={err("secret.userToken")}>
+                  <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="new-password" />
+                </Field>
+                <Field label={t("settings.notifications.ticket.appToken")} hint={secretHint ?? t("settings.notifications.ticket.appTokenHint")} error={err("secret.appToken")}>
+                  <input type="password" value={appToken} onChange={(e) => setAppToken(e.target.value)} autoComplete="new-password" />
+                </Field>
+                <Field label={t("settings.notifications.ticket.entityId")} hint={t("settings.notifications.ticket.idHint")} error={err("config.entityId")}>
+                  <input type="number" min={0} value={entityId} onChange={(e) => setEntityId(e.target.value)} />
+                </Field>
+                <Field label={t("settings.notifications.ticket.categoryId")} hint={t("settings.notifications.ticket.idHint")} error={err("config.categoryId")}>
+                  <input type="number" min={0} value={categoryId} onChange={(e) => setCategoryId(e.target.value)} />
+                </Field>
+              </>
+            )}
+            <Field label={t("settings.notifications.ticket.onResolve")} error={err("config.onResolve")}>
+              <select value={onResolve} onChange={(e) => setOnResolve(e.target.value)}>
+                <option value="close">{t("settings.notifications.ticket.resolveClose")}</option>
+                <option value="note">{t("settings.notifications.ticket.resolveNote")}</option>
+                <option value="none">{t("settings.notifications.ticket.resolveNone")}</option>
+              </select>
+            </Field>
+          </>
+        )}
+
         <Field label={t("settings.notifications.minSeverity")} error={err("minSeverity")}>
           <select value={minSeverity} onChange={(e) => setMinSeverity(e.target.value as Severity)}>
             {SEVERITIES.map((s) => (
@@ -427,14 +504,20 @@ function ChannelForm(props: { initial?: Channel; type: ChannelType; tenants: Ten
           <p className="muted small">{t("settings.notifications.schedule.explain")}</p>
         </fieldset>
       )}
-      <label className="check">
-        <input type="checkbox" checked={sendResolved} onChange={(e) => setSendResolved(e.target.checked)} />
-        {t("settings.notifications.sendResolved")}
-      </label>
-      <label className="check" title={t("settings.notifications.digestHint")}>
-        <input type="checkbox" checked={digest} onChange={(e) => setDigest(e.target.checked)} />
-        {t("settings.notifications.digest")}
-      </label>
+      {isTicket ? (
+        <p className="muted small">{t("settings.notifications.ticket.explain")}</p>
+      ) : (
+        <>
+          <label className="check">
+            <input type="checkbox" checked={sendResolved} onChange={(e) => setSendResolved(e.target.checked)} />
+            {t("settings.notifications.sendResolved")}
+          </label>
+          <label className="check" title={t("settings.notifications.digestHint")}>
+            <input type="checkbox" checked={digest} onChange={(e) => setDigest(e.target.checked)} />
+            {t("settings.notifications.digest")}
+          </label>
+        </>
+      )}
       <label className="check">
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         {t("settings.notifications.enabled")}

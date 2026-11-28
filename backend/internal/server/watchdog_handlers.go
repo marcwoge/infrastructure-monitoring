@@ -159,6 +159,10 @@ func (s *Server) putWatchdog(w http.ResponseWriter, r *http.Request) {
 			fieldError(w, "channelIds", "the built-in push server runs on the Ironwatch host and fails with it")
 			return
 		}
+		if channels[i].Type == notify.TypeTicket {
+			fieldError(w, "channelIds", "ticket channels open tickets per incident only")
+			return
+		}
 		if !slices.Contains(ids, id) {
 			ids = append(ids, id)
 		}
@@ -286,7 +290,7 @@ func (s *Server) watchdogConfig(w http.ResponseWriter, r *http.Request) {
 		IntervalSeconds: st.IntervalSeconds, FailAfter: st.FailAfter, RepeatMinutes: st.RepeatMinutes, Channels: []watchdog.Channel{},
 	}
 	for _, c := range channels {
-		if !slices.Contains(st.ChannelIDs, c.ID) || usesBundledNtfy(c) {
+		if !slices.Contains(st.ChannelIDs, c.ID) || usesBundledNtfy(c) || c.Type == notify.TypeTicket {
 			continue
 		}
 		secret, err := s.openSecret(store.TableChannels, c.ID, c.Secret)

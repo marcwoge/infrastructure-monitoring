@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Ironwatch contributors
 
 // Package notify delivers already rendered messages to notification channels
-// (e-mail, Telegram, ntfy push, generic webhook).
+// (e-mail, Telegram, ntfy push, generic webhook) and drives tickets in helpdesks (ticket.go).
 package notify
 
 import (
@@ -89,10 +89,11 @@ const (
 	TypeTelegram = "telegram"
 	TypeNtfy     = "ntfy"
 	TypeWebhook  = "webhook"
+	TypeTicket   = "ticket"
 )
 
 func ValidType(t string) bool {
-	return t == TypeEmail || t == TypeTelegram || t == TypeNtfy || t == TypeWebhook
+	return t == TypeEmail || t == TypeTelegram || t == TypeNtfy || t == TypeWebhook || t == TypeTicket
 }
 
 // FieldError names the invalid field so the UI can highlight it.
@@ -183,6 +184,16 @@ func Validate(typ string, config, secret json.RawMessage, requireSecret bool) er
 			return validHTTPURL("config.url", c.URL, true)
 		}
 		return validHTTPURL("secret.url", s.URL, true)
+	case TypeTicket:
+		var c TicketConfig
+		var s TicketSecret
+		if err := decode(config, &c, secret, &s); err != nil {
+			return err
+		}
+		if err := c.validate(); err != nil {
+			return err
+		}
+		return c.validateSecret(s, requireSecret)
 	}
 	return fieldErr("type", "unknown channel type")
 }
@@ -202,6 +213,12 @@ func Build(typ string, config, secret json.RawMessage, o Options) (Sender, error
 	case TypeWebhook:
 		s := &webhookSender{client: o.client(), now: o.Now}
 		return s, decode(config, &s.cfg, secret, &s.secret)
+	case TypeTicket:
+		t, c, err := BuildTicketer(config, secret, o)
+		if err != nil {
+			return nil, err
+		}
+		return &ticketSender{t: t, cfg: c}, nil
 	}
 	return nil, fmt.Errorf("unknown channel type %q", typ)
 }

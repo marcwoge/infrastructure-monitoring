@@ -627,3 +627,5 @@ a.mitre { margin-right: 6px; font-family: var(--mono, monospace); }
 .incident-row td { background: var(--bg); }
 .incident-toggle { font-weight: inherit; text-align: left; }
 .incident-member td:nth-child(2) { padding-left: 28px; }
+
+.incident-ticket { margin-left: 0.5rem; }

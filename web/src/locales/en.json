@@ -492,6 +492,31 @@
         "authorization": "Authorization header (optional)",
         "authorizationHint": "e.g. Bearer <token>"
       },
+      "ticket": {
+        "system": "Ticket system",
+        "url": "Address of the ticket system",
+        "urlHint": {
+          "zammad": "e.g. https://helpdesk.example.org",
+          "glpi": "The folder with apirest.php, e.g. https://helpdesk.example.org/glpi – the REST API must be enabled in GLPI."
+        },
+        "token": "Access token",
+        "tokenHint": "Create it in the profile of a Zammad user with the ticket.agent permission; stored encrypted.",
+        "group": "Group",
+        "customer": "Customer (e-mail address)",
+        "customerHint": "Customer of new tickets; Zammad creates it if it does not exist yet.",
+        "userToken": "User token (API)",
+        "userTokenHint": "The API token in the profile of the API user; stored encrypted.",
+        "appToken": "App token (optional)",
+        "appTokenHint": "The application token of the API client, if one is set in GLPI.",
+        "entityId": "Entity (ID, optional)",
+        "categoryId": "Category (ID, optional)",
+        "idHint": "0 or empty: the default of the API user",
+        "onResolve": "On all-clear",
+        "resolveClose": "Close the ticket",
+        "resolveNote": "Add a note, keep the ticket open",
+        "resolveNone": "Do nothing",
+        "explain": "One ticket is opened per incident; alerts joining later are added as notes. Requires alerts to be grouped into incidents (General). The test button opens a test ticket and closes it right away."
+      },
       "general": "General",
       "baseUrl": "Web UI address",
       "baseUrlHint": "Used for links in notifications",
@@ -1239,6 +1264,8 @@
     "incidentMore": "+{{count}} more",
     "incidentCount": "{{count}} alerts",
     "incidentAcked": "{{acked}} of {{count}} acknowledged",
+    "ticket": "Ticket {{number}}",
+    "ticketClosed": "Ticket {{number}} (closed)",
     "incidentAck": "Acknowledge incident",
     "incidentShow": "Show the alerts of the incident",
     "incidentHide": "Hide the alerts of the incident"
@@ -1291,7 +1318,8 @@
     "email": "E-mail",
     "telegram": "Telegram",
     "ntfy": "Push (ntfy)",
-    "webhook": "Webhook"
+    "webhook": "Webhook",
+    "ticket": "Ticket system"
   },
   "units": {
     "days_one": "{{count}} day",

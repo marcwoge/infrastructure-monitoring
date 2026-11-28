@@ -177,3 +177,82 @@ func (s *Store) ClaimResolvedNotice(ctx context.Context, channelID int64, alertI
 	}
 	return out, rows.Err()
 }
+
+// IncidentTicket is the ticket a ticket channel opened for an incident.
+type IncidentTicket struct {
+	IncidentID int64  `json:"incidentId"`
+	ChannelID  int64  `json:"channelId"`
+	Channel    string `json:"channel"`
+	// TicketID is "" while the ticket is being opened (or opening it failed).
+	TicketID     string     `json:"-"`
+	TicketNumber string     `json:"number"`
+	ClaimedAt    time.Time  `json:"-"`
+	OpenedAt     *time.Time `json:"openedAt"`
+	ClosedAt     *time.Time `json:"closedAt"`
+}
+
+const incidentTicketCols = `t.incident_id, t.channel_id, c.name, t.ticket_id, t.ticket_number, t.claimed_at, t.opened_at, t.closed_at`
+
+func scanIncidentTicket(r rowScanner) (IncidentTicket, error) {
+	var t IncidentTicket
+	err := r.Scan(&t.IncidentID, &t.ChannelID, &t.Channel, &t.TicketID, &t.TicketNumber, &t.ClaimedAt, &t.OpenedAt, &t.ClosedAt)
+	return t, mapErr(err)
+}
+
+// IncidentTickets returns the tickets of the given incidents (also those still being opened).
+func (s *Store) IncidentTickets(ctx context.Context, incidentIDs []int64) ([]IncidentTicket, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+incidentTicketCols+` FROM incident_tickets t
+		JOIN notification_channels c ON c.id = t.channel_id WHERE t.incident_id = ANY($1) ORDER BY t.incident_id, c.name`, incidentIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []IncidentTicket{}
+	for rows.Next() {
+		t, err := scanIncidentTicket(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// ClaimIncidentTicket reserves opening the ticket of an incident on a channel: true if this caller is to open it –
+// no ticket exists, or an earlier attempt did not open one and claimed it before staleBefore. Otherwise it returns
+// the existing row (TicketID "" while another instance is opening the ticket).
+func (s *Store) ClaimIncidentTicket(ctx context.Context, incidentID, channelID int64, now, staleBefore time.Time) (bool, IncidentTicket, error) {
+	tag, err := s.pool.Exec(ctx, `INSERT INTO incident_tickets (incident_id, channel_id, claimed_at) VALUES ($1, $2, $3)
+		ON CONFLICT (incident_id, channel_id) DO UPDATE SET claimed_at = EXCLUDED.claimed_at
+		WHERE incident_tickets.ticket_id = '' AND incident_tickets.claimed_at < $4`, incidentID, channelID, now, staleBefore)
+	if err != nil {
+		return false, IncidentTicket{}, mapErr(err)
+	}
+	if tag.RowsAffected() == 1 {
+		return true, IncidentTicket{IncidentID: incidentID, ChannelID: channelID, ClaimedAt: now}, nil
+	}
+	t, err := scanIncidentTicket(s.pool.QueryRow(ctx, `SELECT `+incidentTicketCols+` FROM incident_tickets t
+		JOIN notification_channels c ON c.id = t.channel_id WHERE t.incident_id = $1 AND t.channel_id = $2`, incidentID, channelID))
+	return false, t, err
+}
+
+// SetIncidentTicket stores the ticket opened for a claimed incident.
+func (s *Store) SetIncidentTicket(ctx context.Context, incidentID, channelID int64, ticketID, number string, at time.Time) error {
+	return affected(s.pool.Exec(ctx, `UPDATE incident_tickets SET ticket_id = $3, ticket_number = $4, opened_at = $5
+		WHERE incident_id = $1 AND channel_id = $2`, incidentID, channelID, ticketID, number, at))
+}
+
+// SetIncidentTicketClosed records that the ticket was closed (true) or reopened (false); false if it already was.
+func (s *Store) SetIncidentTicketClosed(ctx context.Context, incidentID, channelID int64, closed bool, at time.Time) (bool, error) {
+	q := `UPDATE incident_tickets SET closed_at = $3 WHERE incident_id = $1 AND channel_id = $2 AND ticket_id <> '' AND closed_at IS NULL`
+	args := []any{incidentID, channelID, at}
+	if !closed {
+		q = `UPDATE incident_tickets SET closed_at = NULL WHERE incident_id = $1 AND channel_id = $2 AND closed_at IS NOT NULL`
+		args = args[:2]
+	}
+	tag, err := s.pool.Exec(ctx, q, args...)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}

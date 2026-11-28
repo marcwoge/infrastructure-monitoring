@@ -46,6 +46,15 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 ### Upgrade notes
 
 - Site collectors need version 0.1.34 or later for packages with Modbus requests.
+- Notification channel **Ticket system** (#23): opens one ticket per incident in **Zammad** (REST, access token;
+  group, customer, priority from the severity) or **GLPI** (REST API with user token and optional app token; entity,
+  category, urgency from the severity). Alerts joining the incident are added as notes (articles, follow-ups); on the
+  all-clear the ticket is closed or gets a note (configurable), and a later alert of the still open incident reopens
+  it. The ticket number is shown at the incident under *Alerts*. Several instances open only one ticket per
+  incident; if the helpdesk cannot be reached, the error is shown at the channel and the ticket is opened again after
+  5 minutes. The test button opens a test ticket and closes it again. Jira, Freshdesk and Redmine are not built in:
+  the webhook channel has no templates, so it cannot produce their request formats. See
+  [Administration → Ticket systems](docs/en/administration.md#ticket-systems).
 
 ## [0.1.33] - 2026-11-28
 

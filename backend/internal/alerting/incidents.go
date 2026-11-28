@@ -247,10 +247,30 @@ func (n *Notifier) DispatchIncident(ctx context.Context, members []store.Alert, 
 	product := n.productName(ctx)
 	now := n.now()
 
+	var tickets map[int64]store.IncidentTicket // of this incident, by channel (loaded if there is a ticket channel)
+	incidentID := members[0].IncidentID
+	if incidentID != nil && slices.ContainsFunc(channels, func(c store.Channel) bool { return c.Enabled && c.Type == notify.TypeTicket }) {
+		if tickets, err = n.incidentTickets(ctx, *incidentID); err != nil {
+			n.log.Warn("load incident tickets failed", "incident", *incidentID, "err", err)
+		}
+	}
+
 	var wg sync.WaitGroup
 	notified := map[int64]bool{}
 	for _, ch := range channels {
 		plan := planIncident(ch, members, logs, due, settings, window, loc, now)
+		if ch.Type == notify.TypeTicket && len(plan.send) == 0 && incidentID != nil && tickets != nil {
+			// a ticket the helpdesk did not open (unreachable) is opened again once the claim of the attempt expired
+			if retry, ok := ticketRetry(ch, members, logs, tickets, now); ok {
+				msg := n.ticketOpening(ch, retry, members, product, settings.BaseURL, loc, now)
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					n.ticketIncident(ctx, ch, *incidentID, msg, nil)
+				}()
+			}
+			continue
+		}
 		if len(plan.send) == 0 {
 			continue
 		}
@@ -272,6 +292,19 @@ func (n *Notifier) DispatchIncident(ctx context.Context, members []store.Alert, 
 				n.log.Warn("record notification failed", "alert", a.ID, "channel", ch.Name, "err", err)
 			}
 			notified[a.ID] = true
+		}
+		if ch.Type == notify.TypeTicket {
+			if incidentID == nil {
+				continue
+			}
+			// a new ticket describes everything open the channel is concerned with, a note only what this message says
+			opening := n.ticketOpening(ch, append(slices.Clone(plan.send), plan.others...), members, product, settings.BaseURL, loc, now)
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				n.ticketIncident(ctx, ch, *incidentID, opening, &msg)
+			}()
+			continue
 		}
 		wg.Add(1)
 		go func() {
@@ -420,6 +453,8 @@ func (n *Notifier) IncidentResolved(ctx context.Context, members []store.Alert, 
 		if len(pending) == 0 {
 			continue
 		}
+		// a ticket belongs to the incident: it is always treated as grouped
+		grouped := grouped || ch.Type == notify.TypeTicket
 		// wait while an open alert of the incident concerns this channel
 		if grouped && slices.ContainsFunc(members, func(a store.Alert) bool { return a.Status != "resolved" && matches(ch, a, notify.StatusFiring) }) {
 			continue
@@ -456,6 +491,16 @@ func (n *Notifier) IncidentResolved(ctx context.Context, members []store.Alert, 
 			for _, a := range told {
 				msgs = append(msgs, Render(ch.Locale, a, notify.StatusResolved, product, settings.BaseURL, loc, now))
 			}
+		}
+		if ch.Type == notify.TypeTicket {
+			if id := members[0].IncidentID; id != nil {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					n.ticketResolved(ctx, ch, *id, msgs[0])
+				}()
+			}
+			continue
 		}
 		for _, msg := range msgs {
 			wg.Add(1)

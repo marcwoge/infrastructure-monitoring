@@ -149,6 +149,7 @@ A tenant can only be deleted when no tokens, devices, checks or profiles refer t
 | Telegram | bot token (create with `@BotFather` → `/newbot`), chat ID (add the bot to the group; `https://api.telegram.org/bot<token>/getUpdates` shows the ID, e.g. `-100…`) |
 | Push (ntfy) | built-in push server or your own ntfy server; topic (built-in: must start with `ironwatch-`) |
 | Webhook | URL and optional `Authorization` header; receives a JSON document per alert. The URL is treated like a password (Slack, Teams and Discord carry the token in it): stored encrypted and shown only as server, e.g. `https://hooks.slack.com/…` |
+| Ticket system | Zammad or GLPI: opens one ticket per incident, see [Ticket systems](#ticket-systems) |
 
 **Escalation and on-call hours** (per channel):
 
@@ -172,11 +173,39 @@ daily summary – urgent problems arrive immediately, everything else once in th
 
 Passwords and tokens are stored encrypted (AES-256-GCM) and never shown again; leave the field empty
 when editing to keep them. Exception: when you change **where** they are sent – SMTP server, port or encryption,
-ntfy server, webhook URL – enter them again (otherwise saving fails with "The destination changed"). The same
+ntfy server, webhook URL, URL or system of a ticket system – enter them again (otherwise saving fails with "The destination changed"). The same
 applies to the LDAP server address (also StartTLS and CA certificate), the OIDC issuer URL, the address, collector
 or tenant of a network device, the tenant of an agent profile with connection strings, and the target settings
 (URL, address, TLS check), collector or tenant of an extension instance. This way a stolen admin session cannot
 redirect stored credentials to a server of its own.
+
+### Ticket systems
+
+A channel of the type **Ticket system** opens one ticket per [incident](using.md#incidents) in **Zammad** or
+**GLPI** – not one per alert. Alerts joining the incident later are added as notes (Zammad: article, GLPI:
+follow-up), at the same pace as the bundled updates of the other channels. On the all-clear the ticket is
+**closed**, gets a **note**, or is left alone, as configured. If a new alert joins the still open incident after the
+ticket was closed, the ticket is reopened. The ticket number is shown at the incident under *Alerts*.
+
+| System | Settings |
+|---|---|
+| Zammad | URL (e.g. `https://helpdesk.example.org`), access token of a user with the `ticket.agent` permission, group, customer (e-mail address; Zammad creates it if needed). Priority from the severity: info → 1 low, warning → 2 normal, critical → 3 high. Closing sets the state `closed`. |
+| GLPI | URL of the folder with `apirest.php` (e.g. `https://helpdesk.example.org/glpi`; the REST API must be enabled under *Setup → General → API*), user token of the API user, optionally the app token of the API client, entity and category. Urgency and priority from the severity (2/3/4). Closing adds a solution and sets the status *Closed*. |
+
+- Incidents must be switched on (*General*); without them ticket channels get nothing. Ticket channels have no daily
+  summary; minimum severity, tenant, escalation and on-call hours work as on any channel. Incidents of security events only get no all-clear, their ticket
+  stays open.
+- **Send test** opens a test ticket and closes it right away – URL, token, group and permissions are checked in one
+  step.
+- Several Ironwatch instances open only one ticket per incident. If the ticket system cannot be reached, the error
+  is shown at the channel (*Last delivery*) and the ticket is opened again after 5 minutes while the incident is open
+  and unacknowledged. Notes and all-clears that fail meanwhile are not repeated.
+- Tokens are stored encrypted and never appear in error messages; when the URL or system changes they have to be
+  entered again. The ticket system has to be reachable like a webhook target – addresses of the Ironwatch services
+  themselves are blocked, redirects are not followed.
+- **Jira, Freshdesk, Redmine & co.** are not built in (yet): the webhook channel sends a fixed JSON document without
+  templates, so it can neither produce the request format of these APIs nor take the ticket ID from the answer. Until
+  then, a bridge (e.g. a small script or an automation in the ticket system that accepts the webhook JSON) is the way.
 
 ### Push to the phone
 

@@ -37,6 +37,13 @@ func SecretRetargeted(typ string, oldConfig, newConfig, stored, incoming json.Ra
 		if kept("token") && jsonField(newConfig, "serverUrl") != "" && changed("serverUrl") {
 			return "secret.token"
 		}
+	case TypeTicket:
+		// a new helpdesk URL or system would receive the stored tokens
+		for _, k := range []string{"token", "userToken", "appToken"} {
+			if kept(k) && changed("url", "system") {
+				return "secret." + k
+			}
+		}
 	case TypeWebhook:
 		oldURL := jsonField(stored, "url")
 		if oldURL == "" {

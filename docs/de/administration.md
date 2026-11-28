@@ -164,6 +164,7 @@ Ein Mandant lässt sich erst löschen, wenn keine Tokens, Geräte, Checks oder P
 | Telegram | Bot-Token (mit `@BotFather` → `/newbot` erstellen), Chat-ID (Bot zur Gruppe hinzufügen; `https://api.telegram.org/bot<token>/getUpdates` zeigt die ID, z. B. `-100…`) |
 | Push (ntfy) | eingebauter Push-Server oder eigener ntfy-Server; Thema (eingebaut: muss mit `ironwatch-` beginnen) |
 | Webhook | Adresse und optional `Authorization`-Header; erhält je Alarm ein JSON-Dokument. Die Adresse gilt als Passwort (Slack, Teams und Discord tragen darin das Token): verschlüsselt gespeichert und nur als Server angezeigt, z. B. `https://hooks.slack.com/…` |
+| Ticketsystem | Zammad oder GLPI: eröffnet je Vorfall ein Ticket, siehe [Ticketsysteme](#ticketsysteme) |
 
 **Eskalation und Bereitschaftszeiten** (je Kanal):
 
@@ -188,12 +189,42 @@ Wartungsfenster fehlen, und an einem Tag ohne offene Alarme kommt nichts. Bewäh
 
 Passwörter und Tokens werden verschlüsselt gespeichert (AES-256-GCM) und nie wieder angezeigt; beim Bearbeiten
 das Feld leer lassen, um sie zu behalten. Ausnahme: Ändert sich, **wohin** sie gehen – SMTP-Server, Port oder
-Verschlüsselung, ntfy-Server, Webhook-Adresse –, müssen sie neu eingegeben werden (sonst schlägt das Speichern mit
+Verschlüsselung, ntfy-Server, Webhook-Adresse, Adresse oder System eines Ticketsystems –, müssen sie neu eingegeben werden (sonst schlägt das Speichern mit
 „Das Ziel hat sich geändert“ fehl). Dasselbe gilt für die LDAP-Serveradresse (auch StartTLS und CA-Zertifikat), die
 OIDC-Issuer-URL, Adresse, Collector oder Mandant eines Netzwerkgeräts, den Mandanten eines Agent-Profils mit
 Verbindungsdaten sowie Ziel-Einstellungen (URL, Adresse, TLS-Prüfung), Collector oder Mandant einer
 Erweiterungsinstanz. So kann eine gestohlene Admin-Sitzung gespeicherte Zugangsdaten nicht auf einen eigenen Server
 umlenken.
+
+### Ticketsysteme
+
+Ein Kanal vom Typ **Ticketsystem** eröffnet je [Vorfall](using.md#vorfälle) ein Ticket in **Zammad** oder **GLPI**
+– nicht je Alarm. Später hinzukommende Alarme des Vorfalls werden als Notiz (Zammad: Artikel, GLPI: Followup)
+ergänzt, im selben Takt wie die gebündelten Updates der anderen Kanäle. Bei der Entwarnung wird das Ticket je nach
+Einstellung **geschlossen**, bekommt eine **Notiz** oder bleibt unberührt. Kommt nach dem Schließen ein neuer Alarm
+zum noch offenen Vorfall, wird das Ticket wieder geöffnet. Die Ticketnummer steht unter *Alarme* am Vorfall.
+
+| System | Einstellungen |
+|---|---|
+| Zammad | Adresse (z. B. `https://helpdesk.example.org`), Zugriffstoken eines Benutzers mit dem Recht `ticket.agent`, Gruppe, Kunde (E-Mail-Adresse; Zammad legt ihn bei Bedarf an). Priorität aus der Schwere: Hinweis → 1 niedrig, Warnung → 2 normal, kritisch → 3 hoch. Schließen setzt den Status `closed`. |
+| GLPI | Adresse des Ordners mit `apirest.php` (z. B. `https://helpdesk.example.org/glpi`; die REST-API muss unter *Einrichtung → Allgemein → API* eingeschaltet sein), Benutzer-Token des API-Benutzers, optional App-Token des API-Clients, Entität und Kategorie. Dringlichkeit und Priorität aus der Schwere (2/3/4). Schließen legt eine Lösung an und setzt den Status *Geschlossen*. |
+
+- Voraussetzung ist die Bündelung zu Vorfällen (*Allgemein*); ist sie aus, bekommen Ticket-Kanäle nichts.
+  Tagesübersicht gibt es für Ticket-Kanäle nicht; Mindest-Schwere, Mandant, Eskalation und Bereitschaftszeiten
+  gelten wie bei jedem Kanal. Vorfälle nur aus Sicherheitsereignissen bekommen keine Entwarnung, ihr Ticket
+  bleibt offen.
+- **Test senden** eröffnet ein Testticket und schließt es sofort wieder – so sind Adresse, Token, Gruppe und Rechte
+  in einem Schritt geprüft.
+- Mehrere Ironwatch-Instanzen eröffnen je Vorfall nur ein Ticket. Ist das Ticketsystem nicht erreichbar, steht der
+  Fehler am Kanal (*Letzte Zustellung*), und das Ticket wird nach 5 Minuten erneut eröffnet, solange der Vorfall
+  offen und unbestätigt ist. Notizen und Entwarnungen, die in dieser Zeit fehlschlagen, werden nicht wiederholt.
+- Tokens werden verschlüsselt gespeichert und erscheinen nie in Fehlermeldungen; ändert sich Adresse oder System,
+  müssen sie neu eingegeben werden. Das Ticketsystem muss wie ein Webhook-Ziel erreichbar sein – Adressen der
+  Ironwatch-Dienste selbst sind gesperrt, Weiterleitungen werden nicht verfolgt.
+- **Jira, Freshdesk, Redmine & Co.** sind (noch) nicht eingebaut: Der Webhook-Kanal sendet ein festes JSON-Dokument
+  ohne Vorlagen, kann also weder den Aufbau dieser APIs erzeugen noch die Ticket-ID aus der Antwort übernehmen. Eine
+  Brücke (z. B. ein kleines Skript oder eine Automatisierung im Ticketsystem, die das Webhook-JSON annimmt) ist bis
+  dahin der Weg.
 
 ### Push aufs Handy
 
