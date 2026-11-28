@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Weekly update pull requests for the pinned GitHub Actions (commit SHAs, tag in the comment) and the container
+# images of the stack and our own image builds. Security review N6/M11 (#77).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    labels: [dependencies]
+
+  # third-party images in deploy/docker-compose.yml
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+    labels: [dependencies]
+    ignore:
+      # Wazuh: a new major/minor needs a migration of the indexer and its security config – update by hand
+      - dependency-name: wazuh/*
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      # Alloy is pinned together with the agent installers (backend/internal/installer AlloyVersion and the
+      # SHA-256 of the Windows installer): new minor versions by hand, both at once. A patch PR from Dependabot
+      # fails TestComposeAlloyVersion until AlloyVersion and the pinned sums are bumped in the same PR.
+      - dependency-name: grafana/alloy
+        update-types: [version-update:semver-major, version-update:semver-minor]
+
+  # base images of the core and gateway images
+  - package-ecosystem: docker
+    directories: [/backend, /web]
+    schedule:
+      interval: weekly
+    labels: [dependencies]

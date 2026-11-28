@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Weekly Trivy scan of the third-party images in deploy/docker-compose.yml (fixable HIGH/CRITICAL findings).
+# Does not fail: it opens an issue (label "security") with the findings, updates it on later runs and closes
+# it once all images are clean. Our own images are scanned by ci.yml on every build. Security review M11 (#77).
+name: Image scan
+
+on:
+  schedule:
+    - cron: "17 5 * * 1" # Mondays 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Third-party images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Scan (Trivy)
+        id: scan
+        run: |
+          bash scripts/ci/trivy-compose-images.sh deploy/docker-compose.yml "$RUNNER_TEMP/report.md" | tee "$RUNNER_TEMP/out"
+          grep -E '^(findings|errors)=[0-9]+$' "$RUNNER_TEMP/out" >>"$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/report.md" >>"$GITHUB_STEP_SUMMARY"
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FINDINGS: ${{ steps.scan.outputs.findings }}
+          ERRORS: ${{ steps.scan.outputs.errors }}
+          TITLE: "Image scan: known vulnerabilities in third-party images"
+        run: |
+          number=$(gh issue list --state open --label security --search "\"$TITLE\" in:title" \
+            --json number,title --jq ".[] | select(.title == env.TITLE) | .number" | head -n1)
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          printf '\n_Last scan: %s ([run](%s))_\n' "$(date -u +%Y-%m-%d)" "$run_url" >>"$RUNNER_TEMP/report.md"
+          if [ "${FINDINGS:-0}" -gt 0 ] || [ "${ERRORS:-0}" -gt 0 ]; then
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --body-file "$RUNNER_TEMP/report.md"
+              echo "updated issue #$number ($FINDINGS findings, $ERRORS scan errors)"
+            else
+              gh issue create --title "$TITLE" --label security --body-file "$RUNNER_TEMP/report.md"
+            fi
+          elif [ -n "$number" ]; then
+            gh issue close "$number" --comment "All third-party images are clean now ($run_url)."
+          else
+            echo "no findings"
+          fi

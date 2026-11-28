@@ -1,0 +1,18 @@
+# Build-Artefakte
+/backend/bin/
+/web/dist/
+node_modules/
+
+# Lokale Konfiguration und Geheimnisse
+.env
+deploy/.env
+deploy/wazuh/config/wazuh_indexer_ssl_certs/
+deploy/secrets/
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+

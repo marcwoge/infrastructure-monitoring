@@ -1,0 +1,118 @@
+{
+  "data": [
+    {
+      "type": "VSphereBackup",
+      "status": "stopped",
+      "lastResult": "Success",
+      "workload": "vm",
+      "id": "e35ef047-8cfa-4c3e-979e-de2e5399142f",
+      "name": "Linux backup job",
+      "description": "Created by .\\veeamadmin at 7/28/2025 10:41 AM.",
+      "lastRun": "2025-07-28T10:44:39.694588+02:00",
+      "nextRun": "2025-07-30T19:00:00+02:00",
+      "nextRunPolicy": "7/30/2025 7:00 PM",
+      "repositoryId": "751421e3-d93e-44cc-b79a-15793af16e1b",
+      "repositoryName": "Veeam Data Cloud Vault repository",
+      "objectsCount": 1,
+      "sessionId": "6c76bb17-8695-4f7c-981f-670789edd8f3",
+      "highPriority": false,
+      "progressPercent": 100,
+      "sessionProgress": {
+        "bottleneck": "Proxy",
+        "duration": "00:26:04",
+        "processingRate": "18.3 MB/s",
+        "processedSize": 17179869184,
+        "readSize": 8074035200,
+        "transferredSize": 3882512848,
+        "progressPercent": 100
+      },
+      "isStorageSnapshot": false
+    },
+    {
+      "type": "VSphereBackup",
+      "status": "running",
+      "lastResult": "None",
+      "workload": "application",
+      "id": "508ae9cb-cc94-4705-8dda-5522a9ed60da",
+      "name": "PostgreSQL backup",
+      "description": "Created by .\\veeamadmin at 7/30/2025 4:33 PM.",
+      "lastRun": "2025-07-30T16:36:14.921469+02:00",
+      "nextRunPolicy": "After [Linux backup job]",
+      "repositoryId": "88788f9e-d8f5-4eb4-bc4f-9b3f5403bcec",
+      "repositoryName": "Default Backup Repository",
+      "objectsCount": 1,
+      "sessionId": "cab27d13-244e-4e6e-84c1-063a80b74117",
+      "highPriority": true,
+      "progressPercent": 0,
+      "sessionProgress": {
+        "bottleneck": "NotDefined",
+        "duration": "00:03:37",
+        "processingRate": "N/A",
+        "processedSize": 0,
+        "readSize": 0,
+        "transferredSize": 0,
+        "progressPercent": 0
+      },
+      "runAfterJob": {
+        "jobName": "Linux backup job",
+        "jobId": "e35ef047-8cfa-4c3e-979e-de2e5399142f"
+      },
+      "isStorageSnapshot": false
+    },
+    {
+      "type": "Backup",
+      "status": "inactive",
+      "lastResult": "Warning",
+      "workload": "vm",
+      "id": "53b87378-7958-477d-8def-fbe6740d4b6f",
+      "name": "Exchange Backup",
+      "description": "Created by GAMMA\\Administrator",
+      "lastRun": "2023-02-20T06:53:17.747+03:00",
+      "nextRun": null,
+      "repositoryId": "88788f9e-d8f5-4eb4-bc4f-9b3f5403bcec",
+      "repositoryName": "Default Backup Repository",
+      "objectsCount": 1,
+      "sessionId": "4c5f14a6-b883-4b83-891a-d520809e4284"
+    },
+    {
+      "type": "VSphereBackup",
+      "status": "inactive",
+      "lastResult": "Failed",
+      "workload": "vm",
+      "id": "c05dfa57-f59a-4e90-8065-b7f5d3276406",
+      "name": "Backup Job 1",
+      "description": "Created by TECH\\sheila.d.cory",
+      "lastRun": "2023-12-04T06:13:34.983+01:00",
+      "nextRun": "2023-12-05T06:00:00+01:00",
+      "nextRunPolicy": "12/5/2023 6:00 AM",
+      "repositoryId": "d4b5e196-f3ad-474c-99bc-dfef051dae07",
+      "repositoryName": "Backup Repository 1",
+      "objectsCount": 3,
+      "sessionId": "c924ee2f-1197-4b37-8de3-009c1977f347",
+      "highPriority": false,
+      "isStorageSnapshot": false
+    },
+    {
+      "type": "FileBackup",
+      "status": "disabled",
+      "lastResult": "Failed",
+      "workload": "file",
+      "id": "0b5e4b8c-3f0e-4c55-9a51-2d6f7e1c9a10",
+      "name": "Old file share backup",
+      "description": "Created by TECH\\sheila.d.cory",
+      "lastRun": "2023-06-01T22:00:00+02:00",
+      "repositoryId": "88788f9e-d8f5-4eb4-bc4f-9b3f5403bcec",
+      "repositoryName": "Default Backup Repository",
+      "objectsCount": 1,
+      "sessionId": "2f0e8c4a-7d61-4b9e-8a35-0c1d2e3f4a5b",
+      "highPriority": false,
+      "isStorageSnapshot": false
+    }
+  ],
+  "pagination": {
+    "total": 5,
+    "count": 5,
+    "skip": 0,
+    "limit": 1000
+  }
+}

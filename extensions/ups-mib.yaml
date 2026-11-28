@@ -1,0 +1,173 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: uninterruptible power supplies with the standard UPS-MIB (RFC 1628),
+# e.g. Eaton, Riello, Socomec, Generex CS141 and many network cards of other vendors.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: ups-mib
+version: 1.0.0
+name: {en: UPS (standard UPS-MIB), de: USV (Standard-UPS-MIB)}
+description:
+  en: Battery state and charge, runtime, input and output voltage, load and alarms of UPS devices that support the standard UPS-MIB (RFC 1628) over SNMP.
+  de: Batteriezustand und Ladung, Restlaufzeit, Ein- und Ausgangsspannung, Last und Alarme von USV-Anlagen mit der Standard-UPS-MIB (RFC 1628) über SNMP.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: power
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M12.5 7.5 10 12h4l-2.5 4.5"/></svg>
+
+device:
+  class: network
+  # Address, SNMP version, community and SNMPv3 credentials are added automatically.
+  collect:
+    interval: 60s
+    timeout: 15s
+    requests:
+      - id: ups
+        snmp: {}
+        metrics:
+          - name: ups_info
+            oid: 1.3.6.1.2.1.33.1.1.2.0
+            const: 1
+            labels:
+              manufacturer: 1.3.6.1.2.1.33.1.1.1.0
+              model: 1.3.6.1.2.1.33.1.1.2.0
+              firmware: 1.3.6.1.2.1.33.1.1.3.0
+          # 1 unknown, 2 normal, 3 low, 4 depleted
+          - {name: ups_battery_status, oid: 1.3.6.1.2.1.33.1.2.1.0}
+          - {name: ups_seconds_on_battery, oid: 1.3.6.1.2.1.33.1.2.2.0}
+          - {name: ups_battery_runtime_seconds, oid: 1.3.6.1.2.1.33.1.2.3.0, scale: 60}
+          - {name: ups_battery_charge_percent, oid: 1.3.6.1.2.1.33.1.2.4.0}
+          # 1 other, 2 none, 3 normal, 4 bypass, 5 battery, 6 booster, 7 reducer
+          - {name: ups_output_source, oid: 1.3.6.1.2.1.33.1.4.1.0}
+          - {name: ups_on_battery, oid: 1.3.6.1.2.1.33.1.4.1.0, map: {"5": 1, "*": 0}}
+          - {name: ups_alarms, oid: 1.3.6.1.2.1.33.1.6.1.0}
+
+      # values some devices do not report
+      - id: battery
+        snmp: {}
+        optional: true
+        metrics:
+          - {name: ups_battery_voltage_volts, oid: 1.3.6.1.2.1.33.1.2.5.0, scale: 0.1}
+          - {name: ups_battery_temperature_celsius, oid: 1.3.6.1.2.1.33.1.2.7.0}
+          - {name: ups_output_frequency_hertz, oid: 1.3.6.1.2.1.33.1.4.2.0, scale: 0.1}
+
+      # one row per phase
+      - id: lines
+        snmp: {}
+        optional: true
+        metrics:
+          - {name: ups_input_voltage_volts, walk: 1.3.6.1.2.1.33.1.3.3.1.3, labels: {line: index}}
+          - {name: ups_input_frequency_hertz, walk: 1.3.6.1.2.1.33.1.3.3.1.2, scale: 0.1, labels: {line: index}}
+          - {name: ups_output_voltage_volts, walk: 1.3.6.1.2.1.33.1.4.4.1.2, labels: {line: index}}
+          - {name: ups_output_current_amperes, walk: 1.3.6.1.2.1.33.1.4.4.1.3, scale: 0.1, labels: {line: index}}
+          - {name: ups_output_power_watts, walk: 1.3.6.1.2.1.33.1.4.4.1.4, labels: {line: index}}
+          - {name: ups_output_load_percent, walk: 1.3.6.1.2.1.33.1.4.4.1.5, labels: {line: index}}
+
+  views:
+    facts:
+      - {label: {en: Manufacturer, de: Hersteller}, query: ups_info, field: manufacturer}
+      - {label: {en: Model, de: Modell}, query: ups_info, field: model}
+      - {label: {en: Firmware, de: Firmware}, query: ups_info, field: firmware}
+      - label: {en: Power source, de: Stromquelle}
+        query: ups_output_source
+        unit: "map:3=mains,5=battery,4=bypass,6=booster,7=reducer,2=none,1=other"
+      - label: {en: Battery, de: Batterie}
+        query: ups_battery_status
+        unit: "map:2=normal,3=low,4=depleted,1=unknown"
+      - {label: {en: Charge, de: Ladung}, query: ups_battery_charge_percent, unit: "%"}
+      - {label: {en: Runtime, de: Restlaufzeit}, query: ups_battery_runtime_seconds, unit: duration}
+      - {label: {en: Load, de: Last}, query: max(ups_output_load_percent), unit: "%"}
+      - {label: {en: Active alarms, de: Aktive Alarme}, query: ups_alarms, unit: count}
+    charts:
+      - id: charge
+        title: {en: Battery charge, de: Batterieladung}
+        unit: "%"
+        series:
+          - {name: {en: Charge, de: Ladung}, query: ups_battery_charge_percent}
+      - id: load
+        title: {en: Load per phase, de: Last je Phase}
+        unit: "%"
+        series:
+          - {query: ups_output_load_percent, label: line}
+      - id: voltage
+        title: {en: Voltage, de: Spannung}
+        unit: V
+        series:
+          - {name: {en: Input, de: Eingang}, query: avg(ups_input_voltage_volts)}
+          - {name: {en: Output, de: Ausgang}, query: avg(ups_output_voltage_volts)}
+      - id: runtime
+        title: {en: Runtime, de: Restlaufzeit}
+        unit: s
+        series:
+          - {name: {en: Runtime, de: Restlaufzeit}, query: ups_battery_runtime_seconds}
+
+  alerts:
+    - id: on_battery
+      name: {en: UPS on battery, de: USV im Batteriebetrieb}
+      message: {en: "{host}: power failure, running on battery", de: "{host}: Stromausfall, USV läuft auf Batterie"}
+      query: max by (tenant, site, host) (ups_on_battery)
+      condition: above
+      threshold: 0
+      severity: critical
+    - id: battery_low
+      name: {en: UPS battery low, de: USV-Batterie schwach}
+      message: {en: "{host}: battery low or depleted", de: "{host}: Batterie schwach oder entladen"}
+      query: max by (tenant, site, host) (ups_battery_status)
+      condition: above
+      threshold: 2
+      severity: critical
+    - id: charge_low
+      name: {en: Low UPS charge, de: Geringe USV-Ladung}
+      message: {en: "{host}: battery charge {value}", de: "{host}: Batterieladung {value}"}
+      query: min by (tenant, site, host) (ups_battery_charge_percent)
+      condition: below
+      threshold: 50
+      unit: "%"
+      severity: warning
+      for: 5m
+    - id: load_high
+      name: {en: High UPS load, de: Hohe USV-Last}
+      message: {en: "{host}: load {value}", de: "{host}: Last {value}"}
+      query: max by (tenant, site, host) (ups_output_load_percent)
+      condition: above
+      threshold: 80
+      unit: "%"
+      severity: warning
+      for: 10m
+    - id: alarms
+      name: {en: UPS alarm, de: USV-Alarm}
+      message: {en: "{host}: {value} active alarm(s)", de: "{host}: {value} aktive(r) Alarm(e)"}
+      query: max by (tenant, site, host) (ups_alarms)
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 2m
+
+dashboards:
+  - id: overview
+    title: {en: UPS, de: USV}
+    panels:
+      - title: {en: On battery, de: Im Batteriebetrieb}
+        type: stat
+        unit: count
+        query: sum(max by (tenant, host) (ups_on_battery))
+      - title: {en: UPS devices, de: USV-Anlagen}
+        type: stat
+        unit: count
+        query: count(max by (tenant, host) (ups_info))
+      - title: {en: UPS devices, de: USV-Anlagen}
+        type: table
+        width: 2
+        query: max by (tenant, host) (ups_battery_charge_percent)
+        columns:
+          - {label: {en: UPS, de: USV}, field: host}
+          - {label: {en: Tenant, de: Mandant}, field: tenant}
+          - {label: {en: Charge (%), de: Ladung (%)}, field: value}
+      - title: {en: Load per UPS, de: Last je USV}
+        type: chart
+        unit: "%"
+        width: 2
+        series:
+          - query: max by (host) (ups_output_load_percent)
+            label: host

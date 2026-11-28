@@ -1,0 +1,340 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: UniFi Network application (UniFi OS consoles such as UDM, UCG, UX, Cloud Key, UniFi OS
+# Server) via the official UniFi Network API ("Integration API") with an API key in the X-API-KEY header.
+# One instance per site. Create the key in the Network application: Settings → Control Plane → Integrations.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: unifi-network
+version: 1.0.0
+name: UniFi Network
+description:
+  en: Operation of a UniFi Network site over the official Network API (API key) – devices offline or disconnected, firmware updates, clients, WAN and internet status, ISP, gateway uptime, CPU and memory.
+  de: Betrieb eines UniFi-Network-Standorts über die offizielle Network-API (API-Key) – Geräte offline oder getrennt, Firmware-Updates, Clients, WAN- und Internet-Status, Provider, Laufzeit, CPU und Arbeitsspeicher des Gateways.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: network
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5a14 14 0 0 1 19 0"/><path d="M5.5 12.8a9.5 9.5 0 0 1 13 0"/><path d="M8.6 16a5 5 0 0 1 6.8 0"/><circle cx="12" cy="19.2" r="1"/></svg>
+
+device:
+  class: network
+  settings:
+    - key: url
+      type: text
+      label: {en: Address of the Network application, de: Adresse der Network-Anwendung}
+      help:
+        en: "UniFi OS console with the path /proxy/network, e.g. https://udm.example.local/proxy/network; a self-hosted Network application without UniFi OS without the path (https://unifi.example.local:8443)"
+        de: "UniFi-OS-Konsole mit dem Pfad /proxy/network, z. B. https://udm.example.local/proxy/network; eine selbst betriebene Network-Anwendung ohne UniFi OS ohne den Pfad (https://unifi.example.local:8443)"
+      default: https://192.168.1.1/proxy/network
+      required: true
+    - key: api_key
+      type: password
+      label: {en: API key, de: API-Key}
+      help:
+        en: "Network application: Settings → Control Plane → Integrations → Create API key; the key is shown only once"
+        de: "Network-Anwendung: Einstellungen → Control Plane → Integrationen → API-Key erstellen; der Key wird nur einmal angezeigt"
+      required: true
+    - key: site_id
+      type: text
+      label: {en: Site ID, de: Site-ID}
+      help:
+        en: "ID (UUID) of the site from GET /integration/v1/sites, e.g. 88f7af54-98f8-306a-a1c7-c9349722b1f6; how to find it: Ironwatch documentation (Extensions → UniFi Network)"
+        de: "ID (UUID) der Site aus GET /integration/v1/sites, z. B. 88f7af54-98f8-306a-a1c7-c9349722b1f6; wie man sie findet: Ironwatch-Doku (Erweiterungen → UniFi Network)"
+      required: true
+    - key: site_name
+      type: text
+      label: {en: Internal site name, de: Interner Site-Name}
+      help:
+        en: "internalReference of the same site (the first site is called default); used for the WAN and internet status"
+        de: "internalReference derselben Site (die erste Site heißt default); wird für den WAN- und Internet-Status gebraucht"
+      default: default
+    - key: gateway_id
+      type: text
+      label: {en: Gateway device ID (optional), de: Geräte-ID des Gateways (optional)}
+      help:
+        en: "ID (UUID) of the gateway from the device list; for uptime, CPU, memory and WAN throughput. Leave empty if the site has no UniFi gateway"
+        de: "ID (UUID) des Gateways aus der Geräteliste; für Laufzeit, CPU, Arbeitsspeicher und WAN-Durchsatz. Leer lassen, wenn die Site kein UniFi-Gateway hat"
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      help: {en: UniFi consoles use a self-signed certificate unless you installed your own, de: UniFi-Konsolen nutzen ein selbstsigniertes Zertifikat, solange kein eigenes eingerichtet ist}
+      default: "true"
+
+  collect:
+    interval: 60s
+    timeout: 20s
+    requests:
+      # official UniFi Network API (developer.ui.com → Network, from Network 9.0)
+      - id: info
+        url: "{{url}}/integration/v1/info"
+        headers: {X-API-KEY: "{{api_key}}", Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: unifi_info, const: 1, labels: {version: applicationVersion}}
+      - id: sites
+        url: "{{url}}/integration/v1/sites?limit=200"
+        headers: {X-API-KEY: "{{api_key}}", Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: unifi_sites, value: totalCount}
+          # lists ID and internal name of every site: helps to fill in the settings of further instances
+          - {name: unifi_site_info, each: data, const: 1, labels: {site_id: id, site_name: name, reference: internalReference}}
+      # adopted devices of the site (up to 200); state: ONLINE, OFFLINE, PENDING_ADOPTION, UPDATING, GETTING_READY,
+      # ADOPTING, DELETING, CONNECTION_INTERRUPTED, ISOLATED, U5G_INCORRECT_TOPOLOGY
+      - id: devices
+        url: "{{url}}/integration/v1/sites/{{site_id}}/devices?limit=200"
+        headers: {X-API-KEY: "{{api_key}}", Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: unifi_devices, value: totalCount}
+          - name: unifi_device_info
+            each: data
+            const: 1
+            labels: {device: name, mac: macAddress, model: model, ip: ipAddress, firmware: firmwareVersion, state: state}
+          - {name: unifi_device_online, each: data, value: state, map: {ONLINE: 1, "*": 0}, labels: {device: name, mac: macAddress}}
+          - {name: unifi_device_offline, each: data, value: state, map: {OFFLINE: 1, "*": 0}, labels: {device: name, mac: macAddress}}
+          # adopted, but the console lost the connection or the device is cut off from its uplink
+          - name: unifi_device_disconnected
+            each: data
+            value: state
+            map: {CONNECTION_INTERRUPTED: 1, ISOLATED: 1, U5G_INCORRECT_TOPOLOGY: 1, "*": 0}
+            labels: {device: name, mac: macAddress}
+          # normal for a few minutes (update, provisioning), a problem when it lasts
+          - name: unifi_device_transitional
+            each: data
+            value: state
+            map: {UPDATING: 1, GETTING_READY: 1, ADOPTING: 1, DELETING: 1, PENDING_ADOPTION: 1, "*": 0}
+            labels: {device: name, mac: macAddress}
+          - {name: unifi_device_firmware_updatable, each: data, value: firmwareUpdatable, labels: {device: name, mac: macAddress, firmware: firmwareVersion}}
+      # connected clients (wired, wireless, VPN, Teleport); only the total is read
+      - id: clients
+        url: "{{url}}/integration/v1/sites/{{site_id}}/clients?limit=1"
+        headers: {X-API-KEY: "{{api_key}}", Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: unifi_clients, value: totalCount}
+      - id: clients_wired
+        url: "{{url}}/integration/v1/sites/{{site_id}}/clients?limit=1&filter=type.eq('WIRED')"
+        headers: {X-API-KEY: "{{api_key}}", Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: unifi_clients_wired, value: totalCount}
+      - id: clients_wireless
+        url: "{{url}}/integration/v1/sites/{{site_id}}/clients?limit=1&filter=type.eq('WIRELESS')"
+        headers: {X-API-KEY: "{{api_key}}", Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: unifi_clients_wireless, value: totalCount}
+      # devices waiting for adoption (all sites of the console)
+      - id: pending
+        url: "{{url}}/integration/v1/pending-devices?limit=1"
+        headers: {X-API-KEY: "{{api_key}}", Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: unifi_pending_devices, value: totalCount}
+      # live values of the gateway; fails with HTTP 404 while the setting gateway_id is empty
+      - id: gateway
+        url: "{{url}}/integration/v1/sites/{{site_id}}/devices/{{gateway_id}}/statistics/latest"
+        headers: {X-API-KEY: "{{api_key}}", Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: unifi_gateway_uptime_seconds, value: uptimeSec}
+          - {name: unifi_gateway_cpu_percent, value: cpuUtilizationPct}
+          - {name: unifi_gateway_memory_percent, value: memoryUtilizationPct}
+          - {name: unifi_gateway_load1, value: loadAverage1Min}
+          - {name: unifi_gateway_uplink_transmit_bps, value: uplink.txRateBps}
+          - {name: unifi_gateway_uplink_receive_bps, value: uplink.rxRateBps}
+
+      # The official API has no WAN or internet status. These two requests read the site health of the
+      # classic controller API, which UniFi OS consoles also answer with the API key; Ubiquiti does not
+      # document it, so it may change with any Network version.
+      # status per subsystem (wan, www = internet, lan, wlan, vpn): 1 ok, 2 warning, 3 error, 0 unknown/unused
+      - id: health
+        url: "{{url}}/api/s/{{site_name}}/stat/health"
+        headers: {X-API-KEY: "{{api_key}}", Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: unifi_subsystem_status, each: data, value: status, map: {ok: 1, warning: 2, error: 3, "*": 0}, labels: {subsystem: subsystem}}
+      # provider and internet latency appear only in the wan or www entry, so they are read as text
+      - id: health_wan
+        url: "{{url}}/api/s/{{site_name}}/stat/health"
+        headers: {X-API-KEY: "{{api_key}}", Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: text
+        optional: true
+        metrics:
+          - {name: unifi_wan_isp_info, const: 1, regex: '"isp_name"\s*:\s*"(?P<isp>[^"]*)"'}
+          - {name: unifi_wan_ip_info, const: 1, regex: '"wan_ip"\s*:\s*"(?P<wan_ip>[^"]*)"'}
+          - {name: unifi_internet_latency_ms, regex: '"latency"\s*:\s*(?P<value>[0-9.]+)'}
+
+  views:
+    facts:
+      - {label: {en: Network version, de: Network-Version}, query: unifi_info, field: version}
+      - {label: {en: Devices online, de: Geräte online}, query: sum(unifi_device_online), unit: count}
+      - {label: {en: Devices offline or disconnected, de: Geräte offline oder getrennt}, query: sum(unifi_device_offline) + sum(unifi_device_disconnected), unit: count}
+      - {label: {en: Firmware updates, de: Firmware-Updates}, query: sum(unifi_device_firmware_updatable), unit: count}
+      - {label: {en: Clients, de: Clients}, query: unifi_clients, unit: count}
+      - label: {en: WAN, de: WAN}
+        query: 'unifi_subsystem_status{subsystem="wan"}'
+        unit: "map:1=ok,2=warning,3=error,0=unknown"
+      - label: {en: Internet, de: Internet}
+        query: 'unifi_subsystem_status{subsystem="www"}'
+        unit: "map:1=ok,2=warning,3=error,0=unknown"
+      - {label: {en: Provider, de: Provider}, query: unifi_wan_isp_info, field: isp}
+      - {label: {en: Gateway uptime, de: Laufzeit des Gateways}, query: unifi_gateway_uptime_seconds, unit: duration}
+      - {label: {en: Pending adoption, de: Warten auf Übernahme}, query: unifi_pending_devices, unit: count}
+    charts:
+      - id: clients
+        title: {en: Clients, de: Clients}
+        unit: count
+        series:
+          - {name: {en: Total, de: Gesamt}, query: unifi_clients}
+          - {name: {en: Wireless, de: WLAN}, query: unifi_clients_wireless}
+          - {name: {en: Wired, de: Kabel}, query: unifi_clients_wired}
+      - id: devices
+        title: {en: Devices, de: Geräte}
+        unit: count
+        series:
+          - {name: {en: Online, de: Online}, query: sum(unifi_device_online)}
+          - {name: {en: Offline or disconnected, de: Offline oder getrennt}, query: sum(unifi_device_offline) + sum(unifi_device_disconnected)}
+      - id: latency
+        title: {en: Internet latency, de: Internet-Latenz}
+        unit: ms
+        series: [{name: {en: Latency, de: Latenz}, query: unifi_internet_latency_ms}]
+      - id: gateway_load
+        title: {en: Gateway CPU and memory, de: Gateway-CPU und -Arbeitsspeicher}
+        unit: "%"
+        series:
+          - {name: {en: CPU, de: CPU}, query: unifi_gateway_cpu_percent}
+          - {name: {en: Memory, de: Arbeitsspeicher}, query: unifi_gateway_memory_percent}
+      - id: wan_traffic
+        title: {en: Gateway uplink, de: Gateway-Uplink}
+        unit: bps
+        series:
+          - {name: {en: Receive, de: Empfangen}, query: unifi_gateway_uplink_receive_bps}
+          - {name: {en: Transmit, de: Senden}, query: unifi_gateway_uplink_transmit_bps}
+
+  alerts:
+    - id: device_offline
+      name: {en: UniFi device offline, de: UniFi-Gerät offline}
+      message: {en: "{host}: device {subject} is offline", de: "{host}: Gerät {subject} ist offline"}
+      query: max by (tenant, site, host, device, mac) (unifi_device_offline)
+      subject: device
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 5m
+    - id: device_disconnected
+      name: {en: UniFi device disconnected, de: UniFi-Gerät getrennt}
+      message: {en: "{host}: device {subject} lost the connection to the console or is isolated", de: "{host}: Gerät {subject} hat die Verbindung zur Konsole verloren oder ist isoliert"}
+      query: max by (tenant, site, host, device, mac) (unifi_device_disconnected)
+      subject: device
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 5m
+    - id: device_stuck
+      name: {en: UniFi device stuck, de: UniFi-Gerät hängt}
+      message: {en: "{host}: device {subject} has been updating, provisioning or adopting for 30 minutes", de: "{host}: Gerät {subject} hängt seit 30 Minuten in Update, Bereitstellung oder Übernahme"}
+      query: max by (tenant, site, host, device, mac) (unifi_device_transitional)
+      subject: device
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 30m
+    - id: firmware_update
+      name: {en: UniFi firmware update available, de: UniFi-Firmware-Update verfügbar}
+      message: {en: "{host}: a firmware update is available for {subject}", de: "{host}: Für {subject} ist ein Firmware-Update verfügbar"}
+      query: max by (tenant, site, host, device, mac) (unifi_device_firmware_updatable)
+      subject: device
+      condition: above
+      threshold: 0
+      severity: info
+      for: 1h
+    - id: wan_down
+      name: {en: UniFi WAN down, de: UniFi-WAN ausgefallen}
+      message: {en: "{host}: the gateway reports an error on the WAN", de: "{host}: Das Gateway meldet einen Fehler am WAN"}
+      query: 'max by (tenant, site, host) (unifi_subsystem_status{subsystem="wan"})'
+      condition: above
+      threshold: 2
+      severity: critical
+      for: 2m
+    - id: internet_down
+      name: {en: UniFi internet unreachable, de: UniFi-Internet nicht erreichbar}
+      message: {en: "{host}: the gateway cannot reach the internet", de: "{host}: Das Gateway erreicht das Internet nicht"}
+      query: 'max by (tenant, site, host) (unifi_subsystem_status{subsystem="www"})'
+      condition: above
+      threshold: 2
+      severity: critical
+      for: 2m
+    - id: wan_degraded
+      name: {en: UniFi WAN or internet degraded, de: UniFi-WAN oder -Internet beeinträchtigt}
+      message: {en: "{host}: {subject} reports a warning", de: "{host}: {subject} meldet eine Warnung"}
+      query: 'max by (tenant, site, host, subsystem) (unifi_subsystem_status{subsystem=~"wan|www"} == 2)'
+      subject: subsystem
+      condition: above
+      threshold: 1
+      severity: warning
+      for: 15m
+    - id: latency_high
+      name: {en: UniFi internet latency high, de: UniFi-Internet-Latenz hoch}
+      message: {en: "{host}: internet latency at {value}", de: "{host}: Internet-Latenz bei {value}"}
+      query: max by (tenant, site, host) (unifi_internet_latency_ms)
+      condition: above
+      threshold: 100
+      unit: ms
+      severity: warning
+      for: 15m
+    - id: gateway_restarted
+      name: {en: UniFi gateway restarted, de: UniFi-Gateway neu gestartet}
+      message: {en: "{host}: the gateway restarted ({value} ago)", de: "{host}: Das Gateway wurde neu gestartet (vor {value})"}
+      query: max by (tenant, site, host) (unifi_gateway_uptime_seconds)
+      condition: below
+      threshold: 600
+      unit: s
+      severity: info
+    - id: gateway_cpu_high
+      name: {en: UniFi gateway CPU high, de: UniFi-Gateway-CPU hoch}
+      message: {en: "{host}: gateway CPU at {value}", de: "{host}: Gateway-CPU bei {value}"}
+      query: max by (tenant, site, host) (unifi_gateway_cpu_percent)
+      condition: above
+      threshold: 90
+      unit: "%"
+      severity: warning
+      for: 15m
+    - id: gateway_memory_high
+      name: {en: UniFi gateway memory high, de: UniFi-Gateway-Arbeitsspeicher hoch}
+      message: {en: "{host}: gateway memory at {value}", de: "{host}: Gateway-Arbeitsspeicher bei {value}"}
+      query: max by (tenant, site, host) (unifi_gateway_memory_percent)
+      condition: above
+      threshold: 90
+      unit: "%"
+      severity: warning
+      for: 15m
+    - id: clients_dropped
+      name: {en: UniFi clients dropped sharply, de: UniFi-Clients stark gesunken}
+      message: {en: "{host}: {value} fewer clients than in the last hour", de: "{host}: {value} weniger Clients als in der letzten Stunde"}
+      # switched off by default: in offices the number falls this way every evening; useful for sites that
+      # are busy around the clock. Only from 10 clients on.
+      query: max by (tenant, site, host) (100 * (1 - unifi_clients / max_over_time(unifi_clients[1h])) and max_over_time(unifi_clients[1h]) >= 10)
+      condition: above
+      threshold: 50
+      unit: "%"
+      severity: warning
+      for: 10m
+      disabled: true

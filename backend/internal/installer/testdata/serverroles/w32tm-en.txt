@@ -1,0 +1,4 @@
+Tracking dc02.example.com [10.0.0.2:123].
+Collecting 1 samples.
+The current time is 11/28/2026 12:00:00 PM.
+12:00:00, +00.0123456s

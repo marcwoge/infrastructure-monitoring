@@ -1,0 +1,52 @@
+{
+  "data": [
+    {
+      "type": "WinLocal",
+      "id": "d4b5e196-f3ad-474c-99bc-dfef051dae07",
+      "name": "Backup Repository 1",
+      "description": "Created by TECH\\sheila.d.cory",
+      "hostId": "e22b8842-c454-4036-abd5-f468c3248aaf",
+      "hostName": "enterprise03.tech.local",
+      "path": "C:\\Backup Repository",
+      "capacityGB": 299.4,
+      "freeGB": 217.8,
+      "usedSpaceGB": 173.4,
+      "isOnline": true,
+      "isOutOfDate": "false"
+    },
+    {
+      "type": "WinLocal",
+      "id": "88788f9e-d8f5-4eb4-bc4f-9b3f5403bcec",
+      "name": "Default Backup Repository",
+      "description": "Created by Veeam Backup",
+      "hostId": "6745a759-2205-4cd2-b172-8ec8f7e60ef8",
+      "hostName": "enterprise06.tech.local",
+      "path": "C:\\Backup",
+      "capacityGB": 99.4,
+      "freeGB": 16.4,
+      "usedSpaceGB": 30.4,
+      "isOnline": true,
+      "isOutOfDate": "true"
+    },
+    {
+      "type": "LinuxHardened",
+      "id": "3e9d7c21-55a0-4f6b-8c1d-2a7b9e0f4c63",
+      "name": "Hardened Repository",
+      "description": "Created by TECH\\sheila.d.cory",
+      "hostId": "7a1b2c3d-4e5f-4a6b-9c8d-0e1f2a3b4c5d",
+      "hostName": "hardened01.tech.local",
+      "path": "/mnt/veeam",
+      "capacityGB": 7450.6,
+      "freeGB": 0,
+      "usedSpaceGB": 0,
+      "isOnline": false,
+      "isOutOfDate": "false"
+    }
+  ],
+  "pagination": {
+    "total": 3,
+    "count": 3,
+    "skip": 0,
+    "limit": 200
+  }
+}

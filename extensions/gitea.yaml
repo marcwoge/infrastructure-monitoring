@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: Gitea and Forgejo – health check (/api/healthz), version, Actions runners and the
+# optional Prometheus metrics endpoint.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: gitea
+version: 1.0.0
+name: Gitea / Forgejo
+description:
+  en: Operation of a Gitea or Forgejo server – health of database and cache, version, offline and busy Actions runners, users and repositories from the metrics endpoint.
+  de: Betrieb eines Gitea- oder Forgejo-Servers – Zustand von Datenbank und Cache, Version, Actions-Runner offline und ausgelastet, Benutzer und Repositories aus dem Metrik-Endpunkt.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: service
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z"/><path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M9 3v2M12 3v2"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Address, de: Adresse}
+      help: {en: "ROOT_URL of Gitea or Forgejo, e.g. https://git.example.com", de: "ROOT_URL von Gitea oder Forgejo, z. B. https://git.example.com"}
+      default: https://git.example.com
+      required: true
+    - key: token
+      type: password
+      label: {en: Access token (optional), de: Zugriffstoken (optional)}
+      help:
+        en: "Only for the Actions runners: token of a site administrator with the single scope read:admin. Without a token health and version are read"
+        de: "Nur für die Actions-Runner: Token eines Site-Administrators mit dem einzigen Scope read:admin. Ohne Token werden Zustand und Version gelesen"
+    - key: metrics_token
+      type: password
+      label: {en: Metrics token (optional), de: Metrik-Token (optional)}
+      help:
+        en: "TOKEN from the [metrics] section of app.ini; the endpoint must be switched on (ENABLED = true)"
+        de: "TOKEN aus dem Abschnitt [metrics] der app.ini; der Endpunkt muss eingeschaltet sein (ENABLED = true)"
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      default: "false"
+
+  collect:
+    interval: 60s
+    timeout: 20s
+    requests:
+      # status pass, warn or fail; with fail the server answers HTTP 424 and the instance counts as down
+      - id: health
+        url: "{{url}}/api/healthz"
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: gitea_health_status, value: status, map: {pass: 0, warn: 1, fail: 2, "*": 2}}
+          # checks such as database:ping and cache:ping (missing before installation)
+          - {name: gitea_health_check_status, each: checks, value: "$value[0].status", map: {pass: 0, warn: 1, fail: 2, "*": 2}, labels: {check: $key}}
+      # Gitea: {"version":"1.24.0"}, Forgejo: {"version":"11.0.1+gitea-1.22.0"}
+      - id: version
+        url: "{{url}}/api/v1/version"
+        auth: {type: bearer, token: "{{token}}"}
+        headers: {Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: gitea_version_info, const: 1, labels: {version: version}}
+      # Actions runners of the whole server (site administrator, scope read:admin): Gitea from 1.24 answers
+      # {"runners":[…]} with status online/offline, Forgejo from 15 a list with status offline/idle/active.
+      # Both put id … name and status one after the other, so one text request reads both.
+      - id: runners
+        url: "{{url}}/api/v1/admin/actions/runners?limit=50"
+        auth: {type: bearer, token: "{{token}}"}
+        headers: {Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: text
+        optional: true
+        metrics:
+          - name: gitea_runner_online
+            regex: '"id":(?P<runner_id>\d+),(?:"[a-z_]+":(?:"[^"]*"|-?\d+|true|false|null),)*?"name":"(?P<runner>(?:[^"\\]|\\.)*)","status":"(?P<value>[a-z]+)"'
+            map: {online: 1, idle: 1, active: 1, "*": 0}
+          - name: gitea_runner_offline
+            regex: '"id":(?P<runner_id>\d+),(?:"[a-z_]+":(?:"[^"]*"|-?\d+|true|false|null),)*?"name":"(?P<runner>(?:[^"\\]|\\.)*)","status":"(?P<value>[a-z]+)"'
+            map: {offline: 1, "*": 0}
+          # running a job: Gitea "status":"online","busy":true, Forgejo status active (the value is the
+          # status with what follows it)
+          - name: gitea_runner_busy
+            regex: '"id":(?P<runner_id>\d+),(?:"[a-z_]+":(?:"[^"]*"|-?\d+|true|false|null),)*?"name":"(?P<runner>(?:[^"\\]|\\.)*)","status":"(?P<value>[a-z]+"(?:,"busy":true)?)'
+            map: {'online","busy":true': 1, 'active"': 1, "*": 0}
+      # [metrics] ENABLED = true in app.ini; counts of users, repositories, organisations …
+      - id: metrics
+        url: "{{url}}/metrics"
+        auth: {type: bearer, token: "{{metrics_token}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: prometheus
+        include: '^gitea_(users|repositories|organizations|issues_open|issues_closed|mirrors|releases|hooktasks|webhooks)$'
+        optional: true
+
+  views:
+    facts:
+      - {label: {en: Version, de: Version}, query: gitea_version_info, field: version}
+      - {label: {en: Health, de: Zustand}, query: gitea_health_status, unit: "map:0=pass,1=warn,2=fail"}
+      - {label: {en: Runners online, de: Runner online}, query: sum(gitea_runner_online), unit: count}
+      - {label: {en: Runners offline, de: Runner offline}, query: sum(gitea_runner_offline), unit: count}
+      - {label: {en: Users, de: Benutzer}, query: gitea_users, unit: count}
+      - {label: {en: Repositories, de: Repositories}, query: gitea_repositories, unit: count}
+    charts:
+      - id: runners
+        title: {en: Actions runners, de: Actions-Runner}
+        unit: count
+        series:
+          - {name: {en: Online, de: Online}, query: sum(gitea_runner_online)}
+          - {name: {en: Busy, de: Ausgelastet}, query: sum(gitea_runner_busy)}
+          - {name: {en: Offline, de: Offline}, query: sum(gitea_runner_offline)}
+      - id: content
+        title: {en: Users and repositories, de: Benutzer und Repositories}
+        unit: count
+        series:
+          - {name: {en: Users, de: Benutzer}, query: gitea_users}
+          - {name: {en: Repositories, de: Repositories}, query: gitea_repositories}
+
+  alerts:
+    - id: down
+      name: {en: Gitea/Forgejo unhealthy, de: Gitea/Forgejo gestört}
+      message: {en: "{host}: the server does not answer or reports a failed database or cache check", de: "{host}: Der Server antwortet nicht oder meldet einen Fehler bei Datenbank oder Cache"}
+      query: 'min by (tenant, site, host) (up{extension="gitea"})'
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 3m
+    - id: degraded
+      name: {en: Gitea/Forgejo health warning, de: Gitea/Forgejo-Zustand mit Warnung}
+      message: {en: "{host}: the health check reports a warning", de: "{host}: Der Health-Check meldet eine Warnung"}
+      query: max by (tenant, site, host) (gitea_health_status)
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 10m
+    - id: runner_offline
+      name: {en: Gitea/Forgejo runner offline, de: Gitea/Forgejo-Runner offline}
+      message: {en: "{host}: Actions runner {subject} is offline", de: "{host}: Actions-Runner {subject} ist offline"}
+      query: max by (tenant, site, host, runner_id, runner) (gitea_runner_offline)
+      subject: runner
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 15m
+    - id: runners_saturated
+      name: {en: Gitea/Forgejo runners all busy, de: Gitea/Forgejo-Runner alle ausgelastet}
+      message: {en: "{host}: every online runner has been running a job for 30 minutes – jobs are waiting", de: "{host}: Alle Runner sind seit 30 Minuten mit Jobs belegt – Jobs warten"}
+      query: 'min by (tenant, site, host) (sum by (tenant, site, host) (gitea_runner_busy) / sum by (tenant, site, host) (gitea_runner_online) * 100)'
+      condition: above
+      threshold: 99
+      unit: "%"
+      severity: info
+      for: 30m

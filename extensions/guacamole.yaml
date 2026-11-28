@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: Apache Guacamole (remote desktop gateway) via its REST API. Ironwatch signs in with user
+# and password at every poll (POST /api/tokens), sends the token in the header Guacamole-Token and ends the
+# session again afterwards (DELETE /api/session).
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: guacamole
+version: 1.0.0
+name: Apache Guacamole
+description:
+  en: Availability, response time and active remote desktop connections (per user and connection) of an Apache Guacamole gateway.
+  de: Verfügbarkeit, Antwortzeit und aktive Remote-Desktop-Verbindungen (je Benutzer und Verbindung) eines Apache-Guacamole-Gateways.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: service
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/><path d="m10 8 4 2-4 2z"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Address, de: Adresse}
+      help:
+        en: "Address of the Guacamole web application, e.g. https://remote.example.local/guacamole"
+        de: "Adresse der Guacamole-Webanwendung, z. B. https://remote.example.local/guacamole"
+      required: true
+    - key: username
+      type: text
+      label: {en: User, de: Benutzer}
+      help:
+        en: A Guacamole user of the database authentication; it sees the active connections it may administer (all with "Administer system")
+        de: Ein Guacamole-Benutzer der Datenbank-Anmeldung; er sieht die aktiven Verbindungen, die er verwalten darf (alle mit „System verwalten“)
+      required: true
+    - key: password
+      type: password
+      label: {en: Password, de: Passwort}
+      required: true
+    - key: data_source
+      type: select
+      label: {en: Authentication back end, de: Anmelde-Backend}
+      help:
+        en: Database the connections are stored in (the data source of the Guacamole extension)
+        de: Datenbank, in der die Verbindungen liegen (die Datenquelle der Guacamole-Erweiterung)
+      options: [postgresql, mysql, sqlserver]
+      default: postgresql
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      default: "false"
+
+  collect:
+    interval: 60s
+    timeout: 20s
+    login:
+      url: "{{url}}/api/tokens"
+      headers: {Content-Type: application/x-www-form-urlencoded}
+      body: "username={{username|url}}&password={{password|url}}"
+      insecureTLS: "{{skip_tls_verify}}"
+      token: authToken
+      header: Guacamole-Token
+      logout: "{{url}}/api/session"
+      logoutMethod: DELETE
+    requests:
+      # object keyed by the identifier of each active connection
+      - id: active
+        url: "{{url}}/api/session/data/{{data_source}}/activeConnections"
+        auth: {type: login}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: guacamole_active_connection, each: "$", const: 1, labels: {id: $key, connection: connectionIdentifier, username: username}}
+          - {name: guacamole_active_connection_start_timestamp_seconds, each: "$", value: startDate, scale: 0.001, optional: true, labels: {id: $key, connection: connectionIdentifier, username: username}}
+
+  views:
+    facts:
+      - {label: {en: Active connections, de: Aktive Verbindungen}, query: count(guacamole_active_connection) or vector(0), unit: count}
+      - {label: {en: Active users, de: Aktive Benutzer}, query: count(count by (username) (guacamole_active_connection)) or vector(0), unit: count}
+      - {label: {en: Longest connection, de: Längste Verbindung}, query: time() - min(guacamole_active_connection_start_timestamp_seconds), unit: duration}
+      - {label: {en: Response time, de: Antwortzeit}, query: ironwatch_extension_duration_seconds, unit: s}
+    charts:
+      - id: connections
+        title: {en: Active connections, de: Aktive Verbindungen}
+        unit: count
+        series:
+          - {name: {en: Connections, de: Verbindungen}, query: count(guacamole_active_connection) or vector(0)}
+      - id: response
+        title: {en: Response time, de: Antwortzeit}
+        unit: s
+        series: [{name: {en: API, de: API}, query: ironwatch_extension_duration_seconds}]
+
+  alerts:
+    - id: down
+      name: {en: Guacamole unreachable, de: Guacamole nicht erreichbar}
+      message: {en: "{host}: the Guacamole API does not answer or refuses the login", de: "{host}: die Guacamole-API antwortet nicht oder lehnt die Anmeldung ab"}
+      query: 'min by (tenant, site, host) (up{extension="guacamole"})'
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 3m

@@ -1,0 +1,1 @@
+{"status":"DOWN","checks":[{"name":"Keycloak Initialized","status":"UP"},{"name":"Graceful Shutdown","status":"UP"},{"name":"Keycloak cluster health check","status":"UP"},{"name":"Keycloak database connections async health check","status":"DOWN","data":{"Failing since":"2026-11-28T12:00:00Z"}}]}

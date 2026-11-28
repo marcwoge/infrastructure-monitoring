@@ -1,0 +1,6 @@
+# Trivy findings accepted for the images built in CI (ci.yml, job "images"). Every entry needs a reason
+# and is removed as soon as an upstream release fixes it.
+
+# Caddy 2.11.9 (gateway) is built with golang.org/x/net v0.60.0: DoS in the HTML tokenizer (x/net/html).
+# The gateway does not parse untrusted HTML (no templates, no markdown). Remove with the next Caddy release.
+CVE-2026-78661

@@ -1,0 +1,16 @@
+json = {};
+json.smartctl = {};
+json.smartctl.exit_status = 0;
+json.device = {};
+json.device.name = "/dev/sde";
+json.device.info_name = "/dev/sde [SAT]";
+json.device.type = "sat";
+json.device.protocol = "ATA";
+json.model_name = "ST2000DM008-2FR102";
+json.wwn = {};
+json.wwn.naa = 5;
+json.wwn.oui = 3152;
+json.wwn.id = 2788015622;
+json.rotation_rate = 7200;
+json.smart_status = {};
+json.smart_status.passed = true;

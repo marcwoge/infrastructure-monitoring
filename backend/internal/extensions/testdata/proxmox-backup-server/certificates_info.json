@@ -1,0 +1,3 @@
+{"data":[
+ {"filename":"proxy.pem","fingerprint":"5e:1d:8a:3c:9f:00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff:01:23:45:67:89:ab:cd:ef:10:32:54","issuer":"/C=US/O=Let's Encrypt/CN=R11","subject":"/CN=pbs.example.local","notbefore":1792800000,"notafter":1800576000,"public-key-bits":2048,"public-key-type":"rsaEncryption","san":["DNS:pbs.example.local"],"pem":"-----BEGIN CERTIFICATE-----\nMIIB...\n-----END CERTIFICATE-----\n"}
+]}

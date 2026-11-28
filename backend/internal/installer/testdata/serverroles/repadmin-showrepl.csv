@@ -1,0 +1,6 @@
+showrepl_COLUMNS,Destination DSA Site,Destination DSA,Naming Context,Source DSA Site,Source DSA,Transport Type,Number of Failures,Last Failure Time,Last Success Time,Last Failure Status
+showrepl_INFO,Default-First-Site-Name,DC01,"DC=example,DC=com",Default-First-Site-Name,DC02,RPC,0,0,2026-11-28 11:55:02,0
+showrepl_INFO,Default-First-Site-Name,DC01,"CN=Configuration,DC=example,DC=com",Default-First-Site-Name,DC02,RPC,0,0,2026-11-28 11:40:10,0
+showrepl_INFO,Default-First-Site-Name,DC01,"CN=Schema,CN=Configuration,DC=example,DC=com",Default-First-Site-Name,DC02,RPC,0,0,2026-11-28 11:40:10,0
+showrepl_INFO,Default-First-Site-Name,DC01,"DC=example,DC=com",Branch,DC03,RPC,14,2026-11-28 11:52:30,2026-11-27 18:02:11,1722
+showrepl_INFO,Default-First-Site-Name,DC01,"DC=DomainDnsZones,DC=example,DC=com",Branch,DC03,RPC,14,2026-11-28 11:52:30,2026-11-27 18:02:11,1722

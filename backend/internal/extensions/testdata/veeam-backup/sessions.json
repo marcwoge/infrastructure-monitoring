@@ -1,0 +1,110 @@
+{
+  "data": [
+    {
+      "sessionType": "Job",
+      "state": "Stopped",
+      "id": "c924ee2f-1197-4b37-8de3-009c1977f347",
+      "name": "Backup Job 1",
+      "jobId": "c05dfa57-f59a-4e90-8065-b7f5d3276406",
+      "creationTime": "2023-12-04T06:13:34.983+01:00",
+      "endTime": "2023-12-04T06:15:00.617+01:00",
+      "progressPercent": 100,
+      "result": {
+        "result": "Failed",
+        "message": "Creating synthetic full backup (22% done)",
+        "isCanceled": false
+      },
+      "resourceId": "c7478158-7c99-4bab-93b1-c3efdd1062fa",
+      "resourceReference": "/api/v1/backups/c7478158-7c99-4bab-93b1-c3efdd1062fa",
+      "parentSessionId": null,
+      "usn": 0,
+      "initiatedBy": "user"
+    },
+    {
+      "sessionType": "Job",
+      "state": "Stopped",
+      "id": "6c76bb17-8695-4f7c-981f-670789edd8f3",
+      "name": "Linux backup job",
+      "jobId": "e35ef047-8cfa-4c3e-979e-de2e5399142f",
+      "creationTime": "2025-07-28T10:44:39.694588+02:00",
+      "endTime": "2025-07-28T11:10:43.512+02:00",
+      "progressPercent": 100,
+      "result": {
+        "result": "Success",
+        "message": "",
+        "isCanceled": false
+      },
+      "resourceId": "e35ef047-8cfa-4c3e-979e-de2e5399142f",
+      "resourceReference": "/api/v1/jobs/e35ef047-8cfa-4c3e-979e-de2e5399142f",
+      "parentSessionId": null,
+      "usn": 0,
+      "initiatedBy": "scheduler"
+    },
+    {
+      "sessionType": "Job",
+      "state": "Stopped",
+      "id": "4c5f14a6-b883-4b83-891a-d520809e4284",
+      "name": "Exchange Backup",
+      "jobId": "53b87378-7958-477d-8def-fbe6740d4b6f",
+      "creationTime": "2023-02-20T06:53:17.747+03:00",
+      "endTime": "2023-02-20T07:20:02.13+03:00",
+      "progressPercent": 100,
+      "result": {
+        "result": "Warning",
+        "message": "Processing EXCH01 Warning: Changed block tracking cannot be enabled",
+        "isCanceled": false
+      },
+      "resourceId": "53b87378-7958-477d-8def-fbe6740d4b6f",
+      "resourceReference": "/api/v1/jobs/53b87378-7958-477d-8def-fbe6740d4b6f",
+      "parentSessionId": null,
+      "usn": 0,
+      "initiatedBy": "scheduler"
+    },
+    {
+      "sessionType": "Job",
+      "state": "Stopped",
+      "id": "9a3c1e55-0d4b-4c7a-b2f1-6e8d9c0b1a22",
+      "name": "Backup Job 1",
+      "jobId": "c05dfa57-f59a-4e90-8065-b7f5d3276406",
+      "creationTime": "2023-12-03T06:00:12.4+01:00",
+      "endTime": "2023-12-03T06:21:47.9+01:00",
+      "progressPercent": 100,
+      "result": {
+        "result": "Success",
+        "message": "",
+        "isCanceled": false
+      },
+      "resourceId": "c05dfa57-f59a-4e90-8065-b7f5d3276406",
+      "resourceReference": "/api/v1/jobs/c05dfa57-f59a-4e90-8065-b7f5d3276406",
+      "parentSessionId": null,
+      "usn": 0,
+      "initiatedBy": "scheduler"
+    },
+    {
+      "sessionType": "Job",
+      "state": "Stopped",
+      "id": "5d2b7f90-1c3e-4a8d-9f6b-7e0a1b2c3d4e",
+      "name": "Backup Job 1",
+      "jobId": "c05dfa57-f59a-4e90-8065-b7f5d3276406",
+      "creationTime": "2023-12-02T06:00:09.1+01:00",
+      "endTime": "2023-12-02T06:19:30.25+01:00",
+      "progressPercent": 100,
+      "result": {
+        "result": "Success",
+        "message": "",
+        "isCanceled": false
+      },
+      "resourceId": "c05dfa57-f59a-4e90-8065-b7f5d3276406",
+      "resourceReference": "/api/v1/jobs/c05dfa57-f59a-4e90-8065-b7f5d3276406",
+      "parentSessionId": null,
+      "usn": 0,
+      "initiatedBy": "scheduler"
+    }
+  ],
+  "pagination": {
+    "total": 307,
+    "count": 5,
+    "skip": 0,
+    "limit": 500
+  }
+}

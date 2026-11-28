@@ -1,0 +1,213 @@
+{
+  "total": 7,
+  "rows": [
+    {
+      "id": 7,
+      "name": "Lost/Stolen",
+      "type": "undeployable",
+      "color": null,
+      "show_in_nav": false,
+      "default_label": false,
+      "assets_count": 0,
+      "notes": "",
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2021-02-01 21:36:28",
+        "formatted": "Mon Feb 01, 2021 9:36PM"
+      },
+      "updated_at": {
+        "datetime": "1994-01-04 04:09:14",
+        "formatted": "Tue Jan 04, 1994 4:09AM"
+      },
+      "available_actions": {
+        "update": false,
+        "delete": false,
+        "bulk_selectable": {
+          "delete": false
+        }
+      }
+    },
+    {
+      "id": 1,
+      "name": "Ready to Deploy",
+      "type": "deployable",
+      "color": null,
+      "show_in_nav": false,
+      "default_label": true,
+      "assets_count": 2508,
+      "notes": "Dolorem delectus odit voluptate sint.",
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2003-03-23 11:07:58",
+        "formatted": "Sun Mar 23, 2003 11:07AM"
+      },
+      "updated_at": {
+        "datetime": "1977-03-27 01:54:49",
+        "formatted": "Sun Mar 27, 1977 1:54AM"
+      },
+      "available_actions": {
+        "update": false,
+        "delete": false,
+        "bulk_selectable": {
+          "delete": false
+        }
+      }
+    },
+    {
+      "id": 2,
+      "name": "Pending",
+      "type": "pending",
+      "color": null,
+      "show_in_nav": false,
+      "default_label": true,
+      "assets_count": 50,
+      "notes": "Dolore quasi ut sed quia vitae repellat et ipsa.",
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "1995-10-02 15:35:31",
+        "formatted": "Mon Oct 02, 1995 3:35PM"
+      },
+      "updated_at": {
+        "datetime": "2008-12-03 22:18:09",
+        "formatted": "Wed Dec 03, 2008 10:18PM"
+      },
+      "available_actions": {
+        "update": false,
+        "delete": false,
+        "bulk_selectable": {
+          "delete": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "name": "Out for Repair",
+      "type": "undeployable",
+      "color": null,
+      "show_in_nav": false,
+      "default_label": false,
+      "assets_count": 0,
+      "notes": "",
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "1990-08-18 13:08:53",
+        "formatted": "Sat Aug 18, 1990 1:08PM"
+      },
+      "updated_at": {
+        "datetime": "1999-08-06 01:56:33",
+        "formatted": "Fri Aug 06, 1999 1:56AM"
+      },
+      "available_actions": {
+        "update": false,
+        "delete": false,
+        "bulk_selectable": {
+          "delete": false
+        }
+      }
+    },
+    {
+      "id": 6,
+      "name": "Broken - Not Fixable",
+      "type": "undeployable",
+      "color": null,
+      "show_in_nav": false,
+      "default_label": false,
+      "assets_count": 0,
+      "notes": "",
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "1982-04-04 06:36:18",
+        "formatted": "Sun Apr 04, 1982 6:36AM"
+      },
+      "updated_at": {
+        "datetime": "1993-05-12 09:08:30",
+        "formatted": "Wed May 12, 1993 9:08AM"
+      },
+      "available_actions": {
+        "update": false,
+        "delete": false,
+        "bulk_selectable": {
+          "delete": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "name": "Archived",
+      "type": "archived",
+      "color": null,
+      "show_in_nav": false,
+      "default_label": false,
+      "assets_count": 50,
+      "notes": "These assets are permanently undeployable",
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "1977-09-19 04:17:34",
+        "formatted": "Mon Sep 19, 1977 4:17AM"
+      },
+      "updated_at": {
+        "datetime": "2026-11-16 19:30:20",
+        "formatted": "Mon Nov 16, 2026 7:30PM"
+      },
+      "available_actions": {
+        "update": false,
+        "delete": false,
+        "bulk_selectable": {
+          "delete": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "name": "Out for Diagnostics",
+      "type": "undeployable",
+      "color": null,
+      "show_in_nav": false,
+      "default_label": false,
+      "assets_count": 0,
+      "notes": "",
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "1977-02-16 23:00:03",
+        "formatted": "Wed Feb 16, 1977 11:00PM"
+      },
+      "updated_at": {
+        "datetime": "1980-03-06 17:08:10",
+        "formatted": "Thu Mar 06, 1980 5:08PM"
+      },
+      "available_actions": {
+        "update": false,
+        "delete": false,
+        "bulk_selectable": {
+          "delete": false
+        }
+      }
+    }
+  ],
+  "current_page": 1,
+  "per_page": 500,
+  "total_pages": 1,
+  "prev_page_url": null,
+  "next_page_url": null
+}

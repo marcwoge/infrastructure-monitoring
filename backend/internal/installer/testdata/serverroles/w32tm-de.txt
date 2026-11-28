@@ -1,0 +1,4 @@
+dc02.example.com [10.0.0.2:123] wird verfolgt.
+1 Proben werden gesammelt.
+Die aktuelle Zeit ist 28.11.2026 12:00:00.
+12:00:00, -01,5234000s

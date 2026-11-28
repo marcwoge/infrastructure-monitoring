@@ -1,0 +1,3 @@
+# recorded tool output keeps its Windows line endings (CRLF), which the helper must read
+*.csv -text
+*.txt -text

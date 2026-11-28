@@ -1,0 +1,243 @@
+{
+  "total": 78,
+  "rows": [
+    {
+      "id": 2557,
+      "name": "",
+      "asset_tag": "4611143827",
+      "serial": "3469a949-880d-3b3c-b164-9e69b181c018",
+      "model": {
+        "id": 16,
+        "name": "iPhone 12"
+      },
+      "byod": false,
+      "requestable": true,
+      "model_number": "5438783201716471",
+      "eol": null,
+      "asset_eol_date": {
+        "date": "2027-07-17",
+        "formatted": "Sat Jul 17, 2027"
+      },
+      "status_label": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployed",
+        "tag_color": null
+      },
+      "status": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployed",
+        "tag_color": null
+      },
+      "category": {
+        "id": 4,
+        "name": "Mobile Phones",
+        "tag_color": "#b55acd"
+      },
+      "manufacturer": {
+        "id": 1,
+        "name": "Apple",
+        "tag_color": "#7c2d81"
+      },
+      "depreciation": {
+        "id": 1,
+        "name": "Computer Depreciation",
+        "months": 36,
+        "type": "amount",
+        "minimum": null
+      },
+      "supplier": {
+        "id": 3,
+        "name": "Gorczany-Abbott",
+        "tag_color": "#fd5702"
+      },
+      "notes": "Created by DB seeder",
+      "order_number": "45805484",
+      "company": null,
+      "location": {
+        "id": 3,
+        "name": "Dachton",
+        "tag_color": "#149ec4"
+      },
+      "rtd_location": {
+        "id": 3,
+        "name": "Dachton",
+        "tag_color": "#149ec4"
+      },
+      "image": "http://localhost:18053/uploads/models/iphone12.jpeg",
+      "qr_code_url": "http://localhost:18053/hardware/2557/qr_code",
+      "qr": null,
+      "alt_barcode": "http://localhost:18053/uploads/barcodes/-4611143827.png",
+      "assigned_to": {
+        "id": 1140,
+        "type": "user",
+        "name": "Laurianne Keebler"
+      },
+      "warranty_months": "12 months",
+      "warranty_expires": null,
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2026-11-25 17:40:40",
+        "formatted": "Wed Nov 25, 2026 5:40PM"
+      },
+      "updated_at": {
+        "datetime": "2026-11-25 17:43:01",
+        "formatted": "Wed Nov 25, 2026 5:43PM"
+      },
+      "last_audit_date": null,
+      "next_audit_date": {
+        "date": "2026-11-22",
+        "formatted": "Sun Nov 22, 2026"
+      },
+      "deleted_at": null,
+      "purchase_date": null,
+      "age": "",
+      "last_checkout": null,
+      "last_checkin": null,
+      "expected_checkin": null,
+      "purchase_cost": "2,372.73",
+      "checkin_counter": 0,
+      "checkout_counter": 0,
+      "requests_counter": 0,
+      "licenses_count": 0,
+      "components_count": 0,
+      "maintenances_count": 0,
+      "assigned_assets_count": 0,
+      "user_can_checkout": false,
+      "book_value": null,
+      "primary_mac": null,
+      "primary_ip": null,
+      "external_os": null,
+      "external_os_version": null,
+      "last_seen": null,
+      "custom_fields": {
+        "IMEI": {
+          "field": "_snipeit_imei_1",
+          "value": "",
+          "field_format": "regex:/^[0-9]{15}$/",
+          "element": "text"
+        },
+        "EID": {
+          "field": "_snipeit_eid_21",
+          "value": "",
+          "field_format": "regex:/^[0-9]{32}$/",
+          "element": "text"
+        },
+        "MEID": {
+          "field": "_snipeit_meid_20",
+          "value": "",
+          "field_format": "regex:/^[0-9A-Fa-f]{14}$/",
+          "element": "text"
+        },
+        "Bluetooth MAC": {
+          "field": "_snipeit_bluetooth_mac_18",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Storage Capacity": {
+          "field": "_snipeit_storage_capacity_17",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Last Check-in": {
+          "field": "_snipeit_last_check_in_16",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "OS Version": {
+          "field": "_snipeit_os_version_15",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Operating System": {
+          "field": "_snipeit_operating_system_14",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "IP Address": {
+          "field": "_snipeit_ip_address_13",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Sample Datetime": {
+          "field": "_snipeit_sample_datetime_11",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "Sample Date": {
+          "field": "_snipeit_sample_date_10",
+          "value": "",
+          "field_format": "DATE",
+          "element": "date_picker"
+        },
+        "Notes": {
+          "field": "_snipeit_notes_9",
+          "value": "",
+          "field_format": "ANY",
+          "element": "markdown-textarea"
+        },
+        "Test Radio": {
+          "field": "_snipeit_test_radio_8",
+          "value": "",
+          "field_format": "ANY",
+          "element": "radio"
+        },
+        "Test Checkbox": {
+          "field": "_snipeit_test_checkbox_7",
+          "value": "",
+          "field_format": "ANY",
+          "element": "checkbox"
+        },
+        "Test Encrypted": {
+          "field": "_snipeit_test_encrypted_6",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Phone Number": {
+          "field": "_snipeit_phone_number_2",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        }
+      },
+      "available_actions": {
+        "checkout": false,
+        "checkin": false,
+        "clone": false,
+        "restore": false,
+        "update": false,
+        "audit": false,
+        "delete": false,
+        "bulk_selectable": {
+          "edit": false,
+          "maintenance": false,
+          "checkout": false,
+          "checkin": false,
+          "audit": false,
+          "delete": false,
+          "labels": true,
+          "restore": false
+        }
+      }
+    }
+  ],
+  "current_page": 1,
+  "per_page": 1,
+  "total_pages": 78,
+  "prev_page_url": null,
+  "next_page_url": "http://localhost:18053/api/v1/hardware/audit/overdue?limit=1&page=2"
+}

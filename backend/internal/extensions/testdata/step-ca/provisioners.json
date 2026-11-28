@@ -1,0 +1,13 @@
+{
+  "provisioners": [
+    {
+      "type": "JWK",
+      "name": "admin@example.com",
+      "key": {"use": "sig", "kty": "EC", "kid": "nDxMp_Tp1Mk4PRDvw0OsW6wICA1iM7U0zvHFC6n6pRE", "crv": "P-256", "alg": "ES256",
+              "x": "f5PnvDZ0oN1z1Y0p0KcOxwVaGkUoQN4-kpQhW2QWcJQ", "y": "Y9wSmKoBeOX4dQV4o1N2l7YUy8b1H9OXl4P0L9u2K1o"},
+      "encryptedKey": "eyJhbGciOiJQQkVTMi1IUzI1NitBMTI4S1ciLCJlbmMiOiJBMjU2R0NNIn0.example"
+    },
+    {"type": "ACME", "name": "acme", "claims": {"enableSSHCA": true}}
+  ],
+  "nextCursor": ""
+}

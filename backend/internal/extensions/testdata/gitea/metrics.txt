@@ -1,0 +1,24 @@
+# HELP gitea_accesses Accesses
+# TYPE gitea_accesses gauge
+gitea_accesses 0
+# HELP gitea_issues Number of Issues
+# TYPE gitea_issues gauge
+gitea_issues 212
+# HELP gitea_issues_closed Number of Closed Issues
+# TYPE gitea_issues_closed gauge
+gitea_issues_closed 170
+# HELP gitea_issues_open Number of Open Issues
+# TYPE gitea_issues_open gauge
+gitea_issues_open 42
+# HELP gitea_organizations Organizations
+# TYPE gitea_organizations gauge
+gitea_organizations 6
+# HELP gitea_repositories Repositories
+# TYPE gitea_repositories gauge
+gitea_repositories 87
+# HELP gitea_users Users
+# TYPE gitea_users gauge
+gitea_users 35
+# HELP go_goroutines Number of goroutines that currently exist.
+# TYPE go_goroutines gauge
+go_goroutines 64

@@ -1,0 +1,382 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Ironwatch contributors
+
+// Command ironwatch-core runs the Ironwatch core API.
+//
+//	ironwatch-core            start the API server
+//	ironwatch-core init DIR   create internal secrets and certificates (run once per start, idempotent)
+//	ironwatch-core rotate-settings-key DIR
+//	                          re-encrypt all stored credentials with a new settings key (core stopped)
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+	_ "time/tzdata" // time zones for notifications (distroless image has no tzdata)
+
+	"ironwatch/internal/agentcfg"
+	"ironwatch/internal/alerting"
+	"ironwatch/internal/config"
+	"ironwatch/internal/extensions"
+	"ironwatch/internal/lifecycle"
+	"ironwatch/internal/logproc"
+	"ironwatch/internal/netguard"
+	"ironwatch/internal/notify"
+	"ironwatch/internal/reports"
+	"ironwatch/internal/secrets"
+	"ironwatch/internal/security"
+	"ironwatch/internal/server"
+	"ironwatch/internal/store"
+	"ironwatch/internal/threatintel"
+	"ironwatch/internal/upstream"
+	"ironwatch/internal/vault"
+	"ironwatch/internal/version"
+)
+
+func main() {
+	level := slog.LevelInfo
+	if os.Getenv("IRONWATCH_DEBUG") == "true" {
+		level = slog.LevelDebug
+	}
+	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
+
+	var err error
+	switch {
+	case len(os.Args) > 1 && os.Args[1] == "init":
+		err = runInit(log, os.Args[2:])
+	case len(os.Args) > 1 && os.Args[1] == "rotate-settings-key":
+		err = runRotateKey(log, os.Args[2:])
+	default:
+		err = run(log)
+	}
+	if err != nil {
+		log.Error("fatal", "err", err)
+		os.Exit(1)
+	}
+}
+
+func runInit(log *slog.Logger, args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: ironwatch-core init DIR")
+	}
+	created, err := secrets.Init(args[0], secrets.DefaultOwners)
+	if err != nil {
+		return err
+	}
+	if len(created) == 0 {
+		log.Info("secrets already initialized")
+	} else {
+		log.Info("secrets created", "files", len(created))
+	}
+	return nil
+}
+
+func run(log *slog.Logger) error {
+	cfg, err := config.FromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	st, err := store.Open(ctx, cfg.DatabaseURL, 60*time.Second)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	if err := st.Migrate(ctx); err != nil {
+		return err
+	}
+	created, err := server.EnsureAdmin(ctx, st, cfg.AdminUser, cfg.AdminPassword)
+	if err != nil {
+		return err
+	}
+	if created {
+		log.Info("initial admin account created – password must be changed at first login", "user", cfg.AdminUser)
+	}
+
+	if cfg.SettingsKey == "" {
+		return fmt.Errorf("settings key missing: run `ironwatch-core init` (the init container does this)")
+	}
+	v, err := vault.New(cfg.SettingsKey)
+	if err != nil {
+		return err
+	}
+	// webhook URLs of older versions: from the plain config into the sealed secret
+	if n, err := server.MigrateWebhookURLs(ctx, st, v); err != nil {
+		log.Error("webhook URLs not (all) encrypted; affected channels keep working unchanged", "err", err, "migrated", n)
+	} else if n > 0 {
+		log.Info("webhook URLs encrypted", "channels", n)
+	}
+
+	// Requests of extension packages and notification channels must not reach the core itself or
+	// the stack's internal services (VictoriaMetrics, PostgreSQL, …); exceptions come from the settings.
+	stackNets, err := netguard.ParseSubnets(envOr("IRONWATCH_SUBNET", netguard.DefaultStackSubnet))
+	if err != nil {
+		return fmt.Errorf("IRONWATCH_SUBNET: %w", err)
+	}
+	guard := netguard.New(stackNets...)
+	guard.WatchStack(ctx, netguard.StackServices, time.Minute)
+
+	extMgr := extensions.NewManager(st, v, log, cfg.VictoriaMetricsURL)
+	extMgr.SetDialer(guard.DialContext)
+	extMgr.SetImportAuth(config.UpstreamUser, cfg.VictoriaMetricsPassword)
+	if err := extMgr.Reload(ctx); err != nil {
+		return err
+	}
+	agentSvc := agentcfg.NewService(st, v, log, cfg.CollectorToken,
+		cfg.VictoriaMetricsURL+"/api/v1/write", cfg.VictoriaLogsURL+"/insert/loki/api/v1/push?_msg_field="+upstream.MsgFields)
+	if cfg.VictoriaMetricsPassword != "" || cfg.VictoriaLogsPassword != "" {
+		// the central collector reads the passwords from its own directory of the secrets volume
+		agentSvc.SetCentralAuth(config.UpstreamUser, "/run/ironwatch/collector/victoriametrics_password", "/run/ironwatch/collector/victorialogs_password")
+	}
+	agentSvc.SetPackageSyslog(func(ctx context.Context) ([]logproc.Rule, []agentcfg.PackageSender, error) {
+		rules, senders, err := extMgr.Syslog(ctx)
+		out := make([]agentcfg.PackageSender, len(senders))
+		for i, p := range senders {
+			out[i] = agentcfg.PackageSender{SyslogHost: agentcfg.SyslogHost{Name: p.Name, Address: p.Address, Tenant: p.Tenant}, Collector: p.Collector}
+		}
+		return rules, out, err
+	})
+	sec, err := security.New(security.Config{
+		IndexerURL: cfg.Wazuh.IndexerURL, IndexerUser: cfg.Wazuh.IndexerUser, IndexerPassword: cfg.Wazuh.IndexerPassword,
+		IndexerCAFile: cfg.Wazuh.IndexerCAFile,
+		APIURL:        cfg.Wazuh.APIURL, APIUser: cfg.Wazuh.User, APIPassword: cfg.Wazuh.Password, APIInsecureTLS: cfg.Wazuh.InsecureTLS,
+	})
+	if err != nil {
+		return err
+	}
+	intel := threatintel.New()
+	if u := os.Getenv("IRONWATCH_KEV_URL"); u != "" {
+		intel.KEVURL = u
+	}
+	if u := os.Getenv("IRONWATCH_EPSS_URL"); u != "" {
+		intel.EPSSURL = u
+	}
+	if u := os.Getenv("IRONWATCH_DEBIAN_TRACKER_URL"); u != "" {
+		intel.DebianURL = u
+	}
+	if u := os.Getenv("IRONWATCH_EOL_URL"); u != "" {
+		intel.EOLURL = u
+	}
+	refreshIntel := make(chan struct{}, 1)
+	engines := &platform{Client: upstream.New(cfg), security: sec, intel: intel}
+	notifier := alerting.NewNotifier(st, v, notify.Options{
+		Bundled: notify.Bundled{NtfyURL: cfg.NtfyURL, NtfyToken: cfg.NtfyToken},
+		Dial:    guard.DialContext,
+	}, log)
+	engine := alerting.NewEngine(st, engines, notifier, log)
+	api := server.New(server.Options{
+		Engines:     engines,
+		Data:        engines,
+		Extensions:  extMgr,
+		Security:    sec,
+		ThreatIntel: intel,
+		RefreshThreatIntel: func() {
+			select {
+			case refreshIntel <- struct{}{}:
+			default:
+			}
+		},
+		Store:                   st,
+		Log:                     log,
+		CookieSecure:            cfg.CookieSecure,
+		WazuhAdminPassword:      cfg.Wazuh.AdminPassword,
+		WazuhEnrollmentPassword: cfg.Wazuh.EnrollmentPassword,
+		NtfyAppPassword:         cfg.NtfyAppPassword,
+		NtfyPublicURL:           cfg.NtfyPublicURL,
+		NtfyPublicPort:          cfg.NtfyPublicPort,
+		Notifier:                notifier,
+		Vault:                   v,
+		AgentModule:             agentSvc,
+		AgentAuth:               agentSvc,
+		RunnerDir:               cfg.RunnerDir,
+		EngineLastRun:           engine.LastRun,
+		NetGuard:                guard,
+		MetricsAuth:             upstream.BasicAuthHeader(config.UpstreamUser, cfg.VictoriaMetricsPassword),
+		LogsAuth:                upstream.BasicAuthHeader(config.UpstreamUser, cfg.VictoriaLogsPassword),
+	})
+	engines.extra = api.WatchdogComponent
+	if err := api.LoadIntegrations(ctx); err != nil {
+		return err
+	}
+	if err := api.LoadNetworkGuard(ctx); err != nil {
+		log.Warn("allowed internal targets not applied", "err", err)
+	}
+	if cfg.Wazuh.InsecureTLS {
+		log.Warn("TLS verification for the Wazuh API is disabled (IRONWATCH_WAZUH_INSECURE_TLS)")
+	}
+
+	go purgeSessions(ctx, st, log)
+	go runThreatIntel(ctx, intel, sec, refreshIntel, log)
+	go extMgr.Run(ctx)
+	go engine.Run(ctx, 30*time.Second)
+	go (&reports.Mailer{St: st, Notifier: notifier, Log: log}).Run(ctx, 10*time.Minute)
+
+	srv := &http.Server{
+		Addr:              cfg.HTTPAddr,
+		Handler:           api.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      90 * time.Second, // "Test connection" via a site collector waits up to 45 s
+		IdleTimeout:       60 * time.Second,
+	}
+	errCh := make(chan error, 1)
+	go func() {
+		log.Info("ironwatch-core listening", "addr", cfg.HTTPAddr, "version", version.Version, "wazuh", cfg.Wazuh.Configured())
+		errCh <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	case <-ctx.Done():
+		log.Info("shutting down")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return srv.Shutdown(shutdownCtx)
+	}
+	return nil
+}
+
+func purgeSessions(ctx context.Context, st *store.Store, log *slog.Logger) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if n, err := st.PurgeExpiredSessions(ctx); err != nil {
+				log.Warn("session purge failed", "err", err)
+			} else if n > 0 {
+				log.Info("expired sessions purged", "count", n)
+			}
+		}
+	}
+}
+
+// platform adds Ironwatch's own pseudo-components (the external watchdog) to the engine status.
+type platform struct {
+	*upstream.Client
+	extra    func(context.Context) (upstream.ComponentStatus, bool)
+	security *security.Client
+	intel    *threatintel.Store
+}
+
+// runThreatIntel loads CISA KEV, FIRST EPSS and the Debian security tracker shortly after start and then daily (hourly retries after errors).
+func runThreatIntel(ctx context.Context, intel *threatintel.Store, sec *security.Client, now <-chan struct{}, log *slog.Logger) {
+	wait := 30 * time.Second
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		case <-now:
+		}
+		wait = 24 * time.Hour
+		if !intel.Status().Enabled || !sec.Available() {
+			continue
+		}
+		cves, err := sec.CVEs(ctx)
+		if err == nil {
+			err = intel.Refresh(ctx, cves)
+		}
+		if err != nil {
+			log.Warn("threat intelligence update failed", "err", err)
+			wait = time.Hour
+			continue
+		}
+		st := intel.Status()
+		log.Info("threat intelligence updated", "kev", st.KEVCount, "epss", st.EPSSCount)
+	}
+}
+
+// EndOfLife feeds the alert rule "software out of support": every release with an announced end of support.
+func (p *platform) EndOfLife(ctx context.Context) ([]alerting.EOLHit, error) {
+	st := p.intel.Status()
+	if !p.security.Available() || !p.WazuhEnabled() || !st.Enabled || st.EOLCount == 0 {
+		return nil, nil
+	}
+	items, err := lifecycle.Evaluate(ctx, p.security, p.intel, nil, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	var out []alerting.EOLHit
+	for _, it := range items {
+		if it.Lifecycle == nil || it.Lifecycle.DaysLeft == nil {
+			continue
+		}
+		out = append(out, alerting.EOLHit{AgentID: it.AgentID, Agent: it.Agent, Subject: it.Subject(), DaysLeft: float64(*it.Lifecycle.DaysLeft)})
+	}
+	return out, nil
+}
+
+// ExploitedVulns feeds the alert rule "exploited vulnerability": KEV CVEs per system.
+func (p *platform) ExploitedVulns(ctx context.Context) ([]security.AgentCVE, error) {
+	if !p.security.Available() || !p.WazuhEnabled() || !p.intel.Status().Enabled || p.intel.Status().KEVCount == 0 {
+		return nil, nil
+	}
+	all, err := p.security.CVEs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ids := p.intel.Exploited(all)
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	list, _, err := p.security.Vulnerabilities(ctx, security.VulnQuery{IDs: ids, Limit: 500})
+	if err != nil {
+		return nil, err
+	}
+	var out []security.AgentCVE
+	for _, v := range list {
+		for i, a := range v.Agents {
+			out = append(out, security.AgentCVE{AgentID: v.AgentIDs[i], Agent: a, CVE: v.ID, Score: v.Score})
+		}
+	}
+	return out, nil
+}
+
+// WazuhAgents ties security findings to tenants (alerting.AgentDirectory).
+func (p *platform) WazuhAgents(ctx context.Context) ([]security.Agent, error) {
+	if !p.security.Available() || !p.WazuhEnabled() {
+		return nil, nil
+	}
+	return p.security.Agents(ctx)
+}
+
+// SecurityEvents feeds the alert rule "security event" (nil client = module not installed).
+func (p *platform) SecurityEvents(ctx context.Context, minLevel int, since time.Time) ([]security.RuleHits, error) {
+	if !p.security.Available() || !p.WazuhEnabled() {
+		return nil, nil
+	}
+	return p.security.Recent(ctx, minLevel, since)
+}
+
+func (p *platform) Status(ctx context.Context) []upstream.ComponentStatus {
+	st := p.Client.Status(ctx)
+	if p.extra != nil {
+		if c, ok := p.extra(ctx); ok {
+			st = append(st, c)
+		}
+	}
+	return st
+}
+
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}

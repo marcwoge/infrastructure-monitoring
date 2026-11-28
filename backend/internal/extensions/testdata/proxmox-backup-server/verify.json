@@ -1,0 +1,4 @@
+{"data":[
+ {"id":"v-3f9a1c2e-5b7d","store":"backup01","ns":"","ignore-verified":true,"outdated-after":30,"schedule":"sun 03:00","next-run":1796360400,"last-run-state":"verification failed - please check the log for details","last-run-upid":"UPID:pbs01:0000B2C1:00A1B2C3:00000004:6922D5D0:verificationjob:backup01\\x3av\\x2d3f9a1c2e\\x2d5b7d:root@pam:","last-run-endtime":1795770000},
+ {"id":"v-8e21d0aa-41c3","store":"offsite","schedule":"monthly","next-run":1796083200,"last-run-state":"OK","last-run-upid":"UPID:pbs01:0000B2C2:00A1B2C4:00000004:69100000:verificationjob:offsite\\x3av\\x2d8e21d0aa\\x2d41c3:root@pam:","last-run-endtime":1793584800}
+]}

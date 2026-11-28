@@ -1,0 +1,326 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: TrueNAS SCALE / CORE via the REST API (v2.0) with an API key.
+# Create the key in the TrueNAS web UI: user menu (top right) → API Keys → Add.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: truenas
+version: 1.1.0
+name: TrueNAS
+description:
+  en: Pools (state, health, usage and forecast, scrubs), disks and their temperature, snapshot, replication and cloud sync tasks, active TrueNAS alerts, memory, load and available updates of TrueNAS SCALE and CORE via the REST API.
+  de: Pools (Zustand, Gesundheit, Belegung und Prognose, Scrubs), Festplatten und ihre Temperatur, Snapshot-, Replikations- und Cloud-Sync-Aufgaben, aktive TrueNAS-Meldungen, Arbeitsspeicher, Last und verfügbare Updates von TrueNAS SCALE und CORE über die REST-API.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: storage
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
+
+device:
+  class: network
+  settings:
+    - key: url
+      type: text
+      label: {en: Address, de: Adresse}
+      help: {en: "e.g. https://truenas.example.local", de: "z. B. https://truenas.example.local"}
+      required: true
+    - key: api_key
+      type: password
+      label: {en: API key, de: API-Schlüssel}
+      help:
+        en: User menu (top right) → API Keys → Add. A key of a user with read-only access is enough (TrueNAS 24.04 and later).
+        de: Benutzermenü (oben rechts) → API Keys → Add. Ein Schlüssel eines Benutzers mit Lesezugriff genügt (ab TrueNAS 24.04).
+      required: true
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      help: {en: TrueNAS uses a self-signed certificate unless you installed your own, de: TrueNAS nutzt ein selbstsigniertes Zertifikat, solange kein eigenes eingerichtet ist}
+      default: "true"
+
+  collect:
+    interval: 60s
+    timeout: 20s
+    requests:
+      - id: system
+        url: "{{url}}/api/v2.0/system/info"
+        auth: {type: bearer, token: "{{api_key}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: truenas_info, const: 1, labels: {version: version, hostname: hostname, model: system_product, serial: system_serial}}
+          - {name: truenas_uptime_seconds, value: uptime_seconds}
+          - {name: truenas_memory_bytes, value: physmem}
+          - {name: truenas_cores, value: cores}
+          - {name: truenas_load1, value: "loadavg[0]"}
+
+      - id: pools
+        url: "{{url}}/api/v2.0/pool"
+        auth: {type: bearer, token: "{{api_key}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: truenas_pool_online, each: "$", value: status, map: {ONLINE: 1, "*": 0}, labels: {pool: name, status: status}}
+          - {name: truenas_pool_healthy, each: "$", value: healthy, labels: {pool: name}}
+          - {name: truenas_pool_size_bytes, each: "$", value: size, labels: {pool: name}}
+          - {name: truenas_pool_allocated_bytes, each: "$", value: allocated, labels: {pool: name}}
+          - {name: truenas_pool_free_bytes, each: "$", value: free, labels: {pool: name}}
+          # last scrub or resilver ("scan"); a pool that was never scanned has scan null and gives no value
+          - {name: truenas_pool_scan_errors, each: "$", value: scan.errors, labels: {pool: name, function: scan.function}}
+          - {name: truenas_pool_scan_running, each: "$", value: scan.state, map: {SCANNING: 1, "*": 0}, labels: {pool: name, function: scan.function}}
+          # {"$date": milliseconds}; null while the scan is running
+          - {name: truenas_pool_scan_end_timestamp_seconds, each: "$", value: "scan.end_time.$date", scale: 0.001, labels: {pool: name, function: scan.function}}
+
+      - id: snapshot_tasks
+        url: "{{url}}/api/v2.0/pool/snapshottask"
+        auth: {type: bearer, token: "{{api_key}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          # state.state: PENDING, RUNNING, FINISHED, ERROR, HOLD
+          - {name: truenas_snapshot_task_failed, each: "$", value: state.state, map: {ERROR: 1, "*": 0}, labels: {task: id, dataset: dataset}}
+          - {name: truenas_snapshot_task_enabled, each: "$", value: enabled, labels: {task: id, dataset: dataset}}
+
+      - id: replication
+        url: "{{url}}/api/v2.0/replication"
+        auth: {type: bearer, token: "{{api_key}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          # state.state: PENDING, RUNNING, FINISHED, ERROR, WAITING, HOLD
+          - {name: truenas_replication_failed, each: "$", value: state.state, map: {ERROR: 1, "*": 0}, labels: {task: name, direction: direction}}
+          - {name: truenas_replication_enabled, each: "$", value: enabled, labels: {task: name, direction: direction}}
+
+      - id: cloudsync
+        url: "{{url}}/api/v2.0/cloudsync"
+        auth: {type: bearer, token: "{{api_key}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          # job.state of the last run: WAITING, RUNNING, SUCCESS, FAILED, ABORTED; job is null before the first run
+          - {name: truenas_cloudsync_failed, each: "$", value: job.state, map: {FAILED: 1, "*": 0}, labels: {task: description}}
+          - {name: truenas_cloudsync_enabled, each: "$", value: enabled, labels: {task: description}}
+
+      - id: alerts
+        url: "{{url}}/api/v2.0/alert/list"
+        auth: {type: bearer, token: "{{api_key}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          # one series per alert; dismissed alerts carry dismissed="true"
+          - {name: truenas_alert, each: "$", const: 1, labels: {level: level, klass: klass, dismissed: dismissed}}
+
+      - id: disks
+        url: "{{url}}/api/v2.0/disk"
+        auth: {type: bearer, token: "{{api_key}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: truenas_disk_info, each: "$", const: 1, labels: {disk: name, model: model, serial: serial, type: type}}
+          - {name: truenas_disk_size_bytes, each: "$", value: size, labels: {disk: name}}
+
+      - id: disk_temperatures
+        method: POST
+        url: "{{url}}/api/v2.0/disk/temperatures"
+        auth: {type: bearer, token: "{{api_key}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        headers: {Content-Type: application/json}
+        body: '{"names": []}'
+        format: json
+        optional: true
+        metrics:
+          # {"sda": 34, "sdb": 36}; disks without a sensor report null and are skipped
+          - {name: truenas_disk_temperature_celsius, each: "$", value: "$value", labels: {disk: "$key"}}
+
+      - id: update
+        method: POST
+        url: "{{url}}/api/v2.0/update/check_available"
+        auth: {type: bearer, token: "{{api_key}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        headers: {Content-Type: application/json}
+        body: "{}"
+        format: json
+        optional: true
+        metrics:
+          - {name: truenas_update_available, value: status, map: {AVAILABLE: 1, "*": 0}}
+
+  views:
+    facts:
+      - {label: {en: Version, de: Version}, query: truenas_info, field: version}
+      - {label: {en: Model, de: Modell}, query: truenas_info, field: model}
+      - {label: {en: Uptime, de: Laufzeit}, query: truenas_uptime_seconds, unit: duration}
+      - {label: {en: Memory, de: Arbeitsspeicher}, query: truenas_memory_bytes, unit: bytes}
+      - label: {en: Pools online, de: Pools online}
+        query: sum(truenas_pool_online)
+        unit: count
+      - label: {en: Active alerts, de: Aktive Meldungen}
+        query: count(truenas_alert{dismissed="false", level=~"WARNING|ERROR|CRITICAL|ALERT|EMERGENCY"}) or vector(0)
+        unit: count
+      - {label: {en: Disks, de: Festplatten}, query: count(truenas_disk_info), unit: count}
+      # growth of the last 3 days, only with at least 12 hours of samples
+      - label: {en: Full in (forecast), de: Voll in (Prognose)}
+        query: min((truenas_pool_free_bytes / -deriv(truenas_pool_free_bytes[3d]) > 0) and (count_over_time(truenas_pool_free_bytes[3d]) >= 720))
+        unit: duration
+      - label: {en: Oldest last scrub, de: Ältester letzter Scrub}
+        query: time() - min(truenas_pool_scan_end_timestamp_seconds{function="SCRUB"})
+        unit: duration
+      - label: {en: Failed tasks, de: Fehlgeschlagene Aufgaben}
+        query: (sum(truenas_snapshot_task_failed) or vector(0)) + (sum(truenas_replication_failed) or vector(0)) + (sum(truenas_cloudsync_failed) or vector(0))
+        unit: count
+      - label: {en: Update, de: Update}
+        query: truenas_update_available
+        unit: "map:1=available,0=none"
+    charts:
+      - id: pools
+        title: {en: Pool usage, de: Belegung der Pools}
+        unit: "%"
+        series:
+          - query: 100 * truenas_pool_allocated_bytes / truenas_pool_size_bytes
+            label: pool
+      - id: disk_temp
+        title: {en: Disk temperature, de: Festplattentemperatur}
+        unit: "°C"
+        series:
+          - {query: truenas_disk_temperature_celsius, label: disk}
+      - id: load
+        title: {en: Load, de: Last}
+        unit: count
+        series:
+          - {name: {en: Load (1 min), de: Last (1 Min.)}, query: truenas_load1}
+
+  alerts:
+    - id: pool_unhealthy
+      name: {en: Pool degraded or offline, de: Pool beeinträchtigt oder offline}
+      message: {en: "{host}: pool {subject} is not healthy", de: "{host}: Pool {subject} ist nicht in Ordnung"}
+      query: clamp_max(count by (tenant, site, host, pool) (truenas_pool_online == 0 or truenas_pool_healthy == 0), 1)
+      subject: pool
+      condition: above
+      threshold: 0
+      severity: critical
+    - id: pool_full
+      name: {en: Pool almost full, de: Pool fast voll}
+      message: {en: "{host}: pool {subject} {value} used", de: "{host}: Pool {subject} zu {value} belegt"}
+      query: max by (tenant, site, host, pool) (100 * truenas_pool_allocated_bytes / truenas_pool_size_bytes)
+      subject: pool
+      condition: above
+      threshold: 80
+      unit: "%"
+      severity: warning
+      for: 15m
+    - id: pool_full_soon
+      name: {en: Pool full soon, de: Pool bald voll}
+      message: {en: "{host}: pool {subject} will be full in {value} at the growth of the last days", de: "{host}: Pool {subject} ist beim Wachstum der letzten Tage in {value} voll"}
+      query: min by (tenant, site, host, pool) ((truenas_pool_free_bytes / -deriv(truenas_pool_free_bytes[3d]) > 0) and (count_over_time(truenas_pool_free_bytes[3d]) >= 720)) / 86400
+      subject: pool
+      condition: below
+      threshold: 14
+      unit: d
+      severity: warning
+      for: 1h
+    - id: scrub_errors
+      name: {en: Scrub found errors, de: Scrub hat Fehler gefunden}
+      message: {en: "{host}: the last scrub or resilver of pool {subject} found {value} error(s)", de: "{host}: Der letzte Scrub oder Resilver von Pool {subject} hat {value} Fehler gefunden"}
+      query: max by (tenant, site, host, pool) (truenas_pool_scan_errors)
+      subject: pool
+      condition: above
+      threshold: 0
+      severity: warning
+    - id: scrub_overdue
+      name: {en: No scrub for a long time, de: Lange kein Scrub}
+      message: {en: "{host}: pool {subject} was last scrubbed {value} ago", de: "{host}: Pool {subject} wurde vor {value} zuletzt geprüft (Scrub)"}
+      # TrueNAS scrubs every 35 days by default; a pool that was never scrubbed gives no value
+      query: max by (tenant, site, host, pool) (time() - truenas_pool_scan_end_timestamp_seconds{function="SCRUB"}) / 86400
+      subject: pool
+      condition: above
+      threshold: 45
+      unit: d
+      severity: warning
+      for: 1h
+    - id: snapshot_failed
+      name: {en: Snapshot task failed, de: Snapshot-Aufgabe fehlgeschlagen}
+      message: {en: "{host}: the snapshot task for {subject} failed", de: "{host}: Die Snapshot-Aufgabe für {subject} ist fehlgeschlagen"}
+      query: max by (tenant, site, host, dataset) (truenas_snapshot_task_failed == 1 and truenas_snapshot_task_enabled == 1)
+      subject: dataset
+      condition: above
+      threshold: 0
+      severity: warning
+    - id: replication_failed
+      name: {en: Replication failed, de: Replikation fehlgeschlagen}
+      message: {en: "{host}: replication {subject} failed", de: "{host}: Replikation {subject} ist fehlgeschlagen"}
+      query: max by (tenant, site, host, task) (truenas_replication_failed == 1 and truenas_replication_enabled == 1)
+      subject: task
+      condition: above
+      threshold: 0
+      severity: warning
+    - id: cloudsync_failed
+      name: {en: Cloud sync failed, de: Cloud-Sync fehlgeschlagen}
+      message: {en: "{host}: cloud sync task {subject} failed", de: "{host}: Cloud-Sync-Aufgabe {subject} ist fehlgeschlagen"}
+      query: max by (tenant, site, host, task) (truenas_cloudsync_failed == 1 and truenas_cloudsync_enabled == 1)
+      subject: task
+      condition: above
+      threshold: 0
+      severity: warning
+    - id: truenas_alert
+      name: {en: TrueNAS alert, de: TrueNAS-Meldung}
+      message: {en: "{host}: {value} active TrueNAS alert(s) – see the TrueNAS web UI", de: "{host}: {value} aktive TrueNAS-Meldung(en) – siehe TrueNAS-Oberfläche"}
+      query: count by (tenant, site, host) (truenas_alert{dismissed="false", level=~"WARNING|ERROR"})
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 5m
+    - id: truenas_alert_critical
+      name: {en: Critical TrueNAS alert, de: Kritische TrueNAS-Meldung}
+      message: {en: "{host}: {value} critical TrueNAS alert(s) – see the TrueNAS web UI", de: "{host}: {value} kritische TrueNAS-Meldung(en) – siehe TrueNAS-Oberfläche"}
+      query: count by (tenant, site, host) (truenas_alert{dismissed="false", level=~"CRITICAL|ALERT|EMERGENCY"})
+      condition: above
+      threshold: 0
+      severity: critical
+      for: 5m
+    - id: disk_hot
+      name: {en: Disk temperature high, de: Festplattentemperatur hoch}
+      message: {en: "{host}: disk {subject} at {value}", de: "{host}: Festplatte {subject} bei {value}"}
+      query: max by (tenant, site, host, disk) (truenas_disk_temperature_celsius)
+      subject: disk
+      condition: above
+      threshold: 55
+      unit: "°C"
+      severity: warning
+      for: 10m
+    - id: update_available
+      name: {en: TrueNAS update available, de: TrueNAS-Update verfügbar}
+      message: {en: "{host}: a TrueNAS update is available", de: "{host}: Ein TrueNAS-Update ist verfügbar"}
+      query: max by (tenant, site, host) (truenas_update_available)
+      condition: above
+      threshold: 0
+      severity: info
+      for: 1h
+
+dashboards:
+  - id: overview
+    title: {en: TrueNAS, de: TrueNAS}
+    panels:
+      - title: {en: Pools not healthy, de: Pools mit Problemen}
+        type: stat
+        unit: count
+        query: count(truenas_pool_online == 0 or truenas_pool_healthy == 0) or vector(0)
+      - title: {en: Active alerts, de: Aktive Meldungen}
+        type: stat
+        unit: count
+        query: count(truenas_alert{dismissed="false", level=~"WARNING|ERROR|CRITICAL|ALERT|EMERGENCY"}) or vector(0)
+      - title: {en: Failed snapshot, replication and cloud sync tasks, de: Fehlgeschlagene Snapshot-, Replikations- und Cloud-Sync-Aufgaben}
+        type: stat
+        unit: count
+        query: count(truenas_snapshot_task_failed == 1 or truenas_replication_failed == 1 or truenas_cloudsync_failed == 1) or vector(0)
+      - title: {en: Pools, de: Pools}
+        type: table
+        width: 2
+        query: max by (tenant, host, pool) (100 * truenas_pool_allocated_bytes / truenas_pool_size_bytes)
+        columns:
+          - {label: {en: System, de: System}, field: host}
+          - {label: {en: Tenant, de: Mandant}, field: tenant}
+          - {label: {en: Pool, de: Pool}, field: pool}
+          - {label: {en: Used (%), de: Belegt (%)}, field: value}

@@ -1,0 +1,10 @@
+{
+  "version": "17.5.1-ee",
+  "revision": "4e963fe0",
+  "kas": {
+    "enabled": true,
+    "externalUrl": "wss://gitlab.example.com/-/kubernetes-agent/",
+    "version": "17.5.1"
+  },
+  "enterprise": true
+}

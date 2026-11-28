@@ -1,0 +1,305 @@
+{
+  "ironwatch": 1,
+  "extensions": [
+    {
+      "id": "apc-ups",
+      "name": {"en": "APC UPS", "de": "APC-USV"},
+      "description": {
+        "en": "Battery state, charge, runtime, battery replacement, voltages, load and self-test of APC / Schneider Electric UPS devices with a network management card (SNMP).",
+        "de": "Batteriezustand, Ladung, Restlaufzeit, Batterietausch, Spannungen, Last und Selbsttest von APC-/Schneider-Electric-USV mit Netzwerkkarte (SNMP)."
+      },
+      "version": "1.0.0",
+      "category": "power",
+      "file": "apc-ups.yaml",
+      "sha256": "41d4f0a25f3da7428894d50562a8877256158fd94cecefc93ab06e2f5af6a180"
+    },
+    {
+      "id": "avm-fritzbox",
+      "name": {"en": "AVM FRITZ!Box", "de": "AVM FRITZ!Box"},
+      "description": {
+        "en": "Internet connection, DSL line, traffic, Wi-Fi clients and devices of FRITZ!Box routers (TR-064).",
+        "de": "Internetverbindung, DSL-Leitung, Datenverkehr, WLAN-Clients und Geräte von FRITZ!Box-Routern (TR-064)."
+      },
+      "version": "1.0.0",
+      "category": "network",
+      "file": "avm-fritzbox.yaml",
+      "sha256": "baf032b4a3445e9d120ec42d1cead39f421aef81a7d51537fef83407a65ccf1e"
+    },
+    {
+      "id": "elasticsearch",
+      "name": {"en": "Elasticsearch", "de": "Elasticsearch"},
+      "description": {
+        "en": "Cluster health, nodes, shards, JVM heap, disk and CPU of Elasticsearch or OpenSearch clusters.",
+        "de": "Cluster-Zustand, Knoten, Shards, JVM-Heap, Speicherplatz und CPU von Elasticsearch- oder OpenSearch-Clustern."
+      },
+      "version": "1.0.0",
+      "category": "service",
+      "file": "elasticsearch.yaml",
+      "sha256": "938a469e08ae3888734bc8a5dae9ef57e4fd9b1e2e329044dd37ada934ecd300"
+    },
+    {
+      "id": "guacamole",
+      "name": "Apache Guacamole",
+      "description": {
+        "en": "Availability, response time and active remote desktop connections per user and connection of an Apache Guacamole gateway (REST API with user and password).",
+        "de": "Verfügbarkeit, Antwortzeit und aktive Remote-Desktop-Verbindungen je Benutzer und Verbindung eines Apache-Guacamole-Gateways (REST-API mit Benutzer und Passwort)."
+      },
+      "version": "1.0.0",
+      "category": "service",
+      "file": "guacamole.yaml",
+      "sha256": "cf4ce08df9ff9e3493b17b0f564b047ed3a5dd6cb93c082f5e04dd29ca870e70"
+    },
+    {
+      "id": "kafka",
+      "name": {"en": "Apache Kafka", "de": "Apache Kafka"},
+      "description": {
+        "en": "Brokers, under-replicated and offline partitions, consumer lag and consumer groups without members of Apache Kafka clusters (via kafka_exporter).",
+        "de": "Broker, unterreplizierte und Offline-Partitionen, Consumer-Lag und Consumer-Gruppen ohne Mitglieder von Apache-Kafka-Clustern (über kafka_exporter)."
+      },
+      "version": "1.0.0",
+      "category": "service",
+      "file": "kafka.yaml",
+      "sha256": "ff2e39cd150791d8fc1fc47b85e6b5c12f1faf8566a9228165e7f4ba40bbaaf1"
+    },
+    {
+      "id": "gitea",
+      "name": {"en": "Gitea / Forgejo", "de": "Gitea / Forgejo"},
+      "description": {
+        "en": "Health of database and cache, version, offline and busy Actions runners, users and repositories of Gitea and Forgejo servers.",
+        "de": "Zustand von Datenbank und Cache, Version, Actions-Runner offline und ausgelastet, Benutzer und Repositories von Gitea- und Forgejo-Servern."
+      },
+      "version": "1.0.0",
+      "category": "service",
+      "file": "gitea.yaml",
+      "sha256": "f5e239842fc3e8afaeaea2bf8aeeffb37ca19d652b6f02145967e5e8bbcb693a"
+    },
+    {
+      "id": "gitlab",
+      "name": {"en": "GitLab", "de": "GitLab"},
+      "description": {
+        "en": "Readiness, version and available patch releases, offline CI/CD runners and Sidekiq queues of a self-managed GitLab (token with read_api).",
+        "de": "Bereitschaft, Version und verfügbare Patch-Releases, CI/CD-Runner offline und Sidekiq-Queues eines selbst betriebenen GitLab (Token mit read_api)."
+      },
+      "version": "1.0.0",
+      "category": "service",
+      "file": "gitlab.yaml",
+      "sha256": "977d427fd2c878eb61384edfead41dcd55416283c7fd89c5334b5875f6e20c3d"
+    },
+    {
+      "id": "keycloak",
+      "name": {"en": "Keycloak", "de": "Keycloak"},
+      "description": {
+        "en": "Readiness on the management port, failed logins per realm, brute-force protection, database connections and version of Keycloak (service account with view-realm).",
+        "de": "Bereitschaft am Management-Port, fehlgeschlagene Logins je Realm, Brute-Force-Schutz, Datenbankverbindungen und Version von Keycloak (Service-Account mit view-realm)."
+      },
+      "version": "1.0.0",
+      "category": "service",
+      "file": "keycloak.yaml",
+      "sha256": "d303b66a8f37cdb6011cbb718768c1ed7412b3cefcbba603b06606a9d1acb59e"
+    },
+    {
+      "id": "kibana",
+      "name": {"en": "Kibana", "de": "Kibana"},
+      "description": {
+        "en": "Availability, response times, requests and memory of Kibana (status API).",
+        "de": "Verfügbarkeit, Antwortzeiten, Anfragen und Speicher von Kibana (Status-API)."
+      },
+      "version": "1.0.0",
+      "category": "service",
+      "file": "kibana.yaml",
+      "sha256": "4903a4cb577931b4f5a0bc8a0ba66c298e32bd0e1100fd54c01addcc22f6976a"
+    },
+    {
+      "id": "mantisbt",
+      "name": {"en": "Mantis Bug Tracker", "de": "Mantis Bug Tracker"},
+      "description": {
+        "en": "Operation of a Mantis Bug Tracker: web interface and REST API reachable, token accepted, response time and unusual slowdowns.",
+        "de": "Betrieb eines Mantis Bug Trackers: Weboberfläche und REST-API erreichbar, Token gültig, Antwortzeit und ungewöhnliche Verlangsamung."
+      },
+      "version": "2.0.0",
+      "category": "service",
+      "file": "mantisbt.yaml",
+      "sha256": "5323cf700f3e622cf7d73505d6c8535ff943f02ebc10be16e9adc48f21d9b0ce"
+    },
+    {
+      "id": "mediawiki",
+      "name": {"en": "MediaWiki", "de": "MediaWiki"},
+      "description": {
+        "en": "Availability, response time, version, content and user statistics and the job queue of a MediaWiki installation.",
+        "de": "Verfügbarkeit, Antwortzeit, Version, Inhalts- und Benutzerstatistik sowie die Job-Warteschlange einer MediaWiki-Installation."
+      },
+      "version": "1.0.0",
+      "category": "service",
+      "file": "mediawiki.yaml",
+      "sha256": "75a7f49bafd5a27a0cafb16df031cb7ec39865d739ad3ffbb10e79c501d3d191"
+    },
+    {
+      "id": "nut-ups",
+      "name": {"en": "UPS (Network UPS Tools)", "de": "USV (Network UPS Tools)"},
+      "description": {
+        "en": "Status (on battery, low battery, replace battery), charge, runtime, load and voltages of a UPS on a Network UPS Tools server – also UPS devices on USB (NUT protocol, port 3493).",
+        "de": "Zustand (Batteriebetrieb, Batterie schwach, Batterie tauschen), Ladung, Restlaufzeit, Last und Spannungen einer USV an einem Network-UPS-Tools-Server – auch USV-Anlagen an USB (NUT-Protokoll, Port 3493)."
+      },
+      "version": "1.0.0",
+      "category": "power",
+      "file": "nut-ups.yaml",
+      "sha256": "f914b6d3ad0edca110654582b484a2e8aba6a3183e5da052019a8b70c0981dbe"
+    },
+    {
+      "id": "opnsense",
+      "name": {"en": "OPNsense", "de": "OPNsense"},
+      "description": {
+        "en": "Operation of OPNsense firewalls over the REST API – gateways (down, latency, packet loss), services, firmware updates, CPU, memory, disk, state table, CARP, VPN tunnels and interface errors.",
+        "de": "Betrieb von OPNsense-Firewalls über die REST-API – Gateways (ausgefallen, Latenz, Paketverlust), Dienste, Firmware-Updates, CPU, Arbeitsspeicher, Platte, State-Tabelle, CARP, VPN-Tunnel und Interface-Fehler."
+      },
+      "version": "1.0.0",
+      "category": "network",
+      "file": "opnsense.yaml",
+      "sha256": "fc06b6038e3874cc178323c21e1a0e401edd2773f78df7ff853d04d4a5b0764f"
+    },
+    {
+      "id": "pfsense",
+      "name": {"en": "pfSense", "de": "pfSense"},
+      "description": {
+        "en": "Operation of pfSense firewalls over SNMP – packet filter running, state table, CPU, disk, uptime, interface links and errors.",
+        "de": "Betrieb von pfSense-Firewalls über SNMP – Paketfilter aktiv, State-Tabelle, CPU, Platte, Laufzeit, Interface-Links und -Fehler."
+      },
+      "version": "1.0.0",
+      "category": "network",
+      "file": "pfsense.yaml",
+      "sha256": "36d833d3245c2c4a4322351566e627668d756a0301e527a54164c05e8de53976"
+    },
+    {
+      "id": "proxmox-backup-server",
+      "name": {"en": "Proxmox Backup Server", "de": "Proxmox Backup Server"},
+      "description": {
+        "en": "Operation of a Proxmox Backup Server – datastore usage and forecast, failed backups, age of the last backup per group, garbage collection, verify, sync and prune jobs, certificate.",
+        "de": "Betrieb eines Proxmox Backup Servers – Belegung und Prognose der Datastores, fehlgeschlagene Backups, Alter des letzten Backups je Gruppe, Garbage Collection, Verify-, Sync- und Prune-Jobs, Zertifikat."
+      },
+      "version": "1.0.0",
+      "category": "storage",
+      "file": "proxmox-backup-server.yaml",
+      "sha256": "a6d2044248b90b0d3d083e4166e94b8f608cf281f8c52e92e9f20661b332743c"
+    },
+    {
+      "id": "proxmox-ve",
+      "name": {"en": "Proxmox VE", "de": "Proxmox VE"},
+      "description": {
+        "en": "Nodes, virtual machines, LXC containers and storage of a Proxmox VE host or cluster – state, CPU, memory, disk, network and backup coverage.",
+        "de": "Knoten, virtuelle Maschinen, LXC-Container und Storage eines Proxmox-VE-Hosts oder -Clusters – Status, CPU, Arbeitsspeicher, Speicher, Netzwerk und Backup-Abdeckung."
+      },
+      "version": "1.0.0",
+      "category": "virtualization",
+      "file": "proxmox-ve.yaml",
+      "sha256": "3be8e8966031019c9aa260e6a414297af5f263f02c9239ebd0e78bab03cb3a31"
+    },
+    {
+      "id": "rabbitmq",
+      "name": {"en": "RabbitMQ", "de": "RabbitMQ"},
+      "description": {
+        "en": "Memory and disk alarms, nodes, network partitions, file descriptors, queue backlogs and queues without consumers of RabbitMQ clusters (management API).",
+        "de": "Speicher- und Plattenalarme, Knoten, Netzwerkpartitionen, Dateideskriptoren, Rückstau in Queues und Queues ohne Consumer von RabbitMQ-Clustern (Management-API)."
+      },
+      "version": "1.0.0",
+      "category": "service",
+      "file": "rabbitmq.yaml",
+      "sha256": "20a226475a97eb7f208af27868f262ce23fb97682627595f2d3476efa8d8b31c"
+    },
+    {
+      "id": "snipe-it",
+      "name": {"en": "Snipe-IT", "de": "Snipe-IT"},
+      "description": {
+        "en": "Assets by state, audits due and overdue, licenses with their seats and expiry dates and expiring warranties of a Snipe-IT installation (REST API).",
+        "de": "Assets nach Zustand, fällige und überfällige Audits, Lizenzen mit Plätzen und Ablaufdaten sowie ablaufende Garantien einer Snipe-IT-Installation (REST-API)."
+      },
+      "version": "1.0.1",
+      "category": "service",
+      "file": "snipe-it.yaml",
+      "sha256": "eb7efa3d082ca0af899cf5b686542f637492df16f504af7d92a717928979ac71"
+    },
+    {
+      "id": "step-ca",
+      "name": "step-ca",
+      "description": {
+        "en": "Health, response time, version and provisioners of a smallstep step-ca certificate authority (HTTPS API, no login).",
+        "de": "Zustand, Antwortzeit, Version und Provisioner einer Zertifizierungsstelle mit smallstep step-ca (HTTPS-API, ohne Anmeldung)."
+      },
+      "version": "1.0.0",
+      "category": "security",
+      "file": "step-ca.yaml",
+      "sha256": "b706450cdf4c2d7458519429f8142ddffd033094b006f7845039b9f16751bb70"
+    },
+    {
+      "id": "synology-dsm",
+      "name": {"en": "Synology DSM", "de": "Synology DSM"},
+      "description": {
+        "en": "System, power and fan state, disks (state, health, temperature, bad sectors, SSD wear), storage pools and volumes (usage and forecast), CPU, memory, network and DSM updates of Synology NAS devices (SNMP).",
+        "de": "System-, Netzteil- und Lüfterzustand, Festplatten (Zustand, Gesundheit, Temperatur, defekte Sektoren, SSD-Verschleiß), Speicherpools und Volumes (Belegung und Prognose), CPU, Arbeitsspeicher, Netzwerk und DSM-Updates von Synology-NAS (SNMP)."
+      },
+      "version": "1.1.0",
+      "category": "storage",
+      "file": "synology-dsm.yaml",
+      "sha256": "3d6767f27dd6cf8cc00820dbf50fec8cb51429a529a7b33a72830da81e777a5d"
+    },
+    {
+      "id": "truenas",
+      "name": {"en": "TrueNAS", "de": "TrueNAS"},
+      "description": {
+        "en": "Pools (state, health, usage and forecast, scrubs), disks and temperatures, snapshot, replication and cloud sync tasks, active TrueNAS alerts, memory, load and updates of TrueNAS SCALE and CORE (REST API).",
+        "de": "Pools (Zustand, Gesundheit, Belegung und Prognose, Scrubs), Festplatten und Temperaturen, Snapshot-, Replikations- und Cloud-Sync-Aufgaben, aktive TrueNAS-Meldungen, Arbeitsspeicher, Last und Updates von TrueNAS SCALE und CORE (REST-API)."
+      },
+      "version": "1.1.0",
+      "category": "storage",
+      "file": "truenas.yaml",
+      "sha256": "5d4b3bcd052e8c9025eddabaa82be7415848b0d119edf2d5b8d335893b63dcb8"
+    },
+    {
+      "id": "unifi-network",
+      "name": {"en": "UniFi Network", "de": "UniFi Network"},
+      "description": {
+        "en": "Operation of a UniFi Network site over the official Network API (API key) – devices offline or disconnected, firmware updates, clients, WAN and internet status, ISP, gateway uptime, CPU and memory.",
+        "de": "Betrieb eines UniFi-Network-Standorts über die offizielle Network-API (API-Key) – Geräte offline oder getrennt, Firmware-Updates, Clients, WAN- und Internet-Status, Provider, Laufzeit, CPU und Arbeitsspeicher des Gateways."
+      },
+      "version": "1.0.0",
+      "category": "network",
+      "file": "unifi-network.yaml",
+      "sha256": "a2a77465d65f30ff34f65e7dea9458e1fcfc951b33fa0a4a195deec3b2a44e38"
+    },
+    {
+      "id": "ups-mib",
+      "name": {"en": "UPS (standard UPS-MIB)", "de": "USV (Standard-UPS-MIB)"},
+      "description": {
+        "en": "Battery state and charge, runtime, voltages, load and alarms of UPS devices with the standard UPS-MIB (RFC 1628) – Eaton, Riello, Socomec, Generex and others (SNMP).",
+        "de": "Batteriezustand und Ladung, Restlaufzeit, Spannungen, Last und Alarme von USV-Anlagen mit der Standard-UPS-MIB (RFC 1628) – Eaton, Riello, Socomec, Generex und andere (SNMP)."
+      },
+      "version": "1.0.0",
+      "category": "power",
+      "file": "ups-mib.yaml",
+      "sha256": "2cb30338137b0634204ac977541418a0ba0d80fb7161c54aa0e76f0e1873d390"
+    },
+    {
+      "id": "veeam-backup",
+      "name": {"en": "Veeam Backup & Replication", "de": "Veeam Backup & Replication"},
+      "description": {
+        "en": "Failed jobs and jobs with warnings, age of the last successful run per job, repository usage and forecast, proxies and license of Veeam Backup & Replication (REST API).",
+        "de": "Fehlgeschlagene Jobs und Jobs mit Warnung, Alter des letzten erfolgreichen Laufs je Job, Belegung und Prognose der Repositories, Proxies und Lizenz von Veeam Backup & Replication (REST-API)."
+      },
+      "version": "1.0.0",
+      "category": "storage",
+      "file": "veeam-backup.yaml",
+      "sha256": "de0d7ce391e788eb80259ff65906813ba6f44a41f207bc25529095987a1196d5"
+    },
+    {
+      "id": "vmware-vsphere",
+      "name": {"en": "VMware vSphere", "de": "VMware vSphere"},
+      "description": {
+        "en": "ESXi hosts, virtual machines and datastores of a vCenter or a standalone ESXi host – connection and power state, CPU, memory and datastore usage (via govc_exporter).",
+        "de": "ESXi-Hosts, virtuelle Maschinen und Datastores eines vCenters oder eines einzelnen ESXi-Hosts – Verbindungs- und Betriebszustand, CPU, Arbeitsspeicher und Datastore-Belegung (über govc_exporter)."
+      },
+      "version": "1.0.0",
+      "category": "virtualization",
+      "file": "vmware-vsphere.yaml",
+      "sha256": "0a5056a5ae6be64fe58df37a1b89bbdc857c6de6c81c9166b06767d60d9cc9f7"
+    }
+  ]
+}

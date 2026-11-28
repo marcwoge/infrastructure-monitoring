@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: pfSense firewall over SNMP with the modules of its built-in SNMP daemon (bsnmpd):
+# MibII, PF (BEGEMOT-PF-MIB) and Host Resources. pfSense has no REST API without an additional package,
+# so gateways, VPN tunnels, CARP and updates are not available here.
+# Enable SNMP in pfSense: Services → SNMP (modules MibII, PF and Host Resources).
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: pfsense
+version: 1.0.0
+name: pfSense
+description:
+  en: Operation of pfSense firewalls over SNMP – packet filter running, state table, CPU, disk, uptime, interface links and errors.
+  de: Betrieb von pfSense-Firewalls über SNMP – Paketfilter aktiv, State-Tabelle, CPU, Platte, Laufzeit, Interface-Links und -Fehler.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: network
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8 10h8M8 14h8M12 10v4"/></svg>
+
+device:
+  class: network
+  # Address, SNMP version, community and SNMPv3 credentials are added automatically.
+  collect:
+    interval: 60s
+    timeout: 20s
+    requests:
+      # module PF (BEGEMOT-PF-MIB, 1.3.6.1.4.1.12325.1.200)
+      - id: pf
+        snmp: {}
+        metrics:
+          - name: pfsense_info
+            oid: 1.3.6.1.2.1.1.1.0
+            const: 1
+            labels: {description: 1.3.6.1.2.1.1.1.0, hostname: 1.3.6.1.2.1.1.5.0}
+          # TruthValue: 1 true, 2 false
+          - {name: pfsense_pf_running, oid: 1.3.6.1.4.1.12325.1.200.1.1.1.0, map: {"1": 1, "*": 0}}
+          - {name: pfsense_pf_states, oid: 1.3.6.1.4.1.12325.1.200.1.3.1.0}
+          - {name: pfsense_pf_states_limit, oid: 1.3.6.1.4.1.12325.1.200.1.5.1.0}
+
+      # module Host Resources
+      - id: resources
+        snmp: {}
+        optional: true
+        metrics:
+          - {name: pfsense_uptime_seconds, oid: 1.3.6.1.2.1.25.1.1.0, scale: 0.01}
+          # average load of each CPU over the last minute
+          - {name: pfsense_cpu_load_percent, walk: 1.3.6.1.2.1.25.3.3.1.2, labels: {cpu: index}}
+          # file systems ("/, type: zfs, dev: pfSense/ROOT/default"), memory and swap; size and used are in
+          # allocation units, so their ratio is the usage
+          - {name: pfsense_storage_size_units, walk: 1.3.6.1.2.1.25.2.3.1.5, labels: {storage: 1.3.6.1.2.1.25.2.3.1.3}}
+          - {name: pfsense_storage_used_units, walk: 1.3.6.1.2.1.25.2.3.1.6, labels: {storage: 1.3.6.1.2.1.25.2.3.1.3}}
+
+      # module MibII
+      - id: interfaces
+        snmp: {}
+        optional: true
+        metrics:
+          - {name: pfsense_interface_receive_bytes_total, walk: 1.3.6.1.2.1.31.1.1.1.6, labels: {interface: 1.3.6.1.2.1.31.1.1.1.1, description: 1.3.6.1.2.1.31.1.1.1.18}}
+          - {name: pfsense_interface_transmit_bytes_total, walk: 1.3.6.1.2.1.31.1.1.1.10, labels: {interface: 1.3.6.1.2.1.31.1.1.1.1, description: 1.3.6.1.2.1.31.1.1.1.18}}
+          - {name: pfsense_interface_receive_errors_total, walk: 1.3.6.1.2.1.2.2.1.14, labels: {interface: 1.3.6.1.2.1.31.1.1.1.1, description: 1.3.6.1.2.1.31.1.1.1.18}}
+          - {name: pfsense_interface_transmit_errors_total, walk: 1.3.6.1.2.1.2.2.1.20, labels: {interface: 1.3.6.1.2.1.31.1.1.1.1, description: 1.3.6.1.2.1.31.1.1.1.18}}
+          # ifOperStatus 1 = up
+          - {name: pfsense_interface_link_up, walk: 1.3.6.1.2.1.2.2.1.8, map: {"1": 1, "*": 0}, labels: {interface: 1.3.6.1.2.1.31.1.1.1.1, description: 1.3.6.1.2.1.31.1.1.1.18}}
+
+  views:
+    facts:
+      - {label: {en: System, de: System}, query: pfsense_info, field: description}
+      - label: {en: Packet filter, de: Paketfilter}
+        query: pfsense_pf_running
+        unit: "map:1=running,0=disabled"
+      - {label: {en: State table, de: State-Tabelle}, query: 100 * pfsense_pf_states / pfsense_pf_states_limit, unit: "%"}
+      - {label: {en: States, de: States}, query: pfsense_pf_states, unit: count}
+      - {label: {en: Uptime, de: Laufzeit}, query: pfsense_uptime_seconds, unit: duration}
+    charts:
+      - id: load
+        title: {en: CPU and state table, de: CPU und State-Tabelle}
+        unit: "%"
+        series:
+          - {name: {en: CPU, de: CPU}, query: avg(pfsense_cpu_load_percent)}
+          - {name: {en: State table, de: State-Tabelle}, query: 100 * pfsense_pf_states / pfsense_pf_states_limit}
+      - id: disk
+        title: {en: File systems, de: Dateisysteme}
+        unit: "%"
+        series:
+          - query: '100 * pfsense_storage_used_units{storage=~".*type: (ufs|zfs).*"} / (pfsense_storage_size_units > 0)'
+            label: storage
+      - id: traffic
+        title: {en: Traffic per interface (in + out), de: Datenverkehr je Interface (ein + aus)}
+        unit: bps
+        series:
+          - query: '8 * (rate(pfsense_interface_receive_bytes_total{interface!~"lo.*|enc.*|pflog.*|pfsync.*"}[$window]) + rate(pfsense_interface_transmit_bytes_total{interface!~"lo.*|enc.*|pflog.*|pfsync.*"}[$window]))'
+            label: interface
+
+  alerts:
+    - id: pf_disabled
+      name: {en: pfSense packet filter disabled, de: pfSense-Paketfilter ausgeschaltet}
+      message: {en: "{host}: the packet filter is not running", de: "{host}: Der Paketfilter läuft nicht"}
+      query: min by (tenant, site, host) (pfsense_pf_running)
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 2m
+    - id: states_high
+      name: {en: pfSense state table almost full, de: pfSense-State-Tabelle fast voll}
+      message: {en: "{host}: state table at {value}", de: "{host}: State-Tabelle bei {value}"}
+      query: max by (tenant, site, host) (100 * pfsense_pf_states / pfsense_pf_states_limit)
+      condition: above
+      threshold: 80
+      unit: "%"
+      severity: warning
+      for: 10m
+    - id: cpu_high
+      name: {en: pfSense CPU high, de: pfSense-CPU hoch}
+      message: {en: "{host}: CPU at {value}", de: "{host}: CPU bei {value}"}
+      query: avg by (tenant, site, host) (pfsense_cpu_load_percent)
+      condition: above
+      threshold: 90
+      unit: "%"
+      severity: warning
+      for: 15m
+    - id: disk_full
+      name: {en: pfSense disk almost full, de: pfSense-Platte fast voll}
+      message: {en: "{host}: {subject} {value} used", de: "{host}: {subject} zu {value} belegt"}
+      query: 'max by (tenant, site, host, storage) (100 * pfsense_storage_used_units{storage=~".*type: (ufs|zfs).*"} / (pfsense_storage_size_units > 0))'
+      subject: storage
+      condition: above
+      threshold: 85
+      unit: "%"
+      severity: warning
+      for: 15m
+    - id: link_down
+      name: {en: pfSense interface link down, de: pfSense-Interface ohne Link}
+      message: {en: "{host}: interface {subject} lost its link", de: "{host}: Interface {subject} hat keinen Link mehr"}
+      # had a link within the last 24 hours and has none now; interfaces that are always down do not count
+      query: 'max by (tenant, site, host, interface) (max_over_time(pfsense_interface_link_up{interface!~"lo.*|enc.*|pflog.*|pfsync.*"}[24h]) - pfsense_interface_link_up{interface!~"lo.*|enc.*|pflog.*|pfsync.*"})'
+      subject: interface
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 2m
+    - id: interface_errors
+      name: {en: pfSense interface errors, de: pfSense-Interface-Fehler}
+      message: {en: "{host}: {value} errors on interface {subject} in 15 minutes", de: "{host}: {value} Fehler auf Interface {subject} in 15 Minuten"}
+      query: sum by (tenant, site, host, interface) (increase(pfsense_interface_receive_errors_total[15m]) + increase(pfsense_interface_transmit_errors_total[15m]))
+      subject: interface
+      condition: above
+      threshold: 10
+      severity: warning
+      for: 10m
+    - id: rebooted
+      name: {en: pfSense restarted, de: pfSense neu gestartet}
+      message: {en: "{host}: the firewall restarted {value} ago", de: "{host}: Die Firewall wurde vor {value} neu gestartet"}
+      query: min by (tenant, site, host) (pfsense_uptime_seconds)
+      condition: below
+      threshold: 900
+      unit: s
+      severity: info

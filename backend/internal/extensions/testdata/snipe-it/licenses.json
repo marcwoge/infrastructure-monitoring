@@ -1,0 +1,232 @@
+{
+  "total": 3,
+  "rows": [
+    {
+      "id": 1,
+      "name": "Photoshop",
+      "qr_code_url": "http://localhost:18053/licenses/1/qr_code",
+      "company": null,
+      "manufacturer": {
+        "id": 9,
+        "name": "Adobe",
+        "tag_color": "#3df7a4"
+      },
+      "product_key": "------------",
+      "order_number": "44375867",
+      "purchase_order": "13503Q",
+      "purchase_date": {
+        "date": "2026-10-05",
+        "formatted": "Mon Oct 05, 2026"
+      },
+      "termination_date": null,
+      "expiration_date": null,
+      "depreciation": null,
+      "purchase_cost": "299.99",
+      "purchase_cost_numeric": "299.99",
+      "notes": "Created by DB seeder",
+      "seats": 10,
+      "free_seats_count": 6,
+      "remaining": 6,
+      "percent_remaining": 60,
+      "min_amt": null,
+      "license_name": null,
+      "license_email": "eleffler@example.net",
+      "reassignable": true,
+      "maintained": true,
+      "requestable": false,
+      "supplier": {
+        "id": 5,
+        "name": "Bins, Haley and Satterfield",
+        "tag_color": "#a44077"
+      },
+      "category": {
+        "id": 14,
+        "name": "Graphics Software",
+        "tag_color": "#a32a46"
+      },
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2026-11-25 17:40:42",
+        "formatted": "Wed Nov 25, 2026 5:40PM"
+      },
+      "updated_at": {
+        "datetime": "2026-11-25 17:40:42",
+        "formatted": "Wed Nov 25, 2026 5:40PM"
+      },
+      "deleted_at": null,
+      "disabled": false,
+      "assigned_to_self": false,
+      "available_actions": {
+        "checkout": false,
+        "checkin": false,
+        "clone": false,
+        "update": false,
+        "delete": false,
+        "user_can_checkout": true,
+        "request": false,
+        "cancel": false,
+        "bulk_selectable": {
+          "delete": false,
+          "delete_with_checkin": false
+        }
+      }
+    },
+    {
+      "id": 2,
+      "name": "Acrobat",
+      "qr_code_url": "http://localhost:18053/licenses/2/qr_code",
+      "company": null,
+      "manufacturer": {
+        "id": 9,
+        "name": "Adobe",
+        "tag_color": "#3df7a4"
+      },
+      "product_key": "------------",
+      "order_number": "31905504",
+      "purchase_order": null,
+      "purchase_date": {
+        "date": "2026-09-20",
+        "formatted": "Sun Sep 20, 2026"
+      },
+      "termination_date": null,
+      "expiration_date": {
+        "date": "2026-12-15",
+        "formatted": "Tue Dec 15, 2026"
+      },
+      "depreciation": null,
+      "purchase_cost": "29.99",
+      "purchase_cost_numeric": "29.99",
+      "notes": "Created by DB seeder",
+      "seats": 10,
+      "free_seats_count": 7,
+      "remaining": 7,
+      "percent_remaining": 70,
+      "min_amt": null,
+      "license_name": null,
+      "license_email": "von.rae@example.net",
+      "reassignable": false,
+      "maintained": false,
+      "requestable": false,
+      "supplier": {
+        "id": 5,
+        "name": "Bins, Haley and Satterfield",
+        "tag_color": "#a44077"
+      },
+      "category": {
+        "id": 15,
+        "name": "Office Software",
+        "tag_color": "#0683eb"
+      },
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2026-11-25 17:40:42",
+        "formatted": "Wed Nov 25, 2026 5:40PM"
+      },
+      "updated_at": {
+        "datetime": "2026-11-25 17:43:01",
+        "formatted": "Wed Nov 25, 2026 5:43PM"
+      },
+      "deleted_at": null,
+      "disabled": false,
+      "assigned_to_self": false,
+      "available_actions": {
+        "checkout": false,
+        "checkin": false,
+        "clone": false,
+        "update": false,
+        "delete": false,
+        "user_can_checkout": true,
+        "request": false,
+        "cancel": false,
+        "bulk_selectable": {
+          "delete": false,
+          "delete_with_checkin": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "name": "Office",
+      "qr_code_url": "http://localhost:18053/licenses/4/qr_code",
+      "company": null,
+      "manufacturer": {
+        "id": 2,
+        "name": "Microsoft",
+        "tag_color": "#053d57"
+      },
+      "product_key": "------------",
+      "order_number": "37192910",
+      "purchase_order": null,
+      "purchase_date": {
+        "date": "2026-10-02",
+        "formatted": "Fri Oct 02, 2026"
+      },
+      "termination_date": null,
+      "expiration_date": null,
+      "depreciation": null,
+      "purchase_cost": "49.99",
+      "purchase_cost_numeric": "49.99",
+      "notes": "Created by DB seeder",
+      "seats": 20,
+      "free_seats_count": 10,
+      "remaining": 10,
+      "percent_remaining": 50,
+      "min_amt": null,
+      "license_name": null,
+      "license_email": "peyton09@example.org",
+      "reassignable": true,
+      "maintained": false,
+      "requestable": false,
+      "supplier": {
+        "id": 1,
+        "name": "Marquardt, Koepp and Wiegand",
+        "tag_color": "#c3c7d8"
+      },
+      "category": {
+        "id": 15,
+        "name": "Office Software",
+        "tag_color": "#0683eb"
+      },
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2026-11-25 17:40:42",
+        "formatted": "Wed Nov 25, 2026 5:40PM"
+      },
+      "updated_at": {
+        "datetime": "2026-11-25 17:40:42",
+        "formatted": "Wed Nov 25, 2026 5:40PM"
+      },
+      "deleted_at": null,
+      "disabled": false,
+      "assigned_to_self": false,
+      "available_actions": {
+        "checkout": false,
+        "checkin": false,
+        "clone": false,
+        "update": false,
+        "delete": false,
+        "user_can_checkout": true,
+        "request": false,
+        "cancel": false,
+        "bulk_selectable": {
+          "delete": false,
+          "delete_with_checkin": false
+        }
+      }
+    }
+  ],
+  "current_page": 1,
+  "per_page": 500,
+  "total_pages": 1,
+  "prev_page_url": null,
+  "next_page_url": null
+}

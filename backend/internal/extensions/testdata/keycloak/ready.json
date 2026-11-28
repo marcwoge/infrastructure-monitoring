@@ -1,0 +1,1 @@
+{"status":"UP","checks":[{"name":"Keycloak Initialized","status":"UP"},{"name":"Graceful Shutdown","status":"UP"},{"name":"Keycloak cluster health check","status":"UP"},{"name":"Keycloak database connections async health check","status":"UP"}]}

@@ -1,0 +1,1 @@
+{"status":"pass","description":"Gitea: Git with a cup of tea","checks":{"cache:ping":[{"status":"pass","time":"2026-11-28T13:45:05Z"}],"database:ping":[{"status":"pass","time":"2026-11-28T13:45:05Z"}]}}

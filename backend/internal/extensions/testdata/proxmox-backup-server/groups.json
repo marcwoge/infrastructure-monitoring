@@ -1,0 +1,6 @@
+{"data":[
+ {"backup-type":"vm","backup-id":"100","last-backup":1795849210,"backup-count":14,"owner":"pve-cluster@pbs!backup","files":["drive-scsi0.img.fidx","index.json.blob","qemu-server.conf.blob"],"comment":"web01"},
+ {"backup-type":"vm","backup-id":"107","last-backup":1795852805,"backup-count":14,"owner":"pve-cluster@pbs!backup","files":["drive-scsi0.img.fidx","drive-scsi1.img.fidx","index.json.blob","qemu-server.conf.blob"]},
+ {"backup-type":"ct","backup-id":"101","last-backup":1795589990,"backup-count":12,"owner":"pve-cluster@pbs!backup","files":["catalog.pcat1.didx","index.json.blob","pct.conf.blob","root.pxar.didx"]},
+ {"backup-type":"host","backup-id":"fileserver","last-backup":1795833600,"backup-count":30,"owner":"fileserver@pbs!client","files":["catalog.pcat1.didx","data.pxar.didx","index.json.blob"]}
+]}

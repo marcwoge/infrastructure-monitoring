@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Central collector: everything else is delivered by the core (Settings → Devices & checks).
+import.http "ironwatch" {
+  url            = "http://core:8080/agent/module?role=collector&id=central"
+  poll_frequency = "30s"
+  client {
+    bearer_token_file = "/run/ironwatch/collector/token"
+  }
+}
+
+ironwatch.agent "main" { }

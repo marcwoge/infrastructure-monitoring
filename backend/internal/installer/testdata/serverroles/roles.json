@@ -1,0 +1,46 @@
+{
+  "now": 1795867200,
+  "roles": ["adds", "windns", "windhcp", "hyperv"],
+  "ad": {
+    "repadmin": "@file:repadmin-showrepl.csv",
+    "pdc": "dc02.example.com",
+    "isPdc": false,
+    "w32tm": "@file:w32tm-en.txt",
+    "shares": ["NETLOGON", "SYSVOL"],
+    "sysvolReady": 1
+  },
+  "dns": {
+    "queried": true,
+    "zones": [
+      { "kind": "zone", "name": "_msdcs.example.com", "answers": 1 },
+      { "kind": "zone", "name": "example.com", "answers": 1 },
+      { "kind": "zone", "name": "branch.example.com", "answers": 0 }
+    ]
+  },
+  "dhcp": {
+    "queried": true,
+    "scopes": [
+      { "kind": "scope", "scope": "10.0.0.0", "name": "LAN", "state": "Active", "inUse": 231, "free": 19, "percent": 92.4 },
+      { "kind": "scope", "scope": "10.0.10.0", "name": "Gäste \"WLAN\"", "state": "Active", "inUse": 12, "free": 188, "percent": 6.0 },
+      { "kind": "scope", "scope": "10.0.20.0", "name": "Reserve", "state": "Inactive", "inUse": 0, "free": 100, "percent": 0 }
+    ],
+    "failover": [
+      { "kind": "failover", "name": "dhcp01-dhcp02", "partner": "dhcp02.example.com", "mode": "LoadBalance", "state": "CommunicationInterrupted" }
+    ]
+  },
+  "hyperv": {
+    "queried": true,
+    "vms": [
+      { "kind": "vm", "name": "DC02", "id": "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", "state": "Running", "heartbeat": "OkApplicationsHealthy",
+        "replicationMode": "Primary", "replicationState": "Replicating", "replicationHealth": "Normal", "checkpoints": [] },
+      { "kind": "vm", "name": "Web \"Prod\"\\01", "id": "11111111-2222-3333-4444-555555555555", "state": "Running", "heartbeat": "LostCommunication",
+        "replicationMode": "Primary", "replicationState": "Error", "replicationHealth": "Critical", "checkpoints": [1794657600, 1795780800] },
+      { "kind": "vm", "name": "Linux-Test", "id": "22222222-3333-4444-5555-666666666666", "state": "Running", "heartbeat": "NoContact",
+        "replicationMode": "None", "replicationState": "Disabled", "replicationHealth": "NotApplicable", "checkpoints": [1795780800] },
+      { "kind": "vm", "name": "Archiv", "id": "aaaaaaaa-0000-0000-0000-000000000001", "state": "Off", "heartbeat": "Disabled",
+        "replicationMode": "None", "replicationState": "Disabled", "replicationHealth": "NotApplicable", "checkpoints": [] },
+      { "kind": "vm", "name": "Archiv", "id": "bbbbbbbb-0000-0000-0000-000000000002", "state": "Saved", "heartbeat": "Disabled",
+        "replicationMode": "Replica", "replicationState": "Replicating", "replicationHealth": "Warning", "checkpoints": [] }
+    ]
+  }
+}

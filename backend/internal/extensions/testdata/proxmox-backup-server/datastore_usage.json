@@ -1,0 +1,6 @@
+{"data":[
+ {"store":"backup01","total":7999376412672,"used":5839544770560,"avail":2159831642112,"history-start":1795392000,"history-delta":86400,"history":[0.69,0.7,0.71,0.71,0.72,0.73],"estimated-full-date":1803168000,"mount-status":"nonremovable","gc-status":{"upid":"UPID:pbs01:00000E4A:0001B3C2:00000001:6926A100:garbage_collection:backup01:root@pam:","index-file-count":1240,"index-data-bytes":61203398717440,"disk-bytes":5788163932160,"disk-chunks":2789164,"removed-bytes":28991029248,"removed-chunks":13842,"pending-bytes":1288490188,"pending-chunks":611,"removed-bad":0,"still-bad":0}},
+ {"store":"offsite","total":3998639304704,"used":1399523756032,"avail":2599115548672,"history-start":1795392000,"history-delta":86400,"history":[0.35,0.35,0.35,0.35,0.35,0.35],"estimated-full-date":0,"mount-status":"nonremovable","gc-status":{"index-file-count":310,"index-data-bytes":15300849679360,"disk-bytes":1387499929600,"disk-chunks":668032,"removed-bytes":0,"removed-chunks":0,"pending-bytes":0,"pending-chunks":0,"removed-bad":0,"still-bad":0}},
+ {"store":"usb-rotation","mount-status":"notmounted"},
+ {"store":"archive","mount-status":"nonremovable","error":"unable to open chunk store at \"/mnt/archive/.chunks\" - No such file or directory (os error 2)"}
+]}

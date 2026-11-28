@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: smallstep step-ca (open-source certificate authority) via its HTTPS API. The endpoints
+# /health, /version and /provisioners need no login.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: step-ca
+version: 1.0.0
+name: step-ca
+description:
+  en: Health, response time, version and provisioners of a smallstep step-ca certificate authority.
+  de: Zustand, Antwortzeit, Version und Provisioner einer Zertifizierungsstelle mit smallstep step-ca.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: security
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="1.5"/><path d="M7 9h6M7 12h4"/><circle cx="16.5" cy="13.5" r="2.5"/><path d="M15.5 15.8 15 20l1.5-1 1.5 1-.5-4.2"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Address, de: Adresse}
+      help:
+        en: "Address of the CA, e.g. https://ca.example.local:9000 (the port from \"address\" in ca.json)"
+        de: "Adresse der CA, z. B. https://ca.example.local:9000 (der Port aus „address“ in der ca.json)"
+      required: true
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept certificate of the own CA, de: Zertifikat der eigenen CA akzeptieren}
+      help:
+        en: step-ca serves a certificate of its own root, which Ironwatch does not trust unless the root is installed in its system store
+        de: step-ca nutzt ein Zertifikat der eigenen Root-CA, der Ironwatch nicht vertraut, solange die Root-CA nicht in seinem Zertifikatsspeicher liegt
+      default: "true"
+
+  collect:
+    interval: 60s
+    timeout: 15s
+    requests:
+      - id: health
+        url: "{{url}}/health"
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: step_ca_healthy, value: status, map: {ok: 1, "*": 0}}
+      - id: version
+        url: "{{url}}/version"
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: step_ca_info, const: 1, labels: {version: version}}
+      # first 100 provisioners
+      - id: provisioners
+        url: "{{url}}/provisioners?limit=100"
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: step_ca_provisioner_info, each: provisioners, const: 1, labels: {provisioner: name, type: type}}
+
+  views:
+    facts:
+      - label: {en: Health, de: Zustand}
+        query: step_ca_healthy
+        unit: "map:1=ok,0=not ok"
+      - {label: {en: Version, de: Version}, query: step_ca_info, field: version}
+      - {label: {en: Provisioners, de: Provisioner}, query: count(step_ca_provisioner_info) or vector(0), unit: count}
+      - {label: {en: Response time, de: Antwortzeit}, query: ironwatch_extension_duration_seconds, unit: s}
+    charts:
+      - id: response
+        title: {en: Response time, de: Antwortzeit}
+        unit: s
+        series: [{name: {en: API, de: API}, query: ironwatch_extension_duration_seconds}]
+
+  alerts:
+    - id: down
+      name: {en: step-ca unreachable, de: step-ca nicht erreichbar}
+      message: {en: "{host}: the CA does not answer", de: "{host}: die CA antwortet nicht"}
+      query: 'min by (tenant, site, host) (up{extension="step-ca"})'
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 3m
+    - id: unhealthy
+      name: {en: step-ca not healthy, de: step-ca nicht in Ordnung}
+      message: {en: "{host}: /health does not report ok", de: "{host}: /health meldet nicht ok"}
+      query: min by (tenant, site, host) (step_ca_healthy)
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 2m

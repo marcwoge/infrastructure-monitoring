@@ -1,0 +1,174 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: UPS devices attached to a Network UPS Tools server (upsd), e.g. over USB or a serial
+# cable. Ironwatch reads the variables of one UPS per instance with the read-only NUT network protocol
+# ("LIST VAR", TCP port 3493) – no login, no commands.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: nut-ups
+version: 1.0.0
+name: {en: UPS (Network UPS Tools), de: USV (Network UPS Tools)}
+description:
+  en: Status (on line, on battery, low battery, replace battery), charge, runtime, load, input and output voltage of a UPS managed by a Network UPS Tools server – also for UPS devices on USB without a network card.
+  de: Zustand (Netzbetrieb, Batteriebetrieb, Batterie schwach, Batterie tauschen), Ladung, Restlaufzeit, Last, Ein- und Ausgangsspannung einer USV an einem Network-UPS-Tools-Server – auch für USV-Anlagen an USB ohne Netzwerkkarte.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: power
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M12.5 7.5 10 12h4l-2.5 4.5"/><path d="M3 12h3M18 12h3"/></svg>
+
+device:
+  class: network
+  # The settings "address" (NUT server, port 3493) and "ups" (UPS name) are added automatically.
+  collect:
+    interval: 30s
+    timeout: 10s
+    requests:
+      - id: ups
+        nut: {}
+        metrics:
+          - name: nut_ups_info
+            const: 1
+            labels:
+              manufacturer: device.mfr
+              model: device.model
+              serial: device.serial
+              firmware: ups.firmware
+              driver: driver.name
+          # flags of ups.status (1 = set): OL on line, OB on battery, LB low battery, RB replace battery
+          - {name: nut_ups_on_line, value: ups.status.OL}
+          - {name: nut_ups_on_battery, value: ups.status.OB}
+          - {name: nut_ups_low_battery, value: ups.status.LB}
+          - {name: nut_ups_replace_battery, value: ups.status.RB}
+          - {name: nut_ups_charging, value: ups.status.CHRG}
+          - {name: nut_ups_overload, value: ups.status.OVER}
+          - {name: nut_ups_bypass, value: ups.status.BYPASS}
+          - {name: nut_ups_off, value: ups.status.OFF}
+          # not every UPS reports every value
+          - {name: nut_ups_battery_charge_percent, value: battery.charge, optional: true}
+          - {name: nut_ups_battery_charge_low_percent, value: battery.charge.low, optional: true}
+          - {name: nut_ups_battery_runtime_seconds, value: battery.runtime, optional: true}
+          - {name: nut_ups_battery_runtime_low_seconds, value: battery.runtime.low, optional: true}
+          - {name: nut_ups_battery_voltage_volts, value: battery.voltage, optional: true}
+          - {name: nut_ups_battery_temperature_celsius, value: battery.temperature, optional: true}
+          - {name: nut_ups_load_percent, value: ups.load, optional: true}
+          - {name: nut_ups_realpower_watts, value: ups.realpower, optional: true}
+          - {name: nut_ups_input_voltage_volts, value: input.voltage, optional: true}
+          - {name: nut_ups_input_frequency_hertz, value: input.frequency, optional: true}
+          - {name: nut_ups_output_voltage_volts, value: output.voltage, optional: true}
+
+  views:
+    facts:
+      - {label: {en: Manufacturer, de: Hersteller}, query: nut_ups_info, field: manufacturer}
+      - {label: {en: Model, de: Modell}, query: nut_ups_info, field: model}
+      - {label: {en: Firmware, de: Firmware}, query: nut_ups_info, field: firmware}
+      - {label: {en: NUT driver, de: NUT-Treiber}, query: nut_ups_info, field: driver}
+      - label: {en: Power source, de: Stromquelle}
+        query: nut_ups_on_battery
+        unit: "map:0=mains,1=battery"
+      - label: {en: Battery, de: Batterie}
+        query: max(nut_ups_low_battery) * 2 + max(nut_ups_replace_battery)
+        unit: "map:0=normal,1=replace,2=low,3=low and replace"
+      - {label: {en: Charge, de: Ladung}, query: nut_ups_battery_charge_percent, unit: "%"}
+      - {label: {en: Runtime, de: Restlaufzeit}, query: nut_ups_battery_runtime_seconds, unit: duration}
+      - {label: {en: Load, de: Last}, query: nut_ups_load_percent, unit: "%"}
+      - {label: {en: Input voltage, de: Eingangsspannung}, query: nut_ups_input_voltage_volts, unit: V}
+      - {label: {en: Output voltage, de: Ausgangsspannung}, query: nut_ups_output_voltage_volts, unit: V}
+    charts:
+      - id: charge
+        title: {en: Battery charge, de: Batterieladung}
+        unit: "%"
+        series:
+          - {name: {en: Charge, de: Ladung}, query: nut_ups_battery_charge_percent}
+      - id: runtime
+        title: {en: Runtime, de: Restlaufzeit}
+        unit: s
+        series:
+          - {name: {en: Runtime, de: Restlaufzeit}, query: nut_ups_battery_runtime_seconds}
+      - id: load
+        title: {en: Load, de: Last}
+        unit: "%"
+        series:
+          - {name: {en: Load, de: Last}, query: nut_ups_load_percent}
+      - id: voltage
+        title: {en: Voltage, de: Spannung}
+        unit: V
+        series:
+          - {name: {en: Input, de: Eingang}, query: nut_ups_input_voltage_volts}
+          - {name: {en: Output, de: Ausgang}, query: nut_ups_output_voltage_volts}
+
+  alerts:
+    - id: on_battery
+      name: {en: UPS on battery, de: USV im Batteriebetrieb}
+      message: {en: "{host}: power failure, running on battery", de: "{host}: Stromausfall, USV läuft auf Batterie"}
+      query: max by (tenant, site, host) (nut_ups_on_battery)
+      condition: above
+      threshold: 0
+      severity: critical
+    - id: battery_low
+      name: {en: UPS battery low, de: USV-Batterie schwach}
+      message: {en: "{host}: battery low – shutdown imminent", de: "{host}: Batterie schwach – Abschaltung steht bevor"}
+      query: max by (tenant, site, host) (nut_ups_low_battery)
+      condition: above
+      threshold: 0
+      severity: critical
+    - id: replace_battery
+      name: {en: Replace UPS battery, de: USV-Batterie tauschen}
+      message: {en: "{host}: the UPS reports that the battery needs replacing", de: "{host}: Die USV meldet, dass die Batterie getauscht werden muss"}
+      query: max by (tenant, site, host) (nut_ups_replace_battery)
+      condition: above
+      threshold: 0
+      severity: warning
+    - id: runtime_short
+      name: {en: Short UPS runtime, de: Kurze USV-Restlaufzeit}
+      message: {en: "{host}: runtime {value}", de: "{host}: Restlaufzeit {value}"}
+      query: min by (tenant, site, host) (nut_ups_battery_runtime_seconds)
+      condition: below
+      threshold: 600
+      unit: s
+      severity: warning
+      for: 2m
+    - id: load_high
+      name: {en: High UPS load, de: Hohe USV-Last}
+      message: {en: "{host}: load {value}", de: "{host}: Last {value}"}
+      query: max by (tenant, site, host) (nut_ups_load_percent)
+      condition: above
+      threshold: 80
+      unit: "%"
+      severity: warning
+      for: 10m
+    - id: overload
+      name: {en: UPS overloaded, de: USV überlastet}
+      message: {en: "{host}: the UPS reports an overload", de: "{host}: Die USV meldet Überlast"}
+      query: max by (tenant, site, host) (nut_ups_overload)
+      condition: above
+      threshold: 0
+      severity: critical
+
+dashboards:
+  - id: overview
+    title: {en: UPS (NUT), de: USV (NUT)}
+    panels:
+      - title: {en: On battery, de: Im Batteriebetrieb}
+        type: stat
+        unit: count
+        query: sum(max by (tenant, host) (nut_ups_on_battery))
+      - title: {en: UPS devices, de: USV-Anlagen}
+        type: stat
+        unit: count
+        query: count(max by (tenant, host) (nut_ups_info))
+      - title: {en: UPS devices, de: USV-Anlagen}
+        type: table
+        width: 2
+        query: max by (tenant, host) (nut_ups_battery_charge_percent)
+        columns:
+          - {label: {en: UPS, de: USV}, field: host}
+          - {label: {en: Tenant, de: Mandant}, field: tenant}
+          - {label: {en: Charge (%), de: Ladung (%)}, field: value}
+      - title: {en: Load per UPS, de: Last je USV}
+        type: chart
+        unit: "%"
+        width: 2
+        series:
+          - query: max by (host) (nut_ups_load_percent)
+            label: host

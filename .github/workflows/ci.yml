@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Runs on every push and pull request: backend tests (PostgreSQL, OpenLDAP), generated agent
+# configurations checked with Alloy, frontend build and translations, container images, and known
+# vulnerabilities (govulncheck, npm audit, Trivy).
+# Also called by release.yml before a release is published.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # own group when called from the release workflow (a reusable workflow shares the caller's context)
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18.7-alpine3.24
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["127.0.0.1:5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+      # evaluates queries of extension packages against real history (same version as deploy/docker-compose.yml)
+      victoriametrics:
+        image: victoriametrics/victoria-metrics:v1.157.0
+        ports: ["127.0.0.1:8428:8428"]
+    env:
+      IRONWATCH_TEST_DATABASE_URL: postgres://postgres:test@127.0.0.1:5432/postgres?sslmode=disable
+      IRONWATCH_TEST_VICTORIAMETRICS_URL: http://127.0.0.1:8428
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Formatting (gofmt)
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then echo "::error::not gofmt-formatted:"; echo "$out"; exit 1; fi
+      - name: go mod tidy is clean
+        run: go mod tidy && git diff --exit-code go.mod go.sum
+      - name: go vet
+        run: go vet ./...
+      - name: Known vulnerabilities in Go dependencies and the standard library (govulncheck)
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - name: OpenLDAP test server
+        working-directory: .
+        run: |
+          echo "127.0.0.1 ldap.example.org" | sudo tee -a /etc/hosts
+          bash scripts/ci/ldap-test-server.sh "$RUNNER_TEMP/ldap" >> "$GITHUB_ENV"
+          # throw-away password, but keep it out of the logs anyway
+          echo "::add-mask::$(cat "$RUNNER_TEMP/ldap/admin-password")"
+      - name: Tests (with race detector)
+        run: go test -race -count=1 ./...
+      - name: Generated agent configurations are valid Alloy
+        run: |
+          mkdir -p "$RUNNER_TEMP/alloy"
+          IRONWATCH_AGENTCFG_DUMP="$RUNNER_TEMP/alloy" go test -count=1 -run TestGenerate ./internal/agentcfg
+          cp ../deploy/alloy/*.alloy "$RUNNER_TEMP/alloy/"
+          image=$(grep -m1 -o 'grafana/alloy:[^"[:space:]]*' ../deploy/docker-compose.yml)
+          docker run --rm -v "$RUNNER_TEMP/alloy:/c:ro" --entrypoint sh "$image" -c \
+            'rc=0; for f in /c/*.alloy; do alloy validate "$f" && echo "ok  $f" || rc=1; done; exit $rc'
+
+  web:
+    name: Web UI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Known vulnerabilities in dependencies (npm audit)
+        run: npm audit --audit-level=high
+      - name: Translations complete (same keys and placeholders)
+        run: npm run check:locales
+      - name: Type check and build
+        run: npm run build
+
+  images:
+    name: Container images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Build core
+        run: docker build -q -t ironwatch/core:ci --build-arg VERSION=ci --build-arg COMMIT="${GITHUB_SHA::12}" backend
+      - name: Build gateway / web UI
+        run: docker build -q -t ironwatch/gateway:ci web
+      - name: Scan images for known vulnerabilities (Trivy)
+        # fails on fixable HIGH/CRITICAL findings in the OS packages and binaries of our two images;
+        # accepted exceptions with reasons: .github/trivyignore
+        run: |
+          for image in ironwatch/core:ci ironwatch/gateway:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$RUNNER_TEMP/trivy:/root/.cache" \
+              -v "$PWD/.github/trivyignore:/trivyignore:ro" aquasec/trivy:0.76.2 image --quiet --exit-code 1 \
+              --ignore-unfixed --severity HIGH,CRITICAL --ignorefile /trivyignore "$image"
+          done
+      - name: Compose files are valid
+        working-directory: deploy
+        run: |
+          cp .env.example .env
+          docker compose config -q
+          docker compose -f docker-compose.yml -f docker-compose.build.yml config -q
+      - name: Release files are consistent
+        run: |
+          # the release docker-compose.yml points to must have a dated CHANGELOG section
+          version=$(grep -o -m1 'IRONWATCH_VERSION:-[^}]*' deploy/docker-compose.yml | sed 's/.*:-//')
+          bash scripts/release/check.sh "v$version" >/dev/null
+          bash scripts/release/bundle.sh "$version" "$RUNNER_TEMP/dist" >/dev/null
+          tar -tzf "$RUNNER_TEMP/dist/ironwatch-deploy.tar.gz" | grep -qx 'ironwatch/docker-compose.yml'

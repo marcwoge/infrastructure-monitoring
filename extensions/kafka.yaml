@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: Apache Kafka cluster via the Prometheus exporter kafka_exporter
+# (https://github.com/danielqsj/kafka_exporter, image danielqsj/kafka-exporter:v1.11.0).
+# Kafka speaks no HTTP; the exporter connects to the brokers like a client (Describe ACLs only, no Read/Write)
+# and serves what the cluster's metadata says. This package only reads its /metrics page.
+# Setup: docs/en/extensions.md#setting-up-apache-kafka – reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: kafka
+version: 1.0.0
+name: Apache Kafka
+description:
+  en: Apache Kafka clusters via kafka_exporter – brokers, under-replicated and offline partitions, consumer lag per group and topic, consumer groups without members.
+  de: Apache-Kafka-Cluster über kafka_exporter – Broker, unterreplizierte und Offline-Partitionen, Consumer-Lag je Gruppe und Topic, Consumer-Gruppen ohne Mitglieder.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: service
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="19" r="2"/><circle cx="18.5" cy="8.5" r="2"/><circle cx="18.5" cy="15.5" r="2"/><path d="M12 7v2.5M12 14.5V17M14.2 10.8l2.6-1.4M14.2 13.2l2.6 1.4"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Exporter address, de: Adresse des Exporters}
+      help:
+        en: "kafka_exporter, e.g. http://127.0.0.1:9308 (on the site collector) or http://kafka-mon.example.local:9308"
+        de: "kafka_exporter, z. B. http://127.0.0.1:9308 (auf dem Standort-Collector) oder http://kafka-mon.example.local:9308"
+      default: http://127.0.0.1:9308
+      required: true
+
+  collect:
+    interval: 60s
+    timeout: 50s
+    requests:
+      - id: metrics
+        url: "{{url}}/metrics"
+        format: prometheus
+        # only what the package uses: two series per partition, one per topic and per consumer group and topic
+        include: '^kafka_(brokers|broker_info|topic_partitions|topic_partition_(leader|under_replicated_partition)|consumergroup_(lag_sum|members))$'
+
+  views:
+    facts:
+      - {label: {en: Brokers, de: Broker}, query: max(kafka_brokers), unit: count}
+      - {label: {en: Topics, de: Topics}, query: count(kafka_topic_partitions) or vector(0), unit: count}
+      - {label: {en: Partitions, de: Partitionen}, query: sum(kafka_topic_partitions) or vector(0), unit: count}
+      - {label: {en: Under-replicated partitions, de: Unterreplizierte Partitionen}, query: sum(kafka_topic_partition_under_replicated_partition) or vector(0), unit: count}
+      - {label: {en: Offline partitions, de: Offline-Partitionen}, query: 'sum(kafka_topic_partitions) - (count(kafka_topic_partition_leader) or vector(0))', unit: count}
+      - {label: {en: Consumer groups, de: Consumer-Gruppen}, query: count(kafka_consumergroup_members) or vector(0), unit: count}
+      - {label: {en: Highest consumer lag, de: Höchster Consumer-Lag}, query: max(sum by (consumergroup) (kafka_consumergroup_lag_sum)), unit: count}
+    charts:
+      - id: brokers
+        title: {en: Brokers, de: Broker}
+        unit: count
+        series: [{query: max(kafka_brokers)}]
+      - id: partitions
+        title: {en: Partition health, de: Zustand der Partitionen}
+        unit: count
+        series:
+          - {name: {en: Under-replicated, de: Unterrepliziert}, query: sum(kafka_topic_partition_under_replicated_partition) or vector(0)}
+          - {name: {en: Offline (no leader), de: Offline (ohne Leader)}, query: 'sum(kafka_topic_partitions) - (count(kafka_topic_partition_leader) or vector(0))'}
+      - id: lag
+        title: {en: Consumer lag per group (top 10), de: Consumer-Lag je Gruppe (Top 10)}
+        unit: count
+        series: [{query: 'topk(10, sum by (consumergroup) (kafka_consumergroup_lag_sum))', label: consumergroup}]
+      - id: members
+        title: {en: Members per consumer group, de: Mitglieder je Consumer-Gruppe}
+        unit: count
+        series: [{query: max by (consumergroup) (kafka_consumergroup_members), label: consumergroup}]
+
+  alerts:
+    - id: offline_partitions
+      name: {en: Kafka offline partitions, de: Kafka-Offline-Partitionen}
+      message: {en: "{host}: {value} partitions of topic {subject} have no leader – nobody can write or read them", de: "{host}: {value} Partitionen von Topic {subject} haben keinen Leader – niemand kann sie schreiben oder lesen"}
+      # the exporter reports no leader series for a partition without leader
+      query: sum by (tenant, site, host, topic) (kafka_topic_partitions) - (count by (tenant, site, host, topic) (kafka_topic_partition_leader) or sum by (tenant, site, host, topic) (kafka_topic_partitions) * 0)
+      subject: topic
+      condition: above
+      threshold: 0
+      severity: critical
+      for: 2m
+    - id: under_replicated
+      name: {en: Kafka under-replicated partitions, de: Kafka-Partitionen unterrepliziert}
+      message: {en: "{host}: {value} partitions of topic {subject} have fewer in-sync replicas than replicas", de: "{host}: {value} Partitionen von Topic {subject} haben weniger synchrone Replikate als Replikate"}
+      # short phases during a broker restart or a reassignment are normal
+      query: sum by (tenant, site, host, topic) (kafka_topic_partition_under_replicated_partition)
+      subject: topic
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 10m
+    - id: broker_missing
+      name: {en: Kafka broker missing, de: Kafka-Broker fehlt}
+      message: {en: "{host}: {value} fewer brokers than in the last 6 hours", de: "{host}: {value} Broker weniger als in den letzten 6 Stunden"}
+      # after an intentional reduction the alert ends 6 hours later
+      query: max by (tenant, site, host) (max_over_time(kafka_brokers[6h])) - max by (tenant, site, host) (kafka_brokers)
+      condition: above
+      threshold: 0
+      severity: critical
+      for: 3m
+    - id: consumer_lag
+      name: {en: Kafka consumer lag high, de: Kafka-Consumer-Lag hoch}
+      message: {en: "{host}: consumer group {subject} is {value} messages behind", de: "{host}: Consumer-Gruppe {subject} liegt {value} Nachrichten zurück"}
+      query: sum by (tenant, site, host, consumergroup) (kafka_consumergroup_lag_sum)
+      subject: consumergroup
+      condition: above
+      threshold: 10000
+      severity: warning
+      for: 15m
+    - id: consumer_lag_growing
+      name: {en: Kafka consumer lag keeps growing, de: Kafka-Consumer-Lag wächst stetig}
+      message: {en: "{host}: lag of consumer group {subject} grew by {value} messages in the last hour", de: "{host}: Lag der Consumer-Gruppe {subject} ist in der letzten Stunde um {value} Nachrichten gewachsen"}
+      # grows during the whole hour (not only one burst): growth over 1h and still growing over the last 15 minutes
+      query: sum by (tenant, site, host, consumergroup) (delta(kafka_consumergroup_lag_sum[1h])) and on (tenant, site, host, consumergroup) sum by (tenant, site, host, consumergroup) (delta(kafka_consumergroup_lag_sum[15m])) > 0
+      subject: consumergroup
+      condition: above
+      threshold: 1000
+      severity: warning
+      for: 15m
+    - id: group_no_members
+      name: {en: Kafka consumer group without members, de: Kafka-Consumer-Gruppe ohne Mitglieder}
+      message: {en: "{host}: consumer group {subject} has no members, {value} messages are waiting", de: "{host}: Consumer-Gruppe {subject} hat keine Mitglieder, {value} Nachrichten warten"}
+      # only groups with lag: an empty group without lag is not waiting for anything
+      query: sum by (tenant, site, host, consumergroup) (kafka_consumergroup_lag_sum) and on (tenant, site, host, consumergroup) (max by (tenant, site, host, consumergroup) (kafka_consumergroup_members) == 0)
+      subject: consumergroup
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 15m
+
+dashboards:
+  - id: kafka_consumers
+    title: {en: Kafka consumer groups, de: Kafka-Consumer-Gruppen}
+    panels:
+      - title: {en: Total consumer lag, de: Consumer-Lag gesamt}
+        type: stat
+        unit: count
+        query: sum(kafka_consumergroup_lag_sum) or vector(0)
+      - title: {en: Groups without members, de: Gruppen ohne Mitglieder}
+        type: stat
+        unit: count
+        query: count(kafka_consumergroup_members == 0) or vector(0)
+      - title: {en: Lag per group and topic, de: Lag je Gruppe und Topic}
+        type: table
+        width: 2
+        query: max by (host, consumergroup, topic) (kafka_consumergroup_lag_sum)
+        columns:
+          - {label: {en: Cluster, de: Cluster}, field: host}
+          - {label: {en: Consumer group, de: Consumer-Gruppe}, field: consumergroup}
+          - {label: {en: Topic, de: Topic}, field: topic}
+          - {label: {en: Lag, de: Lag}, field: value}
+      - title: {en: Consumer lag per group (top 10), de: Consumer-Lag je Gruppe (Top 10)}
+        type: chart
+        unit: count
+        width: 2
+        series:
+          - query: topk(10, sum by (consumergroup) (kafka_consumergroup_lag_sum))
+            label: consumergroup

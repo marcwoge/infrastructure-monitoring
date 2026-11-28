@@ -1,0 +1,2 @@
+{"offset":0,"limit":1,"count":1,"totalCount":1,"data":[
+{"macAddress":"94:2a:6f:00:00:07","ipAddress":"192.168.1.59","model":"USMINI","state":"PENDING_ADOPTION","supported":true,"firmwareVersion":"2.1.6","firmwareUpdatable":true,"features":["switching"],"adoptionTargetSiteIds":["88f7af54-98f8-306a-a1c7-c9349722b1f6"]}]}

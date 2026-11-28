@@ -1,0 +1,4 @@
+{"total":2,"data":[
+ {"upid":"UPID:pbs01:0000A1F3:0098C1D2:00000003:69280F40:backup:backup01\\x3act-101:pve-cluster@pbs!backup:","node":"pbs01","pid":41459,"pstart":10010066,"starttime":1795690304,"worker_type":"backup","worker_id":"backup01:ct/101","user":"pve-cluster@pbs!backup","endtime":1795690391,"status":"backup ended but finished flag is not set."},
+ {"upid":"UPID:pbs01:00007C21:0071A0E4:00000002:6926BDC0:backup:backup01\\x3avm-100:pve-cluster@pbs!backup:","node":"pbs01","pid":31777,"pstart":7446756,"starttime":1795603904,"worker_type":"backup","worker_id":"backup01:vm/100","user":"pve-cluster@pbs!backup","endtime":1795604102,"status":"WARNINGS: 1"}
+]}

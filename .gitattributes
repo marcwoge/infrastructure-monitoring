@@ -1,0 +1,6 @@
+# Unix-Zeilenenden für alles, was in Linux-Containern landet
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.ico binary
+*.svg text eol=lf

@@ -1,0 +1,1301 @@
+# Extensions
+
+[Documentation index](README.md) · [Deutsch](../de/extensions.md)
+
+Extensions connect devices, services and views that Ironwatch does not know out of the box – a router, a
+storage system, an application with an HTTP API – **without code and without an extra container**. A package
+is a single YAML (or JSON) file. Ironwatch reads it and then
+
+- shows a **form** for each device/service you add (address, user, password …),
+- **polls** it with its built-in request engine (HTTP/HTTPS, JSON, XML/SOAP, plain text, Prometheus format,
+  SNMP v1/v2c/v3, Network UPS Tools),
+- interprets the **syslog messages** of network devices, if the package has rules for them,
+- stores the values like any other metric, shows **facts and charts on the detail page** and in **dashboards**,
+- evaluates the **alert rules** that come with the package.
+
+Packages contain no executable code, only descriptions; uploading them is safe. Passwords entered in the form
+are stored encrypted.
+
+## Using extensions
+
+![Extensions](../images/en/extensions.png)
+
+*Settings → Extensions*
+
+- **Catalog:** ready-made packages from the [extension catalog](../../extensions/) – click *Install*. When a
+  newer version is published, the button shows *Update to …*. The default catalog is the state of the
+  repository at the release tag of the running version (e.g. `v0.1.21`), not the `main` branch: new packages
+  appear with the next Ironwatch update. It is built into Ironwatch and needs no access to GitHub (it also
+  works without internet access). A different catalog (e.g. of a partner) can be configured under
+  *Catalog and network access*.
+- **Upload package:** install a `.yaml`/`.json` file. If it is invalid, all problems are listed with the field
+  they refer to. Uploading a package with the same `id` again updates it; settings of existing devices and alert
+  rules are kept.
+- **Review before installing:** before a package from the catalog or an upload is installed, Ironwatch shows what
+  it contacts – the address you enter per device, further hosts the package names itself (fixed hosts and defaults
+  of its address setting) and whether it switches off TLS certificate checks (*always* or *optional* via a setting
+  of the device). Only **Install** in this review installs the package. A catalog package that changes between
+  review and installation is refused. The hosts and an always-disabled TLS check also appear on the card of an
+  installed package.
+- **Add device / Add service:** fill in the form, press **Test connection** – it polls once and shows every
+  request with its HTTP status and all values found – then **Save**. Within a minute the device appears in the
+  system list with its own detail page.
+- **Enable/disable** a package stops polling and its alert rules; **Delete** removes it with its devices and rules.
+![Form with test result](../images/en/extension-test.png)
+
+- Alert rules of a package appear under *Settings → Alert rules* and can be adjusted like built-in rules.
+- Dashboards of a package appear under **Dashboards** in the main menu.
+
+**Where polling runs – *Polled by*:** **Central** means the Ironwatch server polls the device itself; it must be
+reachable from there. Devices in other networks (a customer's router behind NAT, a service in a branch office)
+are polled by a **site collector** in that network: choose it under *Polled by*. The collector's runner fetches its
+devices from Ironwatch, polls them locally and sends the results back; *Test connection* also runs on the
+collector, so the test shows exactly what the collector can reach. Install a site collector as described in
+[Connecting systems](connecting.md#6-site-collectors-for-remote-networks); collectors installed before this feature
+get the runner by running the install command again.
+
+**What the Ironwatch server may reach:** requests of centrally polled packages (and *Test connection*) run in the
+Ironwatch core, inside the stack network. So that a package cannot read or change the stack's own data, the core
+checks every connection when it is made – on the address actually dialled, so a host name that later resolves to
+another address (DNS rebinding) is caught too. Always blocked:
+
+- loopback (`127.0.0.0/8`, `::1`) and the unspecified address,
+- link-local addresses (`169.254.0.0/16`, `fe80::/10`), including the cloud metadata service `169.254.169.254`,
+- the stack network `IRONWATCH_SUBNET` (default `10.182.0.0/24`) and the current addresses of the stack services
+  (`victoriametrics`, `postgres`, `core`, …).
+
+Devices in private networks (`10.x`, `172.16–31.x`, `192.168.x`, `fd00::/8`) and the internet stay reachable.
+Exceptions are set under *Settings → Extensions → Catalog and network access → Allowed internal targets*, one per
+line: `host:port` (e.g. `vsphere-exporter:9752`), `host` (any port) or a CIDR range (e.g. `10.182.0.50/32`). By
+default only the vSphere exporter of the stack is allowed. An exception applies to every package and notification
+channel, so allow only what you trust. Site collectors are not restricted: they poll the network they are
+installed in, including `127.0.0.1` on the collector itself.
+
+The same check applies to notification channels (webhook, ntfy server, e-mail server); the ntfy server bundled
+with the stack is always reachable. Failed channel tests show only the HTTP status, never the response of the
+server.
+
+**Where passwords go:** values of `password` settings (passwords, API tokens, SNMP communities) are sent only
+in `auth`, `headers` and `body` of a request (SNMP: as community or v3 passwords), and only to the address entered
+for the device – its setting `url`, `address` or `host`. A package that puts a password into a URL or sends it to
+a fixed host is rejected on installation; central polling and site collectors check the target again before each
+request (see [Requests](#requests)).
+
+**Tools on your servers:** for software that offers Prometheus metrics (e.g. NiFi, many exporters and
+applications), you don't even need a package: add a **Prometheus endpoint** check to a profile
+(*Settings → Agents → Profiles*); the agent then reads the metrics directly on the server.
+
+The FRITZ!Box and an Elasticsearch cluster connected via extensions (screenshots with demo data):
+
+![FRITZ!Box](../images/en/fritzbox.png)
+
+![Elasticsearch](../images/en/elasticsearch.png)
+
+## Writing a package
+
+A minimal, complete package for a service with a JSON status API:
+
+```yaml
+ironwatch: 1                 # format version
+id: my-app                   # unique: a-z, 0-9, -
+version: 1.0.0
+name: {en: My App, de: Meine App}
+description: {en: Health of My App, de: Zustand von Meine App}
+author: Example Ltd
+license: MIT
+
+device:
+  class: service             # service | network
+  settings:                  # the form; values are available as {{key}}
+    - {key: url, type: text, label: URL, default: "http://localhost:8080", required: true}
+    - {key: token, type: password, label: API token}
+  collect:
+    interval: 60s
+    requests:
+      - id: health
+        url: "{{url}}/api/health"
+        auth: {type: bearer, token: "{{token}}"}
+        format: json
+        metrics:
+          - {name: myapp_up, value: status, map: {ok: 1, "*": 0}}
+          - {name: myapp_queue_length, value: queue.length}
+  views:
+    facts:
+      - {label: Queue, query: myapp_queue_length, unit: count}
+    charts:
+      - id: queue
+        title: {en: Queue length, de: Warteschlange}
+        unit: count
+        series: [{query: myapp_queue_length}]
+  alerts:
+    - id: down
+      name: {en: My App unhealthy, de: Meine App gestört}
+      query: max by (tenant, site, host) (myapp_up)
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 2m
+```
+
+Test it: upload it under *Settings → Extensions*, add a service and press *Test connection*.
+
+### Top level
+
+| Field | Required | Meaning |
+|---|---|---|
+| `ironwatch` | yes | format version, currently `1` |
+| `id` | yes | unique id, 2–63 characters `a-z 0-9 -`; uploading the same id again updates the package |
+| `version` | yes | e.g. `1.2.0` |
+| `name`, `description` | name | text or translations `{en: …, de: …}` (English is the fallback) |
+| `author`, `license`, `homepage`, `category` | no | shown in the UI; `homepage` must be an http(s) URL |
+| `icon` | no | inline SVG (max. 32 KB), shown as an image |
+| `device` | one of both | defines monitored devices/services (below) |
+| `dashboards` | one of both | pages in the *Dashboards* menu (below) |
+
+### `device`
+
+| Field | Meaning |
+|---|---|
+| `class` | `network` – shown as network device; when the required requests fail, the built-in rule *Network device not responding* fires. `service` – application or cloud service. |
+| `settings` | form fields: `key`, `type` (`text`, `password`, `number`, `bool`, `select` with `options`), `label`, `help`, `default`, `required`. `password` fields are stored encrypted and never shown again. `name` and `site` are reserved (every instance has them). `showIf: {other_key: "a|b"}` shows the field only while another setting has one of these values. |
+| `collect.interval` | 10s – 1h, default 60s |
+| `collect.timeout` | for all requests of one poll, default 10s |
+| `collect.login` | optional sign-in before the requests, for APIs with session tokens ([below](#login-with-a-session-token)) |
+| `collect.requests` | 1–20 requests (below) |
+| `views.facts` | key figures on the detail page |
+| `views.charts` | charts on the detail page |
+| `alerts` | alert rules |
+| `syslog` | rules for syslog lines of the devices ([below](#syslog-rules)) |
+
+### Requests
+
+| Field | Meaning |
+|---|---|
+| `id` | unique name, shown in the test result |
+| `method` | `GET` (default), `POST`, `PUT` |
+| `url` | `http://…`, `https://…` or a setting holding the base URL, e.g. `{{url}}/api/status` |
+| `headers`, `body` | optional; templates allowed |
+| `auth` | `{type: basic, username, password}`, `{type: digest, …}` (e.g. FRITZ!Box), `{type: bearer, token}` or `{type: login}` (the token of [`collect.login`](#login-with-a-session-token)) |
+| `insecureTLS` | `true` or a `bool` setting like `"{{skip_tls_verify}}"` to accept self-signed certificates |
+| `format` | `json`, `xml` (also SOAP), `text` (regular expressions), `prometheus` (text exposition format), `snmp` ([below](#snmp-requests)) or `nut` ([below](#nut-requests)) |
+| `optional` | `true`: a failure does not mark the device as down (e.g. features only some models have) |
+| `metrics` | values to extract (json, xml, text) |
+| `include`, `prefix` | only `prometheus`: keep metrics whose name matches the regex, add a prefix |
+
+**Templates:** `{{key}}` inserts a setting; `{{key|url}}`, `{{key|xml}}`, `{{key|json}}` escape it for URLs,
+XML bodies and JSON bodies. `{{name}}` and `{{site}}` are the instance's name and site.
+
+**Password settings** (`type: password`) may only be used in `auth`, `headers` and `body`, never in `url` or
+`insecureTLS`. A request that uses one must go to the device's own address: its `url` has to begin with a
+connection setting – `{{url}}` (e.g. `{{url}}/api`), `http(s)://{{address}}` or `http(s)://{{host}}`, optionally
+with a port such as `:49000` – declared as a `text` setting. For SNMP the same applies to `snmp.target` (default
+`{{address}}`). Packages that need a token in the query string are not supported; send it in a header instead.
+
+### Login with a session token
+
+Some APIs do not accept the password with every request but hand out a session token at a sign-in (e.g. the
+OAuth2 password grant of Veeam Backup & Replication). `collect.login` sends such a sign-in once per poll, before
+the requests; requests with `auth: {type: login}` then send the token as `Authorization: Bearer <token>`. With
+`logout` the session is ended after the last request, so the server does not keep one open session per poll.
+
+```yaml
+collect:
+  login:
+    url: "{{url}}/api/oauth2/token"
+    headers: {Content-Type: application/x-www-form-urlencoded}
+    body: "grant_type=password&username={{username|url}}&password={{password|url}}"
+    insecureTLS: "{{skip_tls_verify}}"
+    token: access_token          # path of the token in the JSON answer (default access_token)
+    logout: "{{url}}/api/oauth2/logout"
+  requests:
+    - id: jobs
+      url: "{{url}}/api/v1/jobs"
+      auth: {type: login}
+      format: json
+      metrics: [...]
+```
+
+| Field | Meaning |
+|---|---|
+| `url`, `method` (default `POST`), `headers`, `body`, `insecureTLS` | like a request; the answer must be JSON |
+| `token` | path of the token in the answer, default `access_token` |
+| `logout` | optional URL; a request with the token and the login's headers after the last request |
+| `logoutMethod` | `POST` (default) or `DELETE` |
+| `header` | header that carries the token, e.g. `Guacamole-Token`; default `Authorization: Bearer <token>` |
+
+The login appears as request `login` in the test result. If it fails, the device counts as down and requests with
+`auth: {type: login}` are not sent; HTTP 400, 401 and 403 are reported as a refused login. The token counts as a
+credential of the instance: login, logout and every request with `auth: {type: login}` must go to the instance's own
+address (`{{url}}`, `{{address}}` or `{{host}}`, as for password settings). The token is kept for one poll only.
+Site collectors need Ironwatch 0.1.32 or later for packages with a login, 0.1.33 or later for `header` and
+`logoutMethod`.
+
+### SNMP requests
+
+A request with an `snmp` block queries an SNMP agent instead of an HTTP server (`format: snmp` is implied).
+Without further fields it uses the standard settings below, which Ironwatch **adds to the form automatically**
+when the package does not define them itself:
+
+| Setting | Meaning |
+|---|---|
+| `address` | host name or IP address, optionally with port (default 161) |
+| `snmp_version` | `2c` (default), `3` or `1` |
+| `snmp_community` | v1/v2c, `public` if empty (stored encrypted) |
+| `snmp_user`, `snmp_auth_protocol`, `snmp_auth_password`, `snmp_priv_protocol`, `snmp_priv_password`, `snmp_context` | v3; without an authentication password `noAuthNoPriv`, without a privacy password `authNoPriv` |
+
+The form only shows the fields of the chosen version (see `showIf`). Fields of the `snmp` block override the
+standard settings and are templates: `snmp: {version: "2c", community: "{{community}}"}` uses a fixed version and a
+setting of the package. With a fixed version, only the fields of that version are added.
+
+SNMP metrics use `oid` or `walk` instead of `value`:
+
+```yaml
+- id: ups
+  snmp: {}
+  metrics:
+    - {name: ups_battery_charge_percent, oid: 1.3.6.1.2.1.33.1.2.4.0}       # one value
+    - {name: ups_on_battery, oid: 1.3.6.1.2.1.33.1.4.1.0, map: {"5": 1, "*": 0}}
+    - name: ups_info                                                        # info metric with labels
+      oid: 1.3.6.1.2.1.33.1.1.2.0
+      const: 1
+      labels: {model: 1.3.6.1.2.1.33.1.1.2.0, firmware: 1.3.6.1.2.1.33.1.1.3.0}
+    - name: if_in_octets                                                    # table column: one series per row
+      walk: 1.3.6.1.2.1.2.2.1.10
+      labels: {ifindex: index, ifname: 1.3.6.1.2.1.2.2.1.2}
+```
+
+- `oid` – numeric OID of a single value (`.0` for scalars). Labels name further OIDs.
+- `walk` – OID of a table column; every row becomes a series. Labels are `index` (the row index) or another
+  column of the same table, whose value in the same row is used.
+- Numbers (Integer, Counter, Gauge, TimeTicks in hundredths of a second) are taken as they are – use `scale`,
+  e.g. `0.01` for TimeTicks → seconds. Text values can be turned into numbers with `map`; binary values such as MAC
+  addresses become `00:1a:2b:…`.
+- OIDs a device does not have are reported as a warning in the test result; put them in an `optional` request.
+
+The core sends SNMP through the same network guard as HTTP requests. Devices in other networks are polled by
+the site collector (*Polled by*); site collectors need version 0.1.18 or later for SNMP packages.
+
+### NUT requests
+
+A request with a `nut` block reads the variables of one UPS from a [Network UPS Tools](https://networkupstools.org)
+server (upsd) over its own TCP protocol (`format: nut` is implied). Ironwatch sends only the read-only command
+`LIST VAR <ups>` and then `LOGOUT` – no login, no commands that change anything.
+
+| Field | Meaning |
+|---|---|
+| `nut.target` | NUT server as `host` or `host:port` (default port 3493); default `{{address}}` |
+| `nut.ups` | UPS name from `ups.conf` (`upsc -l` lists them); default `{{ups}}` |
+
+The settings `address` and `ups` are added to the form automatically when the package does not define them.
+Metrics name a variable in `value`, e.g. `battery.charge`; labels may name variables as well. The flags of
+`ups.status` are available as `ups.status.OL`, `ups.status.OB`, `ups.status.LB`, `ups.status.RB` and so on: `1`
+while the flag is set, `0` otherwise.
+
+```yaml
+requests:
+  - id: ups
+    nut: {}
+    metrics:
+      - {name: myups_on_battery, value: ups.status.OB}
+      - {name: myups_charge_percent, value: battery.charge, optional: true}
+      - {name: myups_info, const: 1, labels: {model: device.model}}
+```
+
+Variables a UPS does not report are a warning unless the metric is `optional`. Answers such as `ERR UNKNOWN-UPS` or
+`ERR DATA-STALE` appear as the request's error. NUT requests go through the network guard like HTTP requests; TLS
+(`STARTTLS`) and servers that require a login for reading are not supported. Site collectors need version 0.1.33 or
+later for NUT packages.
+
+### Metrics
+
+| Field | Meaning |
+|---|---|
+| `name` | Prometheus metric name (`a-z A-Z 0-9 _`); prefix it with your package, e.g. `myapp_` |
+| `value` | path to the value (see below); a JSON `null` gives no value and no warning |
+| `const` | fixed value instead of `value`, e.g. `1` for info metrics that carry labels |
+| `map` | text → number, e.g. `{Up: 1, "*": 0}` (`*` = all other values); `true`/`false` become 1/0 |
+| `scale` | factor, e.g. `1000` for kbit/s → bit/s or `0.1` for tenths |
+| `timestamp` | `true`: the value is a date or date and time (`2026-12-31`, `2026-12-31 14:00:00`, RFC 3339; UTC without a zone) and is stored as Unix time in seconds – e.g. `snipeit_license_expires_timestamp_seconds - time()` gives the time left. An empty value or `null` gives no value |
+| `optional` | `true`: a missing `value` field gives no value and no warning – for APIs that leave out empty fields instead of sending `null`, or fields only newer versions have. Without it a missing field is reported as a warning, so a mistyped path shows up in the test result |
+| `labels` | additional labels: `label name: path` |
+| `each` | path to a list or object – one series per element; paths in `value`/`labels` are relative to the element |
+| `regex` | only `text`: regular expression with the named group `(?P<value>…)`; other named groups become labels |
+
+**Paths:**
+- JSON: `status.health`, `nodes[0].name`, `$.a.b`. With `each` over an object, `$key` is the key of the element.
+  `list.#` is the number of elements of a list (or keys of an object), e.g. `partitions.#`.
+- XML: `NewUpTime` (first element with this name anywhere, namespaces ignored), `Parent/Child`, `@attribute`.
+
+Every series automatically gets the labels `tenant`, `site`, `host` (the instance name), `os` and
+`extension`. They cannot be overwritten. In addition each poll writes `up` (1 = all required requests worked),
+`ironwatch_extension_duration_seconds` and `ironwatch_extension_interval_seconds` (the poll interval). A device
+counts as reachable until its next poll is due: with a 5-minute interval it does not show as offline between two
+polls and does not fire *System unreachable*.
+
+### Syslog rules
+
+Network devices often report events only by syslog. `device.syslog` turns these lines into searchable fields.
+The collectors apply the rules to syslog lines from the package's instances. A line counts as coming from an
+instance when its host is the instance name. For `network` packages it also counts when the line comes from the
+instance's IP address (the `address` setting), because the collector maps that address to the instance name.
+
+```yaml
+device:
+  syslog:
+    - id: on_battery
+      match: "(?i)on battery power"           # only lines that match
+      fields: {event: on_battery}             # fixed fields
+      level: warning                          # replaces the syslog severity
+    - id: login
+      pattern: "(?i)user '(?P<user>[^']+)' logged (?P<action>in|out)"   # named groups become fields
+      fields: {event: login}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | unique name |
+| `match` | regular expression; the rule only applies to matching lines |
+| `pattern` | regular expression with named groups `(?P<name>…)`; each group becomes a field |
+| `fields` | fixed fields, e.g. `event: login_failed` (letters, digits, space and `_.:/-`) |
+| `level` | `emergency`, `alert`, `critical`, `error`, `warning`, `notice`, `informational` or `debug` |
+
+At least one of `pattern`, `fields` or `level` is required. Fixed fields and the level are only set on lines that
+match `match` and `pattern`. Field names follow the rules of *Settings → Log processing* (lower case, not
+`host`, `level` …). The rules run after the masking rules of the installation. The fields can be searched and
+filtered under *Logs*, e.g. `event:on_battery`.
+
+Devices send syslog to the collector that polls them (UDP or TCP port 514; see
+[Connecting](connecting.md#syslog)). When two packages watch the same address (e.g. *UPS-MIB* and *APC* on one network
+card), the lines carry the name of one instance; the rules of both packages still apply.
+
+### Views
+
+Queries are PromQL/MetricsQL. On the detail page they are automatically restricted to the instance; in
+dashboards to the tenants the viewer may see. `$window` is replaced by a suitable range for `rate()`.
+
+| Element | Fields |
+|---|---|
+| fact | `label`, `query`, `field` (show this label instead of the value), `unit` |
+| chart | `id`, `title`, `unit`, `series: [{name, query, label}]` – `label` draws one line per value of this label |
+
+**Units:** `%`, `bps` (bits/s), `bytes`, `s`, `count`, `duration` (seconds as "3 d 4 h"),
+`map:0=green,1=yellow,2=red` (number → text) or any text such as `dB`.
+
+### Alert rules
+
+| Field | Meaning |
+|---|---|
+| `id`, `name` | rule id and display name |
+| `message` | notification text with `{host}`, `{subject}`, `{value}` |
+| `query` | PromQL; the result must keep the labels `tenant`, `site`, `host` (e.g. `max by (tenant, site, host) (…)`) |
+| `subject` | optional label used as subject, e.g. a node or disk |
+| `condition`, `threshold` | `above` or `below` the threshold |
+| `unit` | unit of the threshold/value in messages |
+| `severity` | `info`, `warning` (default), `critical` |
+| `for` | how long the condition must last, e.g. `5m` |
+| `disabled` | `true` = rule is created switched off |
+
+### Dashboards
+
+```yaml
+dashboards:
+  - id: overview
+    title: {en: Routers, de: Router}
+    panels:
+      - {title: Online, type: stat, unit: count, query: "sum(fritzbox_wan_connected)"}
+      - title: Routers
+        type: table
+        width: 2                       # 1 or 2 columns
+        query: max by (tenant, host, model) (fritzbox_info)
+        columns:
+          - {label: Router, field: host}
+          - {label: Model, field: model}
+          - {label: Status, field: value, map: {"1": online, "0": offline}}
+      - title: Download
+        type: chart
+        unit: bps
+        series: [{query: "max by (host) (fritzbox_receive_rate_bps)", label: host}]
+```
+
+Panel types: `stat` (one number), `table` (one row per series; columns are labels or `value`), `chart`.
+
+### Limits
+
+Manifest max. 256 KB, 20 requests, 300 metric definitions, request body 64 KB, response 4 MB, 10,000 series
+per Prometheus request, 10,000 rows per SNMP table, 50 syslog rules. Redirects are not followed; only `http`/`https` URLs are allowed. Central requests cannot
+reach the Ironwatch server and its stack network (see [above](#using-extensions)); HTTP proxies from the
+environment are not used for them.
+
+## Publishing packages
+
+Packages in the official catalog live in [`extensions/`](../../extensions/) of the repository, listed in
+`extensions/index.json`:
+
+```json
+{
+  "ironwatch": 1,
+  "extensions": [
+    {"id": "my-app", "name": {"en": "My App"}, "description": {"en": "…"}, "version": "1.0.0", "category": "service", "file": "my-app.yaml",
+     "sha256": "<SHA-256 of my-app.yaml, hex>"}
+  ]
+}
+```
+
+`file` is relative to `index.json`. A partner can host their own catalog with the same structure (any web
+server or Git hosting) and enter its URL under *Catalog source*. Ironwatch installs a package from a catalog
+only if
+
+- the catalog is fetched via `https://` (redirects must stay on `https://` too),
+- the file lies on the same server as `index.json` (same host and port), and
+- its SHA-256 matches the `sha256` field (`sha256sum my-app.yaml`).
+
+Pull requests with new packages are welcome – the backend tests validate every package in the folder and the
+checksums in `index.json`. After changing a package,
+`IRONWATCH_UPDATE_CATALOG=1 go test -count=1 -p 1 ./internal/extensions ./internal/catalog` (in `backend/`) updates them
+and the copy of the catalog built into Ironwatch.
+
+## Examples
+
+- [avm-fritzbox.yaml](../../extensions/avm-fritzbox.yaml) – SOAP with digest authentication, optional
+  requests, value maps, facts, charts, alerts, a dashboard.
+- [elasticsearch.yaml](../../extensions/elasticsearch.yaml) – JSON, `each` over an object of nodes, labels per
+  node, alerts with subjects.
+- [kibana.yaml](../../extensions/kibana.yaml) – JSON status API, scaling, `rate()` with `$window`.
+- [mediawiki.yaml](../../extensions/mediawiki.yaml) – public JSON API without login, optional basic auth, an
+  `up`-based availability alert.
+- [proxmox-backup-server.yaml](../../extensions/proxmox-backup-server.yaml) – operational monitoring: an info metric
+  whose label is empty unless there is an error, several job lists joined in one alert with `label_replace` and
+  `or`, forecasts and ages compared with `time()`.
+- [veeam-backup.yaml](../../extensions/veeam-backup.yaml) – sign-in with a session token (`collect.login`, OAuth2
+  password grant) and logout, one series per session joined to the newest per job, a forecast from the trend of
+  the free space with `deriv()`, case-insensitive state maps for several API versions.
+- [proxmox-ve.yaml](../../extensions/proxmox-ve.yaml) – API token in a header, `each` over lists, one request per
+  object type, alerts on state changes, a dashboard table.
+- [vmware-vsphere.yaml](../../extensions/vmware-vsphere.yaml) – reads a Prometheus exporter (`format: prometheus`
+  with `include`), states as labels, alerts with `and`/`unless` across states.
+- [rabbitmq.yaml](../../extensions/rabbitmq.yaml) – top-level JSON lists (`each: "$"`), `columns` in the URL for
+  small answers, length of a list with `#`, values only running nodes have (`optional`), alerts with `and` across two
+  metrics.
+- [kafka.yaml](../../extensions/kafka.yaml) – Prometheus exporter, missing series as a signal (partitions without a
+  leader) with `or … * 0`, comparison with the maximum of the last hours (`max_over_time`).
+- [ups-mib.yaml](../../extensions/ups-mib.yaml) – SNMP with the standard settings, table walks per phase, status
+  codes as facts.
+- [apc-ups.yaml](../../extensions/apc-ups.yaml) – SNMP with a vendor MIB, TimeTicks scaled to seconds, syslog rules.
+- [synology-dsm.yaml](../../extensions/synology-dsm.yaml) – SNMP tables of disks and volumes, Counter64 sizes,
+  label filters in queries.
+- [truenas.yaml](../../extensions/truenas.yaml) – bearer token, `each` over a top-level list (`$`), POST requests,
+  `$key`/`$value` of an object, JSON `null` values (skipped).
+- [opnsense.yaml](../../extensions/opnsense.yaml) – basic auth with API key and secret, one `optional` request per
+  privilege, a `text` request with `regex` over a JSON answer (values such as `"1.2 ms"`), `changes()` for failovers.
+- [unifi-network.yaml](../../extensions/unifi-network.yaml) – API key in a header of its own (`headers`), a filter
+  in the URL, reading only the `totalCount` of a list (`limit=1`), several `map`s over the same state field.
+- [mantisbt.yaml](../../extensions/mantisbt.yaml) – operational monitoring: a text request with `regex` and
+  `const` (detects an error page served with HTTP 200), token in the `Authorization` header, an alert on unusual
+  response times with `quantile_over_time`.
+- [snipe-it.yaml](../../extensions/snipe-it.yaml) – bearer token plus `Accept` header, list totals (`total`),
+  dates as `timestamp` and expiry queries with `time()`, `optional` requests for older versions.
+- [nut-ups.yaml](../../extensions/nut-ups.yaml) – `format: nut` with the standard settings, status flags as
+  metrics, a fact computed from two flags.
+- [guacamole.yaml](../../extensions/guacamole.yaml) – sign-in with a form body, the token in a header of its own
+  (`login.header`), logout with `DELETE`, `each` over an object keyed by identifier with `$key`.
+- [step-ca.yaml](../../extensions/step-ca.yaml) – public health endpoint with a `map`, `optional` requests.
+- [gitlab.yaml](../../extensions/gitlab.yaml) – version numbers split into major/minor/patch with nested `regex`
+  groups, compared with a public release list in PromQL; a check that answers HTTP 503 when it fails.
+- [gitea.yaml](../../extensions/gitea.yaml) – one `text` request with a `regex` that reads two differently shaped
+  answers (Gitea and Forgejo), `$value[0]` of an object of lists, an optional bearer token.
+- [keycloak.yaml](../../extensions/keycloak.yaml) – `collect.login` with an OAuth2 client credentials grant,
+  health and Prometheus metrics on a second address without credentials.
+
+### Setting up a FRITZ!Box
+
+1. On the FRITZ!Box, create a dedicated user for monitoring under *System → FRITZ!Box Users* with the right
+   **FRITZ!Box settings**.
+2. *Home Network → Network → Network Settings*: enable **Allow access for applications** (TR-064); for the
+   current transfer rates also **Transmit status information over UPnP**.
+3. In Ironwatch install the *AVM FRITZ!Box* package, *Add device*, choose the collector in the FRITZ!Box's network
+   under *Polled by* (or *Central* if Ironwatch runs in the same network), enter the **IP address or `fritz.box`** as
+   address (the FRITZ!Box rejects other host names as DNS rebinding protection), user and password, then
+   **Test connection**.
+
+### Setting up Proxmox VE
+
+The package reads a Proxmox VE host or a whole cluster through the API: nodes, virtual machines, LXC
+containers and storage – state, CPU, memory, network, disk usage and which guests no backup job covers. The
+host appears as one system (detail page with key figures and charts); all guests are listed in the dashboard
+*Proxmox VMs and containers*. Guests with their own Ironwatch agent additionally appear as systems of their own.
+
+1. On a Proxmox node (shell as root), create a read-only user and an API token:
+
+   ```bash
+   pveum user add ironwatch@pve --comment "Ironwatch monitoring"
+   pveum acl modify / --users ironwatch@pve --roles PVEAuditor
+   pveum user token add ironwatch@pve monitoring --privsep 0
+   ```
+
+   The last command shows the token secret **once**. `PVEAuditor` can read everything but change nothing.
+2. In Ironwatch install the *Proxmox VE* package, *Add device*, enter the address of any node
+   (`https://pve01.example.local:8006`), the token ID `ironwatch@pve!monitoring` and the secret, then
+   **Test connection**. Leave *Accept self-signed certificate* on unless the node has a trusted certificate.
+
+Alerts: *node offline* and *storage almost full* (85 %), *node memory high* (90 %), *VM/container stopped* –
+a guest that ran within the last 24 hours and is stopped now; guests that are always off do not count. *Guest
+without backup* is created switched off – enable it under *Settings → Alert rules* if every guest should be backed
+up.
+
+### Setting up Proxmox Backup Server
+
+The *Proxmox Backup Server* package watches the operation of a PBS, not its content: whether the API answers,
+the datastores (usage, PBS' forecast of when they will be full, errors), failed backups, the age of the last
+backup of every backup group, the last run of garbage collection, verify, sync and prune jobs, and the
+certificate. It polls every 5 minutes.
+
+1. On the PBS (shell as root), create a user without a password and an API token, and give both the role
+   **Audit** (read everything, change nothing). In PBS a token only has the rights that both the user and the
+   token have:
+
+   ```bash
+   proxmox-backup-manager user create ironwatch@pbs --comment "Ironwatch monitoring"
+   proxmox-backup-manager user generate-token ironwatch@pbs monitoring
+   proxmox-backup-manager acl update / Audit --auth-id ironwatch@pbs
+   proxmox-backup-manager acl update / Audit --auth-id 'ironwatch@pbs!monitoring'
+   ```
+
+   `generate-token` shows the secret **once**. In the web UI: *Configuration → Access Control → User
+   Management / API Token / Permissions*.
+2. In Ironwatch, install the *Proxmox Backup Server* package, choose *Add service*, enter the address
+   (`https://pbs.example.local:8007`), the token ID `ironwatch@pbs!monitoring`, the secret and the **datastore**
+   whose backup groups should be checked for their age, then click **Test connection**. Leave *Accept self-signed
+   certificate* on unless PBS has a trusted certificate.
+
+Alerts:
+
+- *PBS unreachable* (critical, after 10 minutes): the API does not answer or refuses the token.
+- *Datastore unavailable* (critical): PBS cannot open a datastore (e.g. the disk or NFS share is missing).
+  Removable datastores that are not mounted do not count.
+- *Datastore almost full* (85 %) and *datastore full soon* (PBS' own forecast says full within 14 days).
+- *Backup failed*: a backup task ended with an error or warnings in the last 24 hours (subject: datastore and
+  group, e.g. `backup01:vm/100`). It covers every namespace and datastore.
+- *Backup too old*: the last backup of a group in the chosen datastore is older than 26 hours. Groups without
+  a backup for 30 days count as retired (e.g. a deleted VM) and no longer alert – remove their old snapshots in
+  PBS. Only the root namespace is checked; for weekly backups, change the threshold under *Settings → Alert
+  rules*.
+- *Job failed*: the last run of garbage collection (`GC <datastore>`) or of a verify, sync or prune job was not
+  `OK` (errors or warnings); it ends with the next good run.
+- *Job overdue*: a scheduled job should have started more than 2 hours ago – the PBS scheduler does not run
+  jobs.
+- *Certificate expiring*: the certificate of the web interface expires within 14 days.
+
+Notes: garbage collection status needs PBS 3.3 or later (`/admin/gc`); older versions show the request *gc* as
+failed, everything else works. Only pull sync jobs are read. A datastore PBS cannot open and a removable datastore
+that is not mounted have no size; the test result shows this as a warning of the request *datastores*. Jobs that
+never ran have no state and are not judged.
+
+### Setting up Veeam Backup & Replication
+
+The *Veeam Backup & Replication* package reads the REST API of the backup server (port 9419, Veeam Backup &
+Replication 12 and 13): the result of the last run of every job, the age of the last successful run per job, the
+repositories (usage, offline, forecast of when they will be full), the backup proxies and the license. It polls
+every 5 minutes; at every poll it signs in with user and password and signs out again afterwards.
+
+1. On the backup server, create a local or domain user for monitoring and give it a role under *Menu → Users and
+   Roles*:
+   - **Backup Viewer** is enough for jobs, sessions, repositories and proxies;
+   - license and version (*server info*) are only readable with **Backup Administrator**. With Backup Viewer these
+     two requests fail in the test result, everything else works.
+
+   Check that the REST API service (*Veeam Backup Server RESTful API*) runs and that port 9419 is reachable from
+   Ironwatch (or from the site collector).
+2. In Ironwatch, install the *Veeam Backup & Replication* package, choose *Add service* and enter the address
+   (`https://vbr.example.local:9419`), user (e.g. `EXAMPLE\ironwatch`) and password. Choose the **REST API
+   version** that fits the server: `1.1-rev0` for 12.0/12.1, `1.2-rev0` for 12.2/12.3 (default), `1.3-rev0` for
+   13. Click **Test connection**. Leave *Accept self-signed certificate* on unless the REST API has a trusted
+   certificate.
+
+Alerts:
+
+- *Backup server unreachable* (critical, after 10 minutes): the REST API does not answer or refuses the login.
+- *Job failed* (critical) and *job with warnings*: the last run of a job ended with an error or with warnings; the
+  alert ends with the next successful run. Disabled jobs are left out. While a job runs, Veeam reports no result.
+- *Backup too old*: the last run with success or warnings of a job ended more than 26 hours ago. Disabled jobs
+  and jobs without a successful run for 30 days (retired, run by hand) are left out; for weekly jobs, change the
+  threshold under *Settings → Alert rules*.
+- *Repository offline* (critical), *repository almost full* (85 %) and *repository full soon*: at the trend of the
+  free space over the last 7 days the repository is full within 14 days.
+- *Proxy offline*: a backup proxy that is not disabled is offline (Veeam Backup & Replication 13 only).
+- *License invalid* (critical), *license expiring* (within 30 days), *support contract expiring* (info) and
+  *license instances used up* (95 % of the licensed instances).
+
+Notes: the age of the last successful run is the newest of two sources – the end of a successful session among
+the last 500 finished job sessions, and the start of the last successful run that Ironwatch saw in the job states
+during the last 30 days. A job that keeps failing therefore still alerts after its last success has left the
+session list (on busy servers 500 sessions may cover less than a day); only a success from before Ironwatch started
+watching the server is unknown, and then the *job failed* alert covers the job. Proxy states
+need API 1.3 (Veeam Backup & Replication 13), the license API 1.2; on older versions these requests fail in the test
+result without marking the server as down. Repository sizes are those Veeam reports (in GB); object storage
+repositories without a capacity are left out of the usage alerts. The package has not been tested against a real
+backup server yet, only against the examples of the official API reference.
+
+### Setting up VMware vSphere
+
+The package shows the ESXi hosts, virtual machines and datastores of a vCenter or a standalone ESXi host:
+connection and power state, CPU, memory and datastore usage. The vCenter (or ESXi host) appears as one system
+(detail page with key figures and charts); all VMs are listed in the dashboard *vSphere VMs*.
+
+vCenter needs a login session and its REST API has hardly any performance data, so Ironwatch does not talk to
+vCenter directly. A small exporter, [govc_exporter](https://github.com/Intrinsec/govc_exporter) (Apache 2.0, image
+`intrinsec/govc-exporter:1.2.0`), logs in with a **read-only user** and publishes the values in Prometheus format,
+and the package reads them. You need one exporter and one device for each vCenter or standalone ESXi host. Do not
+add ESXi hosts that a vCenter manages a second time.
+
+1. **Create a read-only user.**
+   - *vCenter:* in the vSphere Client, go to *Administration → Single Sign On → Users and Groups → vsphere.local*
+     and add a user `ironwatch-monitor`. Then select the vCenter at the top of the inventory, open
+     *Permissions → Add*, choose that user and the role **Read-only**, and tick *Propagate to children*.
+   - *Standalone ESXi (no vCenter):* in the ESXi Host Client, go to *Manage → Security & users → Users* and add a
+     user, then use *Host → Permissions* to give it the role **Read-only**. Or use an SSH shell as root:
+
+     ```bash
+     esxcli system account add -i ironwatch-monitor -d "Ironwatch monitoring" -p '<password>' -c '<password>'
+     esxcli system permission set -i ironwatch-monitor -r ReadOnly
+     ```
+
+   *Read-only* can see the inventory and its state but cannot change or open anything.
+2. **Start the exporter.** Run it wherever vCenter is reachable from.
+   - *In the Ironwatch stack* (vCenter is reachable from the Ironwatch server). In the `deploy` folder, store the
+     password as a secret file. It is never put into `.env` or Git, and only the exporter (user `nobody`, UID
+     65534) can read it:
+
+     ```bash
+     mkdir -p secrets
+     read -rsp 'vCenter password: ' PW; printf '%s' "$PW" > secrets/vsphere-password; unset PW
+     sudo chown 65534 secrets/vsphere-password && sudo chmod 400 secrets/vsphere-password
+     ```
+
+     In `.env`, add the profile and the address and user, then run `docker compose up -d`:
+
+     ```bash
+     COMPOSE_PROFILES=security,vsphere          # or just vsphere
+     VSPHERE_URL=https://vcenter.example.local/sdk
+     VSPHERE_USER=ironwatch-monitor@vsphere.local
+     ```
+
+     The exporter is reachable only inside the stack network, as `http://vsphere-exporter:9752`. This address is
+     on the list of allowed internal targets by default (*Settings → Extensions → Catalog and network access*);
+     if you removed it, add `vsphere-exporter:9752` again.
+     `VSPHERE_INSECURE=false` makes it check the vCenter certificate against the system CAs. By default it
+     accepts the self-signed certificate.
+   - *Next to a site collector* (vCenter is in a customer network). On the collector machine:
+
+     ```bash
+     sudo install -d -m 755 /etc/ironwatch
+     read -rsp 'vCenter password: ' PW; printf '%s' "$PW" | sudo tee /etc/ironwatch/vsphere-password >/dev/null; unset PW
+     sudo chown 65534 /etc/ironwatch/vsphere-password && sudo chmod 400 /etc/ironwatch/vsphere-password
+     docker run -d --name ironwatch-vsphere-exporter --restart unless-stopped -p 127.0.0.1:9752:9752 \
+       -e VC_URL=https://vcenter.example.local/sdk -e VC_USERNAME=ironwatch-monitor@vsphere.local -e VC_INSECURE=true \
+       -v /etc/ironwatch/vsphere-password:/run/secrets/vsphere_password:ro \
+       --entrypoint /bin/sh intrinsec/govc-exporter:1.2.0 -c \
+       'VC_PASSWORD="$(cat /run/secrets/vsphere_password)" && export VC_PASSWORD && exec /bin/govc_exporter --web.disable-exporter-metrics --no-collector.respool --no-collector.spod'
+     ```
+
+     The port is bound to `127.0.0.1` only. The runner uses the host network and reaches the exporter at
+     `http://127.0.0.1:9752`.
+
+   For a standalone ESXi host, use `https://esxi01.example.local/sdk` as the address and the local user (without
+   `@vsphere.local`). `docker logs` for the exporter must not show `Login failure`.
+3. In Ironwatch, install the *VMware vSphere* package and choose *Add service*. Enter the exporter address
+   (`http://vsphere-exporter:9752` with *Polled by* set to *Central*, or `http://127.0.0.1:9752` with the site
+   collector), then click **Test connection**. Every request should be OK and the values should list hosts, VMs
+   and datastores.
+
+Alerts: *ESXi host disconnected* (disconnected or not responding), *VM powered off* (a VM that was powered on
+within the last 24 hours and is off or suspended now; VMs that are always off do not count), *datastore almost
+full* (85 %), *datastore inaccessible*, *ESXi host memory high* (90 %). There is also *exporter cannot read
+vCenter*, which fires on a wrong password, a locked user or missing permissions. Without it, these problems would
+only show as missing values. VM CPU is shown in MHz, as vCenter reports it.
+
+### Setting up RabbitMQ
+
+The package watches a RabbitMQ cluster (3.12 to 4.x) over the HTTP API of the management plugin. It shows memory and
+disk alarms, nodes that are not running, network partitions, file descriptors, and ready and unacknowledged messages
+per queue. It also shows queues without consumers. One device stands for the whole cluster, because every node answers
+for all of them. All queues are listed in the dashboard *RabbitMQ queues*.
+
+Why the management API and not the Prometheus endpoint (`rabbitmq_prometheus`, port 15692)? The Prometheus endpoint
+describes only the node you ask. It knows neither partitions nor nodes that are not running, and it lists single
+queues only through the expensive `/metrics/per-object` endpoint. The management API shows the whole cluster in three
+small requests. Ironwatch reads only the columns the package needs (`columns=…`).
+
+1. **Create a monitoring user.** On one node:
+
+   ```bash
+   rabbitmqctl add_user ironwatch          # prompts for the password, so it stays out of the shell history
+   rabbitmqctl set_user_tags ironwatch monitoring
+   # per virtual host: access without rights – needed so the API lists its queues
+   rabbitmqctl set_permissions --vhost / ironwatch '^$' '^$' '^$'
+   rabbitmqctl set_permissions --vhost billing ironwatch '^$' '^$' '^$'
+   ```
+
+   The tag `monitoring` allows reading node, connection and queue data. The empty permissions (`'^$'` for configure,
+   write and read) let the user **neither publish, consume nor purge** messages, and it cannot create anything. Do not
+   use the administrator or the tag `administrator`. New virtual hosts need the same `set_permissions` line, otherwise
+   their queues are missing.
+2. The management plugin must be enabled (`rabbitmq-plugins enable rabbitmq_management`). Port 15672 (HTTP) or 15671
+   (TLS) must be reachable from the Ironwatch server or the site collector. Prefer TLS, because the password is sent
+   with basic auth.
+3. In Ironwatch, install the package *RabbitMQ* and choose *Add service*. Enter the address of one node, the user and
+   the password, then click **Test connection**. The requests *overview*, *nodes* and *queues* should be OK.
+
+Alerts:
+
+- *Node not running* (2 min, critical).
+- *Memory alarm* and *disk alarm* (critical): RabbitMQ blocks all publishers then.
+- *Network partition* (critical).
+- *Memory near watermark*: 90 % of `vm_memory_high_watermark`.
+- *File descriptors running out*: 80 %.
+- *Queue not available* (critical): down, crashed, or a quorum queue without majority.
+- *Queue backlog*: more than 10,000 ready messages for 15 minutes.
+- *Queue keeps growing*: grew by more than 1,000 messages in an hour and is still growing.
+- *Many unacknowledged messages*: more than 5,000. This usually means a consumer hangs or does not acknowledge.
+- *Queue without consumer*: messages have been waiting for 10 minutes. Empty queues without consumers do not count.
+
+The thresholds for backlog and unacknowledged messages depend on the application. You can adjust them in the alert
+rules.
+
+### Setting up Apache Kafka
+
+Kafka speaks no HTTP, so Ironwatch reads an exporter:
+[kafka_exporter](https://github.com/danielqsj/kafka_exporter) (Apache 2.0, image `danielqsj/kafka-exporter:v1.11.0`).
+It connects to the brokers like an ordinary client and serves the cluster's metadata in the Prometheus format. The
+package shows brokers, under-replicated and offline partitions, the consumer lag per group and topic, and consumer
+groups without members. One exporter and one device stand for one cluster.
+
+Why this way? The JMX exporter runs as a Java agent in every broker. It would need one device per broker, its metric
+names depend on its rules file, and it does not report the consumer lag at all. The REST APIs of Redpanda or Strimzi
+exist only in those environments. kafka_exporter works with any Kafka (ZooKeeper or KRaft, also Redpanda and Amazon
+MSK) and needs read access to metadata only.
+
+**Limits:** kafka_exporter does not know the **active controller** (JMX `ActiveControllerCount`). The package detects
+its consequences instead: partitions without a leader count as *offline*, and a broker that drops out of the cluster
+raises *Broker missing*. To watch the controller itself, you also need the JMX exporter on the controllers. This
+package does not cover that.
+
+1. **Create a read-only user.** This is only needed for clusters with authentication (SASL) and ACLs. Example for
+   SCRAM:
+
+   ```bash
+   kafka-configs.sh --bootstrap-server kafka-1:9093 --command-config admin.properties \
+     --alter --add-config 'SCRAM-SHA-512=[password=<password>]' --entity-type users --entity-name ironwatch
+   for res in "--cluster" "--topic *" "--group *"; do
+     kafka-acls.sh --bootstrap-server kafka-1:9093 --command-config admin.properties \
+       --add --allow-principal User:ironwatch --operation Describe $res
+   done
+   ```
+
+   `Describe` on the cluster, topics and groups is enough for metadata, offsets and lag. The user gets **no** `Read`
+   or `Write`: it can neither read nor write messages, and it cannot change offsets.
+2. **Start the exporter** on a machine that reaches the brokers. The easiest place is next to the site collector:
+
+   ```bash
+   sudo install -d -m 755 /etc/ironwatch
+   read -rsp 'Kafka password: ' PW; printf 'SASL_USER_PASSWORD=%s\n' "$PW" | sudo tee /etc/ironwatch/kafka-exporter.env >/dev/null; unset PW
+   sudo chmod 600 /etc/ironwatch/kafka-exporter.env
+   docker run -d --name ironwatch-kafka-exporter --restart unless-stopped -p 127.0.0.1:9308:9308 \
+     --env-file /etc/ironwatch/kafka-exporter.env danielqsj/kafka-exporter:v1.11.0 \
+     --kafka.server=kafka-1.example.local:9093 --kafka.server=kafka-2.example.local:9093 \
+     --sasl.enabled --sasl.mechanism=scram-sha512 --sasl.username=ironwatch \
+     --tls.enabled --tls.ca-file=/etc/ssl/certs/ca-certificates.crt
+   ```
+
+   Without authentication, leave out the `--sasl.*` options and the env file. Without TLS, leave out the `--tls.*`
+   options. The password is only in the env file, not on the command line or in `ps`. The port is bound to
+   `127.0.0.1` only. The exporter has no login of its own, so do not expose its port to the network. With very many
+   topics, filter with `--topic.exclude` or `--group.exclude`, because one request reads at most 10,000 series
+   (about two per partition).
+3. In Ironwatch, install the package *Apache Kafka* and choose *Add service*. Enter `http://127.0.0.1:9308` with the
+   site collector as *Polled by*, then click **Test connection**. The values should include `kafka_brokers` and
+   `kafka_topic_partitions`. `docker logs ironwatch-kafka-exporter` must not show login errors.
+
+Alerts:
+
+- *Offline partitions* (critical): partitions without a leader. Nobody can write or read them.
+- *Under-replicated partitions*: 10 minutes. Short phases during restarts or reassignments are normal.
+- *Broker missing* (critical): fewer brokers than in the last 6 hours. After an intended reduction, the alert ends
+  6 hours later.
+- *Consumer lag high*: more than 10,000 messages for 15 minutes.
+- *Consumer lag keeps growing*: grew by more than 1,000 messages in an hour and is still growing.
+- *Consumer group without members*: lag, but no consumer. Delete abandoned groups with
+  `kafka-consumer-groups.sh --delete --group <name>`.
+
+### Setting up a UPS
+
+Two packages cover most UPS devices with a network card:
+
+- *UPS (standard UPS-MIB)* for devices that implement RFC 1628 – Eaton, Riello, Socomec, Generex CS141 and the
+  network cards of many other vendors.
+- *APC UPS* for APC / Schneider Electric with a network management card (PowerNet-MIB). It also interprets the
+  card's syslog messages: battery operation, power restored, self-test, battery replacement, logins.
+
+1. On the network card, enable SNMP – preferably SNMPv3 with a read-only user (APC: *Configuration → Network →
+   SNMPv3 → User Profiles* and *Access Control*), otherwise v1/v2c with a read community. Allow access from the
+   collector's address.
+2. For the APC syslog rules: *Configuration → Logs → Syslog*, server = the address of the site collector, port
+   514.
+3. In Ironwatch install the package, *Add device*, choose the collector in the UPS's network under *Polled by*,
+   enter the address, the SNMP version and the community or the v3 user, then **Test connection**.
+
+![UPS detail page](../images/en/ups.png)
+
+Alerts: *UPS on battery* and *battery low* (critical), *low charge* (below 50 % for 5 minutes), *high load*
+(above 80 % for 10 minutes), *UPS alarm* (UPS-MIB: active alarms), *replace battery* and *self-test failed*
+(APC). *Network device not responding* fires when the card does not answer.
+
+### Setting up a UPS with Network UPS Tools
+
+UPS devices without a network card – usually on USB – are managed by [Network UPS Tools](https://networkupstools.org)
+(NUT) on the server they are plugged into; Synology, QNAP, TrueNAS, OPNsense, pfSense and Proxmox hosts with the
+`nut` package run the same server. The *UPS (Network UPS Tools)* package reads one UPS per device over the NUT
+protocol (TCP 3493, read-only, no login): status (on line, on battery, low battery, replace battery, overload),
+charge, runtime, load, input and output voltage, battery voltage and temperature, and model, firmware and driver.
+
+1. Let upsd accept connections from the network: in `upsd.conf` add `LISTEN 0.0.0.0 3493` (or the server's own
+   address) and restart upsd; by default it only listens on localhost. Allow TCP 3493 from the collector's
+   address in the firewall. Reading needs no user in `upsd.users`.
+   - Synology DSM: *Control Panel → Hardware & Power → UPS*, enable *Enable network UPS server* and add the
+     collector's address under *Permitted DiskStation Devices*. The UPS name is `ups`.
+2. Find the UPS name on the NUT server: `upsc -l` (e.g. `ups`); `upsc <name>` shows the values.
+3. In Ironwatch install the package, *Add device*, choose the collector in the server's network under *Polled
+   by*, enter the address of the NUT server and the UPS name, then **Test connection**. A wrong name shows *the
+   NUT server does not know the UPS*, a driver that lost the UPS *DATA-STALE*.
+
+Not every UPS reports every value – an APC Back-UPS, for example, has no output voltage; missing values are left
+out. Alerts: *UPS on battery*, *UPS battery low* and *UPS overloaded* (critical), *Replace UPS battery*, *Short UPS
+runtime* (below 10 minutes for 2 minutes) and *High UPS load* (above 80 % for 10 minutes). *Network device not
+responding* fires when the NUT server does not answer.
+
+### Setting up a Synology NAS
+
+The *Synology DSM* package reads DSM 6 and 7 over SNMP: system, power supply and fans, temperature, every disk
+(state, health on DSM 7, temperature, bad sectors, remaining life of SSDs), storage pools and volumes (state,
+usage, forecast until full, running data scrubbing), CPU, memory, network and whether a DSM update is available.
+Snapshots, replication and the time of the last data scrubbing are not in Synology's SNMP MIBs; the DSM web API
+would need a session ID in the URL, which packages do not support for security reasons.
+
+1. In DSM, open *Control Panel → Terminal & SNMP → SNMP* and enable the SNMP service – preferably **SNMPv3** with a
+   user, authentication (SHA) and privacy (AES), otherwise SNMPv1/v2c with a community other than `public`.
+2. If the DSM firewall is on, allow UDP port 161 from the collector's address.
+3. In Ironwatch, install the *Synology DSM* package, choose *Add device*, select the collector in the NAS's network
+   under *Polled by*, enter the address, the SNMP version and the community or the v3 user, then click
+   **Test connection**. On DSM 6, the request *disk_health* reports a warning because the value only exists on
+   DSM 7.
+
+![Synology NAS detail page](../images/en/synology.png)
+
+Alerts: *system failure*, *power supply failed*, *volume degraded or crashed* and *disk failed* (critical),
+*disk health critical* (DSM 7: critical or failing), *fan failed*, *volume almost full* (85 % for 15 minutes),
+*volume full soon* (full in less than 14 days at the growth of the last 3 days; only after 12 hours of data),
+*new bad sectors* (increase within 24 hours), *SSD worn out* (DSM 7: less than 10 % life left), *system temperature
+high* (60 °C for 10 minutes), *disk temperature high* (55 °C for 10 minutes) and *DSM update available* (info). Usage is shown for volumes only:
+the free space of a storage pool is the space not yet given to volumes, which is usually close to zero.
+
+### Setting up TrueNAS
+
+The *TrueNAS* package reads TrueNAS SCALE (and CORE) through the REST API: pools (state, health, usage, forecast
+until full, last scrub or resilver with its error count), disks and their temperature, periodic snapshot,
+replication and cloud sync tasks (state of the last run), the alerts TrueNAS shows itself, memory, load and
+available updates.
+
+1. In TrueNAS, create an API key: user menu (top right) → *API Keys* → *Add*. Since TrueNAS 24.04 you can create
+   the key for a user with the role *Read-only administrator*; older versions only offer keys with full access.
+   Copy the key – TrueNAS shows it only once.
+2. In Ironwatch, install the *TrueNAS* package, choose *Add device*, enter the address (`https://truenas.example.local`)
+   and the key, then click **Test connection**. Leave *Accept self-signed certificate* on unless TrueNAS has a
+   trusted certificate.
+
+![TrueNAS detail page](../images/en/truenas.png)
+
+Alerts: *pool degraded or offline* and *critical TrueNAS alert* (active, not dismissed messages of level critical,
+alert or emergency in the TrueNAS web UI) are critical. Further *pool almost full* (80 % for 15 minutes, the level
+at which ZFS performance drops), *pool full soon* (full in less than 14 days at the growth of the last 3 days; only
+after 12 hours of data), *scrub found errors*, *no scrub for a long time* (last scrub older than 45 days; TrueNAS
+scrubs every 35 days by default), *snapshot task failed*, *replication failed* and *cloud sync failed* (enabled
+tasks only), *TrueNAS alert* (levels warning and error), *disk temperature high* (55 °C) and *TrueNAS update
+available* (info). A pool that was never scrubbed or whose last scan was a resilver has no scrub date and does not
+fire *no scrub for a long time*. TrueNAS reports SMART errors itself; they arrive as *TrueNAS alert*. TrueNAS 25.04 marks the REST API as
+deprecated in favour of a WebSocket API; the package works as long as TrueNAS still offers it.
+
+### Setting up OPNsense
+
+The *OPNsense* package watches the operation of an OPNsense firewall through its REST API: gateways (down, latency,
+packet loss), enabled services, available firmware updates, CPU, memory, disk, state table, CARP, VPN tunnels
+(IPsec, WireGuard, OpenVPN) and interfaces (link, errors, traffic). It was built against OPNsense 25.7.
+
+1. Create a group for monitoring in *System → Access → Groups* with only the privileges below and a user in it
+   (*System → Access → Users*, no shell, a long random password). Required: **Lobby: Dashboard** (system,
+   updates, memory, disk, state table) and **System: Gateways**. Optional, each for one request: **Status:
+   Services**, **Reporting: Traffic** (interfaces), **Interfaces: Virtual IPs: Status** (CARP), **Status: IPsec**,
+   **VPN: WireGuard: Status**, **Status: OpenVPN** and **Diagnostics: System Activity** (CPU). A request without its
+   privilege fails with *login refused* in the test result; the device stays up.
+   OPNsense has no read-only variant of some privileges: *System: Gateways* also allows changing gateways,
+   *Status: Services* and *Status: OpenVPN* allow starting and stopping services, *VPN: WireGuard: Status* allows
+   reloading WireGuard. Leave out what you do not need.
+2. In the user's settings, create an **API key** (*API keys → +*); OPNsense downloads a file with `key` and `secret`.
+   Keep the user's language on the default (English): the update state is read from a text of the dashboard.
+3. In Ironwatch, install the *OPNsense* package, choose *Add device*, enter the address of the web interface
+   (`https://fw01.example.local`, with port if the GUI does not use 443), the key and the secret, then click
+   **Test connection**. Leave *Accept self-signed certificate* on unless the firewall has a trusted certificate.
+   The web interface only listens on the interfaces allowed under *System → Settings → Administration*; allow the
+   collector's address there and in the firewall rules.
+
+Alerts: *gateway down* (critical, 2 minutes; *force down* set by an administrator does not count), *gateway latency
+or packet loss* (the gateway is above the thresholds configured for it in OPNsense, 5 minutes), *service stopped*,
+*state table almost full* (80 %), *disk almost full* (85 %), *memory high* (90 % without the ZFS cache), *CPU high*
+(90 % for 15 minutes), *CARP role changed* (failover), *CARP demoted* (not in maintenance mode), *IPsec tunnel down*
+and *OpenVPN client connection down* (connected within the last 24 hours), *interface link down* (had a link within
+24 hours), *interface errors* (more than 10 in 15 minutes) and *update available* (info). *WireGuard peer offline* is
+created switched off, because road-warrior peers go offline all the time; switch it on for site-to-site peers with
+a keepalive. *Network device not responding* fires when the API does not answer.
+
+The update state is the result of the last update check (the dashboard or *System → Firmware → Status → Check for
+updates*); Ironwatch does not start a check itself. The request *zfs_arc* reports a warning on installations with
+UFS, because only ZFS has the ARC cache. Gateways without monitoring (*Disable Gateway Monitoring*) report no
+latency; if no gateway is monitored, the request *gateway_quality* shows a warning.
+
+### Setting up pfSense
+
+pfSense has no REST API without an additional package, so the *pfSense* package uses SNMP with the modules of the
+built-in SNMP daemon: packet filter running, state table, CPU, file systems, uptime and interfaces (link, errors,
+traffic). Gateways, VPN tunnels, CARP and updates are not available over SNMP; use the notifications of pfSense
+itself for those.
+
+1. In pfSense, open *Services → SNMP*, enable the SNMP daemon, set a read community other than `public` and bind it
+   to the interface the collector reaches (*Interface Binding*). Under *Modules*, keep **MibII**, **PF** and
+   **Host Resources** enabled. The pfSense daemon only offers SNMPv1/v2c.
+2. Allow UDP port 161 from the collector's address in the firewall rules of that interface.
+3. In Ironwatch, install the *pfSense* package, choose *Add device*, select the collector in the firewall's network
+   under *Polled by*, enter the address, version `2c` and the community, then click **Test connection**.
+
+Alerts: *packet filter disabled* (critical), *state table almost full* (80 %), *CPU high* (90 % for 15 minutes),
+*disk almost full* (85 %), *interface link down* (had a link within 24 hours), *interface errors* (more than 10 in
+15 minutes) and *pfSense restarted* (info). Memory is not shown: the SNMP daemon counts it in a way that does not
+say how much is really free. *Network device not responding* fires when the firewall does not answer SNMP.
+
+### Setting up UniFi Network
+
+The *UniFi Network* package watches one site of the UniFi Network application over the official Network API with
+an API key: devices offline, disconnected or stuck, available firmware updates, clients (total, wireless, wired),
+devices waiting for adoption and – when configured – uptime, CPU, memory and WAN throughput of the gateway. WAN and
+internet status, the provider and internet latency come from the site health of the classic controller API (see
+below). It is based on the API description of Network 11.0 on developer.ui.com; the API exists from Network 9.0.
+Create one instance per site.
+
+1. In the Network application, open *Settings → Control Plane → Integrations*, create an **API key** and copy it
+   (it is shown only once). The key has the permissions of the account that creates it, and the API can also change
+   settings – treat the key like a password.
+2. Find the **site ID**: the API knows sites only by their UUID. The easiest way, from a computer in the console's
+   network:
+
+   ```sh
+   curl -k -H "X-API-KEY: <key>" https://192.168.1.1/proxy/network/integration/v1/sites
+   ```
+
+   The answer lists `id` (the site ID) and `internalReference` (the internal name; the first site is called
+   `default`) of each site. After the first poll Ironwatch also shows all sites of the console as the metric
+   `unifi_site_info`.
+3. Optionally find the **gateway device ID** (`…/integration/v1/sites/<site ID>/devices`, field `id` of the device
+   with `"gateway"` in `features`). Without it, uptime, CPU, memory and throughput of the gateway are missing; the
+   *gateway* request then reports HTTP 404 in the test result while the device stays reachable.
+4. In Ironwatch, install the *UniFi Network* package, choose *Add device*, select the collector in the console's
+   network under *Polled by* and enter the address **with the path `/proxy/network`**
+   (`https://udm.example.local/proxy/network`), the API key, site ID, internal site name and, if you have it, the
+   gateway ID; then click **Test connection**. Keep *Accept self-signed certificate* switched on as long as the
+   console has no trusted certificate.
+
+Alerts: *device offline* and *device disconnected* (connection to the console interrupted or isolated, 5 minutes
+each), *device stuck* (updating, provisioning or adopting for 30 minutes), *firmware update available* (info, per
+device), *WAN down* and *internet unreachable* (critical, 2 minutes), *WAN or internet degraded* (warning of the
+console, 15 minutes), *internet latency high* (above 100 ms for 15 minutes), *gateway restarted* (info), *gateway
+CPU high* and *gateway memory high* (90 % for 15 minutes). *Clients dropped sharply* (more than 50 % fewer than in
+the last hour, from 10 clients on) is created switched off because in offices the number falls this way every
+evening. *Network device not responding* fires when the API does not answer.
+
+Notes:
+
+- **Login:** the package only uses the API key in the `X-API-KEY` header. The classic login with user and password
+  (`/api/auth/login`) needs a session cookie and a CSRF token from the login answer, but the package engine sends
+  every request on its own and keeps no session. Network versions before 9.0 and installations without an API key
+  are therefore not supported.
+- **WAN and internet:** the official API has no WAN status. The *health* and *health_wan* requests therefore read
+  `/api/s/<internal site name>/stat/health` of the classic API, which UniFi OS consoles also answer with the API key.
+  Ubiquiti does not document this endpoint; it may change with any Network version. If it does not answer, only
+  WAN, internet, provider and latency are missing. Without a UniFi gateway there is no WAN status.
+- **Self-hosted Network application** (without UniFi OS): enter the address without `/proxy/network`, e.g.
+  `https://unifi.example.local:8443`. This variant has not been checked against real installations.
+- **Through the cloud** (UniFi Connector, no VPN): enter
+  `https://api.ui.com/v1/connector/consoles/<console ID>/proxy/network` as the address with an API key from
+  unifi.ui.com and choose the central collector; according to Ubiquiti this needs console firmware 5.0.3 or later.
+  Not checked, nor whether the connector passes on the classic site health.
+- **Limits:** the device list is read with up to 200 devices per site. The official API does not provide clients
+  per SSID or the uptime of individual access points and switches without one request per device; the package shows
+  clients per site by kind (wireless, wired) and the uptime of the gateway. *Pending adoption* counts all sites of
+  the console.
+
+### Setting up Mantis Bug Tracker
+
+The *Mantis Bug Tracker* package watches the operation of MantisBT 2.x, not its content: it reads no issues. Every
+minute it checks
+
+- the **web interface**: the login page (`login_page.php`) must show the login form. An error page – such as
+  *APPLICATION ERROR* without a database connection, which MantisBT delivers with HTTP 200 – counts as a failure;
+- the **REST API** with the API token (`/api/rest/users/me`, reads the account from the database);
+- the **response time** of both requests together, compared with the median of the last 24 hours.
+
+1. In MantisBT, create a dedicated account under *Manage → Users → Create New Account*, e.g. `ironwatch`, with
+   access level **viewer** and the option *Protected* (the account cannot change its own settings). It does not
+   need access to any project.
+2. Log in as this account and create a token under *My Account → API Tokens*. Copy it – MantisBT shows it only
+   once. The REST API must be enabled (the default, `$g_webservice_rest_enabled = ON`).
+3. In Ironwatch, install the *Mantis Bug Tracker* package, choose *Add device*, enter the address of the
+   installation (`https://bugs.example.com` or `https://www.example.com/mantisbt`) and the token, then click
+   **Test connection**.
+
+Alerts:
+
+- *Mantis not working* (critical, after 3 minutes): web interface without login form, REST API unreachable or
+  token refused.
+- *Mantis fails intermittently* (warning): more than two failed checks within an hour, even if none lasts long
+  enough for the alert above.
+- *Mantis unusually slow* (warning, after 10 minutes): at least three times slower than the median of the last 24
+  hours and above 0.5 s.
+- *Mantis slow* (warning, after 5 minutes): above 5 s.
+
+The web server and database behind it are watched by the agent on the Mantis server (modules *Apache* or *nginx*
+and *MySQL/MariaDB*, see [Connecting](connecting.md)).
+
+Up to version 1.x the package counted open issues per project and severity. If you need that, upload version
+1.0.0 from the Git history as your own package.
+
+### Setting up Snipe-IT
+
+The *Snipe-IT* package reads the asset management [Snipe-IT](https://snipeitapp.com) through its REST API: assets in
+total, deployed, ready to deploy, pending, undeployable and archived (per status label), audits due and overdue,
+licenses with their seats and expiry dates, and assets whose warranty ends soon.
+
+1. In Snipe-IT, create a **dedicated user** for monitoring (*People → Create New*), e.g. `ironwatch`, with
+   *Login enabled* switched on and no group. Under *Permissions* allow only:
+   - *View Assets*, *View Licenses* and *View Status Labels* (everything the package reads),
+   - under *User Self Accounts*: *Manage API Tokens* (`self.api`), so that the user may create a token.
+
+   Leave all other permissions on *Deny*, in particular *Super User*, *Admin Access* and *Manage License Keys* – the
+   package does not need product keys. With *Full Multiple Companies Support* enabled, the user only counts what its
+   company may see.
+2. Log in as this user, open the user menu (top right) → *Manage API keys*, create a new token named e.g.
+   `Ironwatch` and copy it – Snipe-IT shows it only once. The page also shows how long tokens are valid
+   (`API_TOKEN_EXPIRATION_YEARS`). Administrators can instead create the token on the command line:
+   `php artisan snipeit:make-api-key --user_id=<ID> --name=Ironwatch`.
+3. In Ironwatch, install the *Snipe-IT* package, choose *Add service*, enter the address of Snipe-IT (its `APP_URL`,
+   e.g. `https://assets.example.com`) and the token, then click **Test connection**. A token without enough rights
+   shows *HTTP 403 – login refused* for the request concerned.
+
+The package polls every 5 minutes. Expiry dates (licenses, warranties) are compared with the current time in the
+queries, so the counts update without a new poll. Notes:
+
+- **Warranties:** Snipe-IT computes the end of a warranty from the purchase date and the warranty months and cannot
+  filter by it. The package therefore reads the 500 most recently purchased assets (the API maximum per page) and
+  takes the warranty end of each; in larger inventories older purchases are not considered – their warranty has
+  usually ended already. Archived assets count only if Snipe-IT shows them in the asset list (*Settings → General*,
+  *Archived Assets*).
+- **Licenses:** expiring and expired licenses are counted from the expiry date. Snipe-IT 8.3.2 and later lists
+  expired licenses separately (`status=inactive`); the package reads both lists, so older versions work as well. Up
+  to 500 licenses are read.
+- **Audits:** *due* means the next audit date lies within the *audit warning days* of the Snipe-IT settings
+  (*Settings → Notifications*, *Audit Warning Threshold*), *overdue* that it has passed.
+
+Alerts: *Snipe-IT unreachable* (critical, also when the token is refused), *License expiring* (expires within 30
+days), *License expired* (expired within the last 30 days – older licenses are history), *Audits overdue* (at least
+one asset for an hour) and *Warranty expiring* (info, within 30 days, created switched off). The thresholds (days)
+can be changed under *Settings → Alert rules*. The dashboard *Snipe-IT expiries* lists licenses and warranties that
+end within 90 days across all Snipe-IT instances.
+
+**Older versions:** the package works with Snipe-IT 5.x as well (tested with 5.1.5). Two things need 6.4 or later:
+audits (due/overdue – before 6.4 Snipe-IT has no such API routes, so the audit facts stay empty and the alert *Audits
+overdue* does not fire) and the version fact (`/api/v1/version`). Licenses, assets and warranties are complete.
+
+### Setting up step-ca
+
+The *step-ca* package watches a [smallstep step-ca](https://smallstep.com/docs/step-ca/) certificate authority over
+its HTTPS API: `/health`, the version and the provisioners. These endpoints need no login.
+
+1. In Ironwatch install the package, *Add service* and enter the address of the CA with the port from
+   `"address"` in `ca.json`, e.g. `https://ca.example.local:9000`.
+2. Leave *Accept certificate of the own CA* on: step-ca serves a certificate issued by its own root, which
+   Ironwatch does not trust otherwise. Then **Test connection**.
+
+Alerts: *step-ca unreachable* and *step-ca not healthy* (critical). The expiry of the root and intermediate
+certificates is not shown: step-ca hands them out only as PEM, which the request engine does not read, and the
+open-source step-ca has no metrics endpoint.
+
+### Setting up Apache Guacamole
+
+The *Apache Guacamole* package reads the REST API of a [Guacamole](https://guacamole.apache.org) gateway: whether it
+answers and signs in, and the active remote desktop connections with user and connection. Ironwatch signs in at
+every poll (`POST /api/tokens`), sends the token in the header `Guacamole-Token` and ends the session afterwards
+(`DELETE /api/session`), so no sessions pile up.
+
+1. In Guacamole create a user for the monitoring in the database authentication (*Settings → Users → New User*),
+   e.g. `ironwatch`, with a password and without two-factor authentication. Only with the permission *Administer
+   system* does Guacamole list all active connections; without it the list is incomplete. Guacamole has no
+   read-only administrator role, so keep the password in Ironwatch only.
+2. In Ironwatch install the package, *Add service*, enter the address of the web application (e.g.
+   `https://remote.example.local/guacamole`), user, password and the database back end (`postgresql`, `mysql` or
+   `sqlserver`), then **Test connection**.
+
+Alert: *Guacamole unreachable* (critical, also when the login is refused). The facts show active connections,
+active users and the longest running connection.
+
+### Setting up GitLab
+
+The *GitLab* package watches the operation of a self-managed GitLab (Omnibus, Docker or Helm, CE or EE) every two
+minutes:
+
+- **Readiness** (`/-/readiness?all=1`): Rails, database, Redis and Gitaly. A failing check (HTTP 503) makes GitLab
+  count as down.
+- **Version** and **available updates**: the installed version (`/api/v4/version`) is compared with the released
+  versions on gitlab.com (tags of `gitlab-org/gitlab`, public, without a token).
+- **CI/CD runners** of the whole instance: online, offline, stale.
+- **Sidekiq**: latency and backlog per queue, running processes, enqueued and dead jobs.
+
+1. **Allow Ironwatch to call the health check.** GitLab answers `/-/readiness` only from addresses in its monitoring
+   allowlist (by default only localhost; other addresses get HTTP 404). Add the address Ironwatch polls from – the
+   Ironwatch server, or the site collector chosen under *Polled by* – to `/etc/gitlab/gitlab.rb` and run
+   `gitlab-ctl reconfigure`:
+
+   ```ruby
+   gitlab_rails['monitoring_whitelist'] = ['127.0.0.0/8', '::1/128', '192.0.2.10/32']
+   ```
+
+   Helm chart: `gitlab.webservice.monitoring.ipWhitelist`; Docker: the same line in `GITLAB_OMNIBUS_CONFIG`.
+2. **Create a token.** Use a dedicated account, e.g. `ironwatch`, and create a personal access token under
+   *User settings → Access tokens* with **only the scope `read_api`** and an expiry date. Which rights the account
+   needs depends on what you want to see:
+
+   | Account | Readiness, version, updates | Runners | Sidekiq |
+   |---|---|---|---|
+   | normal user | yes | – | – |
+   | auditor (GitLab EE) | yes | yes | – |
+   | administrator | yes | yes | yes |
+
+   With **Admin Mode** switched on (*Admin → Settings → General → Sign-in restrictions*), an administrator's token also
+   needs the scope `admin_mode`. `read_api` only reads: the token can neither change settings nor push code. Requests
+   the token may not make fail as *optional* with HTTP 403 and do not make GitLab count as down.
+3. In Ironwatch, install the *GitLab* package, choose *Add service*, enter the `external_url` of GitLab and the token,
+   then click **Test connection**.
+
+**Update check:** the setting *Release list for update checks* points to
+`https://gitlab.com/api/v4/projects/gitlab-org%2Fgitlab/repository/tags` (the 50 newest versions; release candidates
+are skipped). Empty it if Ironwatch or the collector may not reach the internet – then only that request fails. The
+comparison uses version numbers only, which are the same for CE and EE.
+
+**Certificate:** the package does not read the expiry of the GitLab certificate. Add a *Website (HTTP/HTTPS)* check
+for the GitLab address (see [Connecting systems](connecting.md)); it reports the days until the certificate expires
+and alerts with the rule *Certificate expiring*.
+
+Alerts:
+
+- *GitLab not ready* (critical, after 5 minutes): no answer, a readiness check fails, or the token is refused.
+- *GitLab patch release available* (warning, after 1 hour): a newer patch release of the installed minor version
+  exists, e.g. 17.5.2 for 17.5.1. GitLab publishes security fixes as patch releases.
+- *GitLab version no longer maintained* (warning): there are three or more newer minor versions; GitLab backports
+  security fixes only to the current and the two previous ones.
+- *GitLab update available* (info, switched off): any newer minor version – GitLab releases one every month.
+- *GitLab runner offline* (warning, after 15 minutes): a runner that is not paused has not contacted GitLab for
+  more than two hours. Stale runners (not seen for months) only appear in the facts.
+- *GitLab Sidekiq queue delayed* (warning): jobs of a queue have waited longer than 5 minutes for 10 minutes.
+- *GitLab Sidekiq not running* (critical, after 5 minutes): no Sidekiq process – mails, pipelines and webhooks stand
+  still.
+- *GitLab Sidekiq jobs failing* (warning): more than 10 jobs died within an hour (all retries used up).
+
+Up to 100 runners are read. The server itself (CPU, disks, PostgreSQL) is watched by the agent on the GitLab host.
+
+### Setting up Gitea and Forgejo
+
+The *Gitea / Forgejo* package works with both, because Forgejo keeps the API of Gitea. Every minute it reads
+
+- the **health check** `/api/healthz` (database and cache, Gitea 1.17 and later): *fail* (HTTP 424) makes the server
+  count as down, *warn* is reported separately;
+- the **version** (`/api/v1/version`, for Forgejo e.g. `11.0.1+gitea-1.22.0`);
+- the **Actions runners** of the whole server: online, offline and busy. This needs Gitea 1.24 or Forgejo 15 and an
+  administrator token; older versions answer HTTP 404 – the request is optional;
+- with the metrics endpoint switched on: users, repositories, organisations, open and closed issues.
+
+1. Health and version need no token. For the runners, sign in as a **site administrator** (a dedicated account,
+   e.g. `ironwatch`) and create a token under *Settings → Applications → Generate new token* with the single scope
+   **`read:admin`** set to *Read* and all other scopes on *No access*. The token can read administrative lists but
+   change nothing.
+2. Optional – metrics: in `app.ini` set
+
+   ```ini
+   [metrics]
+   ENABLED = true
+   TOKEN = <a long random value>
+   ```
+
+   and restart Gitea/Forgejo. Without `TOKEN` the endpoint is public; with it, enter the value as *Metrics token*.
+3. In Ironwatch, install the *Gitea / Forgejo* package, choose *Add service*, enter the `ROOT_URL` and the tokens,
+   then click **Test connection**.
+
+Alerts: *Gitea/Forgejo unhealthy* (critical, after 3 minutes – no answer or a failed check), *health warning*
+(warning, after 10 minutes), *runner offline* (warning, after 15 minutes) and *runners all busy* (info: every online
+runner has been running a job for 30 minutes, so new jobs wait). Up to 50 runners are read. For the certificate, add a
+*Website (HTTP/HTTPS)* check as described for GitLab.
+
+### Setting up Keycloak
+
+The *Keycloak* package watches Keycloak 25 and later (the Quarkus distribution with the management interface on port
+9000). Every minute it reads
+
+- the **readiness** `/health/ready` on the management port: database connections, cluster, shutdown. *DOWN*
+  (HTTP 503) makes Keycloak count as down;
+- the **user event metrics** on the management port: successful and failed logins per realm, client and reason
+  (`invalid_user_credentials`, `user_not_found`, `user_temporarily_disabled` …), plus waiting database connections
+  and Java heap;
+- through the **admin API** with a service account: whether **brute-force detection** is switched on, whether events
+  are stored in the realm, and the **version**.
+
+1. **Switch on health and metrics** (options of `kc.sh start` or environment variables `KC_…`):
+
+   ```
+   --health-enabled=true --metrics-enabled=true --event-metrics-user-enabled=true
+   ```
+
+   User event metrics exist from Keycloak 26.2 (in 26.1 as the preview feature `user-event-metrics`). Without them
+   everything else works; only the failed logins stay empty. Ironwatch (or the collector) must reach port 9000; do not
+   publish that port to the internet.
+2. **Create a service account** in the realm you want to watch: *Clients → Create client*, client ID `ironwatch`,
+   *Client authentication* on, under *Authentication flow* only **Service accounts roles** (switch off *Standard
+   flow* and *Direct access grants*). In the client's tab *Service accounts roles* choose *Assign role → Filter by
+   clients* and add **`realm-management` → `view-realm`** – nothing else. Copy the secret from the tab *Credentials*.
+3. In Ironwatch, install the *Keycloak* package, choose *Add service* and enter the public address, the management
+   interface (e.g. `https://sso.example.com:9000`), the realm, client ID and secret, then click **Test connection**.
+   For several realms add one service per realm.
+
+**Version:** Keycloak shows its version only to some accounts: up to 26.3 to every service account with an admin
+role, in 26.4 only in the master realm, from 26.5 only with `manage-realm` (or in the master realm). Ironwatch does not
+ask for `manage-realm`, because that role may change the realm. Without it the version fact stays empty; everything
+else works.
+
+**Locked users:** Keycloak has no public API that lists the users locked by brute-force detection, so the package
+reports the failed logins and whether detection is on, not individual users.
+
+Alerts:
+
+- *Keycloak not ready* (critical, after 3 minutes): readiness DOWN, management port unreachable or the service
+  account refused.
+- *Keycloak many failed logins* (warning): more than 50 failed logins in a realm within 15 minutes – a password
+  guessing attack, or a client with old credentials. Adjust the threshold to the size of the realm.
+- *Keycloak brute-force protection off* (warning, after 1 hour): *Realm settings → Security defenses → Brute force
+  detection* is switched off.
+- *Keycloak waiting for database connections* (warning, after 5 minutes): requests wait for a free connection – the
+  pool (`db-pool-max-size`) is too small or the database is slow.
+- *Keycloak restarted* (info).
+
+For the certificate of the public address, add a *Website (HTTP/HTTPS)* check.

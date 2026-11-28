@@ -1,0 +1,5 @@
+[
+  {"disk_free":48731521024,"disk_free_alarm":false,"disk_free_limit":50000000,"fd_total":1048576,"fd_used":87,"mem_alarm":false,"mem_limit":3301230182,"mem_used":171376640,"name":"rabbit@rabbit01","partitions":[],"proc_total":1048576,"proc_used":612,"running":true,"sockets_total":943629,"sockets_used":0,"type":"disc","uptime":1209600123},
+  {"disk_free":46113492992,"disk_free_alarm":false,"disk_free_limit":50000000,"fd_total":1024,"fd_used":901,"mem_alarm":true,"mem_limit":3301230182,"mem_used":3422552064,"name":"rabbit@rabbit02","partitions":["rabbit@rabbit01"],"proc_total":1048576,"proc_used":587,"running":true,"sockets_total":829,"sockets_used":5,"type":"disc","uptime":86400000},
+  {"name":"rabbit@rabbit03","type":"disc","running":false}
+]

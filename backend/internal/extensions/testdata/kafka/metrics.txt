@@ -1,0 +1,69 @@
+# HELP go_goroutines Number of goroutines that currently exist.
+# TYPE go_goroutines gauge
+go_goroutines 41
+# HELP kafka_broker_info Information about the Kafka Broker.
+# TYPE kafka_broker_info gauge
+kafka_broker_info{address="kafka-1.example.local:9092",id="1"} 1
+kafka_broker_info{address="kafka-2.example.local:9092",id="2"} 1
+# HELP kafka_brokers Number of Brokers in the Kafka Cluster.
+# TYPE kafka_brokers gauge
+kafka_brokers 2
+# HELP kafka_consumergroup_current_offset Current Offset of a ConsumerGroup at Topic/Partition
+# TYPE kafka_consumergroup_current_offset gauge
+kafka_consumergroup_current_offset{consumergroup="billing-service",partition="0",topic="orders"} 182340
+kafka_consumergroup_current_offset{consumergroup="billing-service",partition="1",topic="orders"} 181002
+kafka_consumergroup_current_offset{consumergroup="billing-service",partition="2",topic="orders"} 183117
+# HELP kafka_consumergroup_lag Current Approximate Lag of a ConsumerGroup at Topic/Partition
+# TYPE kafka_consumergroup_lag gauge
+kafka_consumergroup_lag{consumergroup="billing-service",partition="0",topic="orders"} 3
+kafka_consumergroup_lag{consumergroup="billing-service",partition="1",topic="orders"} 0
+kafka_consumergroup_lag{consumergroup="billing-service",partition="2",topic="orders"} 2
+kafka_consumergroup_lag{consumergroup="search-indexer",partition="0",topic="orders"} 12000
+kafka_consumergroup_lag{consumergroup="search-indexer",partition="1",topic="orders"} 11873
+# HELP kafka_consumergroup_lag_sum Current Approximate Lag of a ConsumerGroup at Topic for all partitions
+# TYPE kafka_consumergroup_lag_sum gauge
+kafka_consumergroup_lag_sum{consumergroup="billing-service",topic="orders"} 5
+kafka_consumergroup_lag_sum{consumergroup="search-indexer",topic="orders"} 35995
+kafka_consumergroup_lag_sum{consumergroup="search-indexer",topic="payments"} 0
+# HELP kafka_consumergroup_members Amount of members in a consumer group
+# TYPE kafka_consumergroup_members gauge
+kafka_consumergroup_members{consumergroup="billing-service"} 3
+kafka_consumergroup_members{consumergroup="search-indexer"} 0
+# HELP kafka_topic_partition_current_offset Current Offset of a Broker at Topic/Partition
+# TYPE kafka_topic_partition_current_offset gauge
+kafka_topic_partition_current_offset{partition="0",topic="orders"} 182343
+# HELP kafka_topic_partition_in_sync_replica Number of In-Sync Replicas for this Topic/Partition
+# TYPE kafka_topic_partition_in_sync_replica gauge
+kafka_topic_partition_in_sync_replica{partition="0",topic="orders"} 2
+kafka_topic_partition_in_sync_replica{partition="1",topic="orders"} 1
+kafka_topic_partition_in_sync_replica{partition="2",topic="orders"} 2
+kafka_topic_partition_in_sync_replica{partition="0",topic="payments"} 1
+kafka_topic_partition_in_sync_replica{partition="1",topic="payments"} 1
+# HELP kafka_topic_partition_leader Leader Broker ID of this Topic/Partition
+# TYPE kafka_topic_partition_leader gauge
+kafka_topic_partition_leader{partition="0",topic="orders"} 1
+kafka_topic_partition_leader{partition="1",topic="orders"} 2
+kafka_topic_partition_leader{partition="2",topic="orders"} 1
+kafka_topic_partition_leader{partition="0",topic="payments"} 2
+# HELP kafka_topic_partition_leader_is_preferred 1 if Topic/Partition is using the Preferred Broker
+# TYPE kafka_topic_partition_leader_is_preferred gauge
+kafka_topic_partition_leader_is_preferred{partition="0",topic="orders"} 1
+kafka_topic_partition_leader_is_preferred{partition="1",topic="payments"} 0
+# HELP kafka_topic_partition_replicas Number of Replicas for this Topic/Partition
+# TYPE kafka_topic_partition_replicas gauge
+kafka_topic_partition_replicas{partition="0",topic="orders"} 2
+kafka_topic_partition_replicas{partition="1",topic="orders"} 2
+kafka_topic_partition_replicas{partition="2",topic="orders"} 2
+kafka_topic_partition_replicas{partition="0",topic="payments"} 2
+kafka_topic_partition_replicas{partition="1",topic="payments"} 2
+# HELP kafka_topic_partition_under_replicated_partition 1 if Topic/Partition is under Replicated
+# TYPE kafka_topic_partition_under_replicated_partition gauge
+kafka_topic_partition_under_replicated_partition{partition="0",topic="orders"} 0
+kafka_topic_partition_under_replicated_partition{partition="1",topic="orders"} 1
+kafka_topic_partition_under_replicated_partition{partition="2",topic="orders"} 0
+kafka_topic_partition_under_replicated_partition{partition="0",topic="payments"} 1
+kafka_topic_partition_under_replicated_partition{partition="1",topic="payments"} 1
+# HELP kafka_topic_partitions Number of partitions for this Topic
+# TYPE kafka_topic_partitions gauge
+kafka_topic_partitions{topic="orders"} 3
+kafka_topic_partitions{topic="payments"} 2

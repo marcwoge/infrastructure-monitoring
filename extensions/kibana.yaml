@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: Kibana / OpenSearch Dashboards via the status API.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: kibana
+version: 1.0.0
+name: Kibana
+description:
+  en: Availability, response times, requests and memory of Kibana (status API).
+  de: Verfügbarkeit, Antwortzeiten, Anfragen und Speicher von Kibana (Status-API).
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: service
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 3h16L4 21z"/><path d="M4 21c3-6 8-9 16-9"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Address, de: Adresse}
+      help: {en: "e.g. https://kibana.example.local:5601", de: "z. B. https://kibana.example.local:5601"}
+      default: http://localhost:5601
+      required: true
+    - key: username
+      type: text
+      label: {en: User, de: Benutzer}
+    - key: password
+      type: password
+      label: {en: Password, de: Passwort}
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      default: "false"
+
+  collect:
+    interval: 60s
+    timeout: 20s
+    requests:
+      - id: status
+        url: "{{url}}/api/status"
+        auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - name: kibana_status
+            value: status.overall.level
+            map: {available: 0, degraded: 1, unavailable: 2, critical: 3}
+            labels: {version: version.number}
+          - {name: kibana_response_time_avg_seconds, value: metrics.response_times.avg_in_millis, scale: 0.001}
+          - {name: kibana_response_time_max_seconds, value: metrics.response_times.max_in_millis, scale: 0.001}
+          - {name: kibana_requests_total, value: metrics.requests.total}
+          - {name: kibana_concurrent_connections, value: metrics.concurrent_connections}
+          - {name: kibana_heap_used_bytes, value: metrics.process.memory.heap.used_in_bytes}
+          - {name: kibana_heap_size_limit_bytes, value: metrics.process.memory.heap.size_limit}
+
+  views:
+    facts:
+      - {label: {en: Version, de: Version}, query: kibana_status, field: version}
+      - {label: {en: Status, de: Status}, query: kibana_status, unit: "map:0=available,1=degraded,2=unavailable,3=critical"}
+      - {label: {en: Connections, de: Verbindungen}, query: kibana_concurrent_connections, unit: count}
+    charts:
+      - id: response
+        title: {en: Response time, de: Antwortzeit}
+        unit: s
+        series:
+          - {name: {en: Average, de: Durchschnitt}, query: kibana_response_time_avg_seconds}
+          - {name: {en: Maximum, de: Maximum}, query: kibana_response_time_max_seconds}
+      - id: memory
+        title: {en: Heap used, de: Heap belegt}
+        unit: "%"
+        series: [{query: "100 * kibana_heap_used_bytes / kibana_heap_size_limit_bytes"}]
+      - id: requests
+        title: {en: Requests per second, de: Anfragen pro Sekunde}
+        unit: count
+        series: [{query: "rate(kibana_requests_total[$window])"}]
+
+  alerts:
+    - id: degraded
+      name: {en: Kibana not available, de: Kibana nicht verfügbar}
+      message: {en: "{host}: Kibana is degraded or unavailable", de: "{host}: Kibana ist eingeschränkt oder nicht verfügbar"}
+      query: max by (tenant, site, host) (kibana_status)
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 5m
+    - id: slow
+      name: {en: Kibana responds slowly, de: Kibana antwortet langsam}
+      message: {en: "{host}: average response time {value}", de: "{host}: mittlere Antwortzeit {value}"}
+      query: max by (tenant, site, host) (kibana_response_time_avg_seconds)
+      condition: above
+      threshold: 2
+      unit: s
+      severity: warning
+      for: 10m

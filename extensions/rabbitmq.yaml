@@ -1,0 +1,283 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: RabbitMQ cluster via the HTTP API of the management plugin (rabbitmq_management).
+# One instance per cluster: any node answers for the whole cluster. Use a user with only the tag "monitoring"
+# and empty permissions ('^$' '^$' '^$') in each virtual host – it can read, but neither publish, consume nor change.
+# Setup: docs/en/extensions.md#setting-up-rabbitmq – reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: rabbitmq
+version: 1.0.0
+name: RabbitMQ
+description:
+  en: RabbitMQ clusters over the management API – memory and disk alarms, nodes not running, network partitions, file descriptors, messages ready and unacknowledged per queue, queues without consumers.
+  de: RabbitMQ-Cluster über die Management-API – Speicher- und Plattenalarme, Knoten, die nicht laufen, Netzwerkpartitionen, Dateideskriptoren, bereite und unbestätigte Nachrichten je Queue, Queues ohne Consumer.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: service
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h2M7 12h2M7 15h2M12 9h5M12 12h5M12 15h5"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Management address, de: Adresse der Management-Oberfläche}
+      help:
+        en: "Management plugin of any cluster node, e.g. https://rabbit01.example.local:15671 (TLS) or http://rabbit01.example.local:15672"
+        de: "Management-Plugin eines beliebigen Cluster-Knotens, z. B. https://rabbit01.example.local:15671 (TLS) oder http://rabbit01.example.local:15672"
+      default: http://rabbitmq:15672
+      required: true
+    - key: username
+      type: text
+      label: {en: User, de: Benutzer}
+      help:
+        en: "User with only the tag monitoring and empty permissions in each virtual host – never the administrator"
+        de: "Benutzer nur mit dem Tag monitoring und leeren Rechten in jedem virtuellen Host – nie der Administrator"
+      default: ironwatch
+      required: true
+    - key: password
+      type: password
+      label: {en: Password, de: Passwort}
+      required: true
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      default: "false"
+
+  collect:
+    interval: 60s
+    timeout: 30s
+    requests:
+      - id: overview
+        url: "{{url}}/api/overview"
+        auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: rabbitmq_info, const: 1, labels: {version: rabbitmq_version, erlang_version: erlang_version, cluster: cluster_name}}
+          - {name: rabbitmq_connections, value: object_totals.connections}
+          - {name: rabbitmq_channels, value: object_totals.channels}
+          - {name: rabbitmq_queues, value: object_totals.queues}
+          - {name: rabbitmq_consumers, value: object_totals.consumers}
+          - {name: rabbitmq_messages_ready, value: queue_totals.messages_ready, optional: true}
+          - {name: rabbitmq_messages_unacked, value: queue_totals.messages_unacknowledged, optional: true}
+          # rates only exist once messages flowed (and not with management.disable_stats)
+          - {name: rabbitmq_publish_rate, value: message_stats.publish_details.rate, optional: true}
+          - {name: rabbitmq_deliver_rate, value: message_stats.deliver_get_details.rate, optional: true}
+      - id: nodes
+        url: "{{url}}/api/nodes?columns=name,type,running,mem_alarm,disk_free_alarm,partitions,fd_used,fd_total,sockets_used,sockets_total,proc_used,proc_total,mem_used,mem_limit,disk_free,disk_free_limit,uptime"
+        auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: rabbitmq_node_running, each: "$", value: running, labels: {node: name, type: type}}
+          # a node that is not running reports only its name, type and running: false – the rest is optional
+          - {name: rabbitmq_node_mem_alarm, each: "$", value: mem_alarm, labels: {node: name}, optional: true}
+          - {name: rabbitmq_node_disk_free_alarm, each: "$", value: disk_free_alarm, labels: {node: name}, optional: true}
+          # number of nodes this node cannot reach although they run (network partition)
+          - {name: rabbitmq_node_partitions, each: "$", value: "partitions.#", labels: {node: name}, optional: true}
+          - {name: rabbitmq_node_fd_used, each: "$", value: fd_used, labels: {node: name}, optional: true}
+          - {name: rabbitmq_node_fd_total, each: "$", value: fd_total, labels: {node: name}, optional: true}
+          - {name: rabbitmq_node_sockets_used, each: "$", value: sockets_used, labels: {node: name}, optional: true}
+          - {name: rabbitmq_node_sockets_total, each: "$", value: sockets_total, labels: {node: name}, optional: true}
+          - {name: rabbitmq_node_proc_used, each: "$", value: proc_used, labels: {node: name}, optional: true}
+          - {name: rabbitmq_node_proc_total, each: "$", value: proc_total, labels: {node: name}, optional: true}
+          - {name: rabbitmq_node_mem_used_bytes, each: "$", value: mem_used, labels: {node: name}, optional: true}
+          - {name: rabbitmq_node_mem_limit_bytes, each: "$", value: mem_limit, labels: {node: name}, optional: true}
+          - {name: rabbitmq_node_disk_free_bytes, each: "$", value: disk_free, labels: {node: name}, optional: true}
+          - {name: rabbitmq_node_disk_free_limit_bytes, each: "$", value: disk_free_limit, labels: {node: name}, optional: true}
+          - {name: rabbitmq_node_uptime_seconds, each: "$", value: uptime, scale: 0.001, labels: {node: name}, optional: true}
+      - id: queues
+        # only the columns the package uses: keeps the answer small on brokers with many queues
+        url: "{{url}}/api/queues?columns=name,vhost,type,state,consumers,messages_ready,messages_unacknowledged"
+        auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: rabbitmq_queue_messages_ready, each: "$", value: messages_ready, labels: {vhost: vhost, queue: name, type: type}, optional: true}
+          - {name: rabbitmq_queue_messages_unacked, each: "$", value: messages_unacknowledged, labels: {vhost: vhost, queue: name, type: type}, optional: true}
+          - {name: rabbitmq_queue_consumers, each: "$", value: consumers, labels: {vhost: vhost, queue: name, type: type}, optional: true}
+          # 1 = the queue serves clients; 0 = down, crashed, stopped or (quorum queue) without majority
+          - {name: rabbitmq_queue_available, each: "$", value: state, map: {running: 1, idle: 1, flow: 1, "*": 0}, labels: {vhost: vhost, queue: name, type: type}, optional: true}
+
+  views:
+    facts:
+      - {label: {en: Version, de: Version}, query: max by (version) (rabbitmq_info), field: version}
+      - {label: {en: Cluster, de: Cluster}, query: max by (cluster) (rabbitmq_info), field: cluster}
+      - {label: {en: Nodes running, de: Knoten laufen}, query: sum(rabbitmq_node_running), unit: count}
+      - {label: {en: Nodes total, de: Knoten gesamt}, query: count(rabbitmq_node_running), unit: count}
+      - {label: {en: Alarms, de: Alarme}, query: sum(rabbitmq_node_mem_alarm) + sum(rabbitmq_node_disk_free_alarm), unit: count}
+      - {label: {en: Partitions, de: Partitionen}, query: max(rabbitmq_node_partitions), unit: count}
+      - {label: {en: Queues, de: Queues}, query: max(rabbitmq_queues), unit: count}
+      - {label: {en: Messages ready, de: Nachrichten bereit}, query: max(rabbitmq_messages_ready), unit: count}
+      - {label: {en: Messages unacknowledged, de: Nachrichten unbestätigt}, query: max(rabbitmq_messages_unacked), unit: count}
+      - {label: {en: Connections, de: Verbindungen}, query: max(rabbitmq_connections), unit: count}
+      - {label: {en: Consumers, de: Consumer}, query: max(rabbitmq_consumers), unit: count}
+    charts:
+      - id: messages
+        title: {en: Messages in queues, de: Nachrichten in Queues}
+        unit: count
+        series:
+          - {name: {en: Ready, de: Bereit}, query: max(rabbitmq_messages_ready)}
+          - {name: {en: Unacknowledged, de: Unbestätigt}, query: max(rabbitmq_messages_unacked)}
+      - id: rates
+        title: {en: Message rates, de: Nachrichtenraten}
+        unit: "msg/s"
+        series:
+          - {name: {en: Published, de: Veröffentlicht}, query: max(rabbitmq_publish_rate)}
+          - {name: {en: Delivered, de: Zugestellt}, query: max(rabbitmq_deliver_rate)}
+      - id: queue_ready
+        title: {en: Messages ready per queue (top 10), de: Bereite Nachrichten je Queue (Top 10)}
+        unit: count
+        series: [{query: 'topk(10, max by (queue) (rabbitmq_queue_messages_ready))', label: queue}]
+      - id: node_memory
+        title: {en: Memory per node (share of the watermark), de: Arbeitsspeicher je Knoten (Anteil am Grenzwert)}
+        unit: "%"
+        series: [{query: 100 * rabbitmq_node_mem_used_bytes / (rabbitmq_node_mem_limit_bytes > 0), label: node}]
+      - id: node_fds
+        title: {en: File descriptors per node, de: Dateideskriptoren je Knoten}
+        unit: "%"
+        series: [{query: 100 * rabbitmq_node_fd_used / (rabbitmq_node_fd_total > 0), label: node}]
+      - id: connections
+        title: {en: Connections and consumers, de: Verbindungen und Consumer}
+        unit: count
+        series:
+          - {name: {en: Connections, de: Verbindungen}, query: max(rabbitmq_connections)}
+          - {name: {en: Channels, de: Kanäle}, query: max(rabbitmq_channels)}
+          - {name: {en: Consumers, de: Consumer}, query: max(rabbitmq_consumers)}
+
+  alerts:
+    - id: node_down
+      name: {en: RabbitMQ node not running, de: RabbitMQ-Knoten läuft nicht}
+      message: {en: "{host}: node {subject} is not running", de: "{host}: Knoten {subject} läuft nicht"}
+      query: min by (tenant, site, host, node) (rabbitmq_node_running)
+      subject: node
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 2m
+    - id: mem_alarm
+      name: {en: RabbitMQ memory alarm, de: RabbitMQ-Speicheralarm}
+      message: {en: "{host}: node {subject} is above its memory watermark – publishers are blocked", de: "{host}: Knoten {subject} liegt über dem Speicher-Grenzwert – Publisher sind blockiert"}
+      query: max by (tenant, site, host, node) (rabbitmq_node_mem_alarm)
+      subject: node
+      condition: above
+      threshold: 0
+      severity: critical
+      for: 1m
+    - id: disk_alarm
+      name: {en: RabbitMQ disk alarm, de: RabbitMQ-Plattenalarm}
+      message: {en: "{host}: node {subject} is below its free disk limit – publishers are blocked", de: "{host}: Knoten {subject} liegt unter der Grenze für freien Plattenplatz – Publisher sind blockiert"}
+      query: max by (tenant, site, host, node) (rabbitmq_node_disk_free_alarm)
+      subject: node
+      condition: above
+      threshold: 0
+      severity: critical
+      for: 1m
+    - id: partition
+      name: {en: RabbitMQ network partition, de: RabbitMQ-Netzwerkpartition}
+      message: {en: "{host}: node {subject} cannot reach {value} running nodes (network partition)", de: "{host}: Knoten {subject} erreicht {value} laufende Knoten nicht (Netzwerkpartition)"}
+      query: max by (tenant, site, host, node) (rabbitmq_node_partitions)
+      subject: node
+      condition: above
+      threshold: 0
+      severity: critical
+      for: 1m
+    - id: memory_high
+      name: {en: RabbitMQ memory near watermark, de: RabbitMQ-Speicher nahe am Grenzwert}
+      message: {en: "{host}: node {subject} uses {value} of its memory watermark", de: "{host}: Knoten {subject} nutzt {value} seines Speicher-Grenzwerts"}
+      query: max by (tenant, site, host, node) (100 * rabbitmq_node_mem_used_bytes / (rabbitmq_node_mem_limit_bytes > 0))
+      subject: node
+      condition: above
+      threshold: 90
+      unit: "%"
+      severity: warning
+      for: 10m
+    - id: fd_high
+      name: {en: RabbitMQ file descriptors running out, de: RabbitMQ-Dateideskriptoren werden knapp}
+      message: {en: "{host}: node {subject} uses {value} of its file descriptors", de: "{host}: Knoten {subject} nutzt {value} seiner Dateideskriptoren"}
+      query: max by (tenant, site, host, node) (100 * rabbitmq_node_fd_used / (rabbitmq_node_fd_total > 0))
+      subject: node
+      condition: above
+      threshold: 80
+      unit: "%"
+      severity: warning
+      for: 10m
+    - id: queue_unavailable
+      name: {en: RabbitMQ queue not available, de: RabbitMQ-Queue nicht verfügbar}
+      message: {en: "{host}: queue {subject} is not available (down, crashed or without majority)", de: "{host}: Queue {subject} ist nicht verfügbar (ausgefallen, abgestürzt oder ohne Mehrheit)"}
+      query: min by (tenant, site, host, vhost, queue) (rabbitmq_queue_available)
+      subject: queue
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 5m
+    - id: queue_backlog
+      name: {en: RabbitMQ queue backlog, de: RabbitMQ-Queue-Rückstau}
+      message: {en: "{host}: {value} messages waiting in queue {subject}", de: "{host}: {value} Nachrichten warten in Queue {subject}"}
+      query: max by (tenant, site, host, vhost, queue) (rabbitmq_queue_messages_ready)
+      subject: queue
+      condition: above
+      threshold: 10000
+      severity: warning
+      for: 15m
+    - id: queue_growing
+      name: {en: RabbitMQ queue keeps growing, de: RabbitMQ-Queue wächst stetig}
+      message: {en: "{host}: queue {subject} grew by {value} messages in the last hour", de: "{host}: Queue {subject} ist in der letzten Stunde um {value} Nachrichten gewachsen"}
+      # grows during the whole hour (not only one burst): growth over 1h and still growing over the last 15 minutes
+      query: max by (tenant, site, host, vhost, queue) (delta(rabbitmq_queue_messages_ready[1h])) and on (tenant, site, host, vhost, queue) max by (tenant, site, host, vhost, queue) (delta(rabbitmq_queue_messages_ready[15m])) > 0
+      subject: queue
+      condition: above
+      threshold: 1000
+      severity: warning
+      for: 15m
+    - id: unacked_high
+      name: {en: RabbitMQ many unacknowledged messages, de: RabbitMQ viele unbestätigte Nachrichten}
+      message: {en: "{host}: {value} unacknowledged messages in queue {subject} – consumers do not confirm", de: "{host}: {value} unbestätigte Nachrichten in Queue {subject} – Consumer bestätigen nicht"}
+      query: max by (tenant, site, host, vhost, queue) (rabbitmq_queue_messages_unacked)
+      subject: queue
+      condition: above
+      threshold: 5000
+      severity: warning
+      for: 15m
+    - id: queue_no_consumer
+      name: {en: RabbitMQ queue without consumer, de: RabbitMQ-Queue ohne Consumer}
+      message: {en: "{host}: queue {subject} has no consumer, {value} messages are waiting", de: "{host}: Queue {subject} hat keinen Consumer, {value} Nachrichten warten"}
+      # only queues with waiting messages: empty queues without consumers are often intentional
+      query: max by (tenant, site, host, vhost, queue) (rabbitmq_queue_messages_ready) and on (tenant, site, host, vhost, queue) (max by (tenant, site, host, vhost, queue) (rabbitmq_queue_consumers) == 0)
+      subject: queue
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 10m
+
+dashboards:
+  - id: rabbitmq_queues
+    title: {en: RabbitMQ queues, de: RabbitMQ-Queues}
+    panels:
+      - title: {en: Messages ready, de: Nachrichten bereit}
+        type: stat
+        unit: count
+        query: sum(rabbitmq_messages_ready) or vector(0)
+      - title: {en: Queues without consumer, de: Queues ohne Consumer}
+        type: stat
+        unit: count
+        query: count(rabbitmq_queue_consumers == 0) or vector(0)
+      - title: {en: Queues, de: Queues}
+        type: table
+        width: 2
+        query: max by (host, vhost, queue, type) (rabbitmq_queue_messages_ready)
+        columns:
+          - {label: {en: Cluster, de: Cluster}, field: host}
+          - {label: {en: Virtual host, de: Virtueller Host}, field: vhost}
+          - {label: {en: Queue, de: Queue}, field: queue}
+          - {label: {en: Type, de: Typ}, field: type}
+          - {label: {en: Ready, de: Bereit}, field: value}
+      - title: {en: Messages ready per queue (top 10), de: Bereite Nachrichten je Queue (Top 10)}
+        type: chart
+        unit: count
+        width: 2
+        series:
+          - query: topk(10, max by (queue) (rabbitmq_queue_messages_ready))
+            label: queue

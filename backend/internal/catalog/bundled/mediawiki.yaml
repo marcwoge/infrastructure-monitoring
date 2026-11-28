@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: MediaWiki via the action API (siteinfo), no login needed for wikis that can be read.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: mediawiki
+version: 1.0.0
+name: MediaWiki
+description:
+  en: Availability, response time, version, content and user statistics and the job queue of a MediaWiki installation.
+  de: Verfügbarkeit, Antwortzeit, Version, Inhalts- und Benutzerstatistik sowie die Job-Warteschlange einer MediaWiki-Installation.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: service
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 19h16"/><path d="M6 8l2.5 8L12 9l3.5 7L18 8"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Script path, de: Skriptpfad}
+      help:
+        en: "Address of the directory with api.php, e.g. https://wiki.example.com/w or http://10.0.0.5:8081"
+        de: "Adresse des Verzeichnisses mit api.php, z. B. https://wiki.example.com/w oder http://10.0.0.5:8081"
+      required: true
+    - key: username
+      type: text
+      label: {en: User (optional), de: Benutzer (optional)}
+      help:
+        en: Only for HTTP basic authentication in front of the wiki (web server or proxy). Wikis that require a wiki login cannot be read.
+        de: Nur für eine HTTP-Basic-Anmeldung vor dem Wiki (Webserver oder Proxy). Wikis, die eine Wiki-Anmeldung zum Lesen verlangen, lassen sich nicht abfragen.
+    - key: password
+      type: password
+      label: {en: Password (optional), de: Passwort (optional)}
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      default: "false"
+
+  collect:
+    interval: 60s
+    timeout: 15s
+    requests:
+      - id: siteinfo
+        url: "{{url}}/api.php?action=query&meta=siteinfo&siprop=general%7Cstatistics&format=json&formatversion=2"
+        auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: mediawiki_info, const: 1, labels: {sitename: query.general.sitename, version: query.general.generator, php: query.general.phpversion, database: query.general.dbversion}}
+          - {name: mediawiki_readonly, value: query.general.readonly, map: {"true": 1, "false": 0}}
+          - {name: mediawiki_pages, value: query.statistics.pages}
+          - {name: mediawiki_articles, value: query.statistics.articles}
+          - {name: mediawiki_edits_total, value: query.statistics.edits}
+          - {name: mediawiki_files, value: query.statistics.images}
+          - {name: mediawiki_users, value: query.statistics.users}
+          - {name: mediawiki_active_users, value: query.statistics.activeusers}
+          - {name: mediawiki_jobs, value: query.statistics.jobs}
+
+  views:
+    facts:
+      - {label: {en: Wiki, de: Wiki}, query: mediawiki_info, field: sitename}
+      - {label: {en: Version, de: Version}, query: mediawiki_info, field: version}
+      - {label: {en: Articles, de: Artikel}, query: mediawiki_articles, unit: count}
+      - {label: {en: Active users (30 days), de: Aktive Benutzer (30 Tage)}, query: mediawiki_active_users, unit: count}
+      - {label: {en: Job queue, de: Job-Warteschlange}, query: mediawiki_jobs, unit: count}
+      - {label: {en: Response time, de: Antwortzeit}, query: ironwatch_extension_duration_seconds, unit: s}
+    charts:
+      - id: response
+        title: {en: Response time, de: Antwortzeit}
+        unit: s
+        series: [{name: {en: API, de: API}, query: ironwatch_extension_duration_seconds}]
+      - id: edits
+        title: {en: Edits per hour, de: Bearbeitungen pro Stunde}
+        unit: count
+        series: [{name: {en: Edits, de: Bearbeitungen}, query: "3600 * rate(mediawiki_edits_total[$window])"}]
+      - id: jobs
+        title: {en: Job queue, de: Job-Warteschlange}
+        unit: count
+        series: [{name: {en: Jobs, de: Jobs}, query: mediawiki_jobs}]
+
+  alerts:
+    - id: down
+      name: {en: MediaWiki unreachable, de: MediaWiki nicht erreichbar}
+      message: {en: "{host}: the wiki API does not answer", de: "{host}: die Wiki-API antwortet nicht"}
+      query: 'min by (tenant, site, host) (up{extension="mediawiki"})'
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 3m
+    - id: readonly
+      name: {en: MediaWiki read-only, de: MediaWiki schreibgeschützt}
+      message: {en: "{host}: the wiki is in read-only mode", de: "{host}: das Wiki ist schreibgeschützt"}
+      query: max by (tenant, site, host) (mediawiki_readonly)
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 10m
+    - id: jobs
+      name: {en: MediaWiki job queue growing, de: MediaWiki-Job-Warteschlange wächst}
+      message: {en: "{host}: {value} jobs waiting – is the job runner working?", de: "{host}: {value} Jobs warten – läuft der Job-Runner?"}
+      query: max by (tenant, site, host) (mediawiki_jobs)
+      condition: above
+      threshold: 1000
+      unit: count
+      severity: warning
+      for: 30m

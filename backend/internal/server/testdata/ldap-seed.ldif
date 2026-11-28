@@ -1,0 +1,43 @@
+# Test entries for TestLDAP (OpenLDAP with the memberof overlay, base dc=example,dc=org).
+# All user passwords: directory-pw-123
+dn: ou=people,dc=example,dc=org
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=example,dc=org
+objectClass: organizationalUnit
+ou: groups
+
+dn: uid=alice,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+uid: alice
+cn: Alice
+sn: Directory
+displayName: Alice Directory
+userPassword: directory-pw-123
+
+dn: uid=bob,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+uid: bob
+cn: Bob
+sn: Directory
+displayName: Bob Directory
+userPassword: directory-pw-123
+
+dn: uid=carol,ou=people,dc=example,dc=org
+objectClass: inetOrgPerson
+uid: carol
+cn: Carol
+sn: Directory
+displayName: Carol Directory
+userPassword: directory-pw-123
+
+dn: cn=iw-admins,ou=groups,dc=example,dc=org
+objectClass: groupOfUniqueNames
+cn: iw-admins
+uniqueMember: uid=alice,ou=people,dc=example,dc=org
+
+dn: cn=iw-viewers,ou=groups,dc=example,dc=org
+objectClass: groupOfUniqueNames
+cn: iw-viewers
+uniqueMember: uid=bob,ou=people,dc=example,dc=org

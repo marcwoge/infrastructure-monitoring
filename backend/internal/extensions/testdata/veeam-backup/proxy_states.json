@@ -1,0 +1,32 @@
+{
+  "data": [
+    {
+      "type": "ViProxy",
+      "id": "18b661c1-d9dc-4233-90a0-7e7b10dc2d09",
+      "name": "VMware Backup Proxy",
+      "description": "Created by Veeam Backup & Replication",
+      "hostId": "6745a759-2205-4cd2-b172-8ec8f7e60ef8",
+      "hostName": "This server",
+      "isDisabled": false,
+      "isOnline": true,
+      "isOutOfDate": false
+    },
+    {
+      "type": "GeneralPurposeProxy",
+      "id": "2c4e6a80-1b3d-4f5a-8c7e-9d0f1a2b3c4d",
+      "name": "proxy02.tech.local",
+      "description": "Created by TECH\\sheila.d.cory",
+      "hostId": "8b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+      "hostName": "proxy02.tech.local",
+      "isDisabled": false,
+      "isOnline": false,
+      "isOutOfDate": true
+    }
+  ],
+  "pagination": {
+    "total": 2,
+    "count": 2,
+    "skip": 0,
+    "limit": 200
+  }
+}

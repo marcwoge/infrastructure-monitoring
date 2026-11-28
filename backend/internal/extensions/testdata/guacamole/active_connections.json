@@ -1,0 +1,18 @@
+{
+  "c0a6b7ad-3a65-4d3e-9a0a-2f2b0fb3d6d1": {
+    "identifier": "c0a6b7ad-3a65-4d3e-9a0a-2f2b0fb3d6d1",
+    "connectionIdentifier": "1",
+    "startDate": 1764320400000,
+    "remoteHost": "192.0.2.10",
+    "username": "alice",
+    "connectable": true
+  },
+  "5d2f0c8e-9b1e-4f8e-8c47-0d6e1a2b3c4d": {
+    "identifier": "5d2f0c8e-9b1e-4f8e-8c47-0d6e1a2b3c4d",
+    "connectionIdentifier": "4",
+    "startDate": 1764324000000,
+    "remoteHost": "192.0.2.11",
+    "username": "bob",
+    "connectable": true
+  }
+}

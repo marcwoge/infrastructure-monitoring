@@ -1,0 +1,361 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: AVM FRITZ!Box via TR-064 (port 49000).
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: avm-fritzbox
+version: 1.0.0
+name: AVM FRITZ!Box
+description:
+  en: Internet connection, DSL line, traffic, Wi-Fi clients and devices of FRITZ!Box routers (TR-064).
+  de: Internetverbindung, DSL-Leitung, Datenverkehr, WLAN-Clients und Geräte von FRITZ!Box-Routern (TR-064).
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: network
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 17h.01M11 17h.01"/><path d="M8.5 9.5a5 5 0 0 1 7 0M6 7a8.5 8.5 0 0 1 12 0"/></svg>
+
+device:
+  class: network
+  settings:
+    - key: address
+      type: text
+      label: {en: Address, de: Adresse}
+      help:
+        en: Host name or IP address, e.g. fritz.box or 192.168.178.1
+        de: Hostname oder IP-Adresse, z. B. fritz.box oder 192.168.178.1
+      default: fritz.box
+      required: true
+    - key: username
+      type: text
+      label: {en: User, de: Benutzer}
+      help:
+        en: FRITZ!Box user with the right "FRITZ!Box settings" (System → FRITZ!Box users). Create a dedicated user for monitoring.
+        de: FRITZ!Box-Benutzer mit dem Recht „FRITZ!Box Einstellungen" (System → FRITZ!Box-Benutzer). Am besten einen eigenen Benutzer für die Überwachung anlegen.
+      required: true
+    - key: password
+      type: password
+      label: {en: Password, de: Passwort}
+      required: true
+
+  collect:
+    interval: 60s
+    timeout: 20s
+    requests:
+      # --- device information (required: decides whether the box counts as reachable)
+      - id: deviceinfo
+        method: POST
+        url: "http://{{address}}:49000/upnp/control/deviceinfo"
+        auth: {type: digest, username: "{{username}}", password: "{{password}}"}
+        headers:
+          Content-Type: text/xml; charset="utf-8"
+          SOAPAction: "urn:dslforum-org:service:DeviceInfo:1#GetInfo"
+        body: |
+          <?xml version="1.0" encoding="utf-8"?>
+          <s:Envelope s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetInfo xmlns:u="urn:dslforum-org:service:DeviceInfo:1"/></s:Body></s:Envelope>
+        format: xml
+        metrics:
+          - name: fritzbox_info
+            const: 1
+            labels: {model: NewModelName, firmware: NewSoftwareVersion}
+          - name: fritzbox_uptime_seconds
+            value: NewUpTime
+
+      # --- physical link and maximum rates
+      - id: link
+        method: POST
+        url: "http://{{address}}:49000/upnp/control/wancommonifconfig1"
+        auth: {type: digest, username: "{{username}}", password: "{{password}}"}
+        headers:
+          Content-Type: text/xml; charset="utf-8"
+          SOAPAction: "urn:dslforum-org:service:WANCommonInterfaceConfig:1#GetCommonLinkProperties"
+        body: |
+          <?xml version="1.0" encoding="utf-8"?>
+          <s:Envelope s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetCommonLinkProperties xmlns:u="urn:dslforum-org:service:WANCommonInterfaceConfig:1"/></s:Body></s:Envelope>
+        format: xml
+        optional: true
+        metrics:
+          - name: fritzbox_wan_link_up
+            value: NewPhysicalLinkStatus
+            map: {Up: 1, "*": 0}
+            labels: {access: NewWANAccessType}
+          - name: fritzbox_wan_max_downstream_bps
+            value: NewLayer1DownstreamMaxBitRate
+          - name: fritzbox_wan_max_upstream_bps
+            value: NewLayer1UpstreamMaxBitRate
+
+      # --- traffic counters (32 bit, wrap at 4 GB; used when UPnP status is off)
+      - id: bytes_received
+        method: POST
+        url: "http://{{address}}:49000/upnp/control/wancommonifconfig1"
+        auth: {type: digest, username: "{{username}}", password: "{{password}}"}
+        headers:
+          Content-Type: text/xml; charset="utf-8"
+          SOAPAction: "urn:dslforum-org:service:WANCommonInterfaceConfig:1#GetTotalBytesReceived"
+        body: |
+          <?xml version="1.0" encoding="utf-8"?>
+          <s:Envelope s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetTotalBytesReceived xmlns:u="urn:dslforum-org:service:WANCommonInterfaceConfig:1"/></s:Body></s:Envelope>
+        format: xml
+        optional: true
+        metrics:
+          - name: fritzbox_bytes_received_total
+            value: NewTotalBytesReceived
+      - id: bytes_sent
+        method: POST
+        url: "http://{{address}}:49000/upnp/control/wancommonifconfig1"
+        auth: {type: digest, username: "{{username}}", password: "{{password}}"}
+        headers:
+          Content-Type: text/xml; charset="utf-8"
+          SOAPAction: "urn:dslforum-org:service:WANCommonInterfaceConfig:1#GetTotalBytesSent"
+        body: |
+          <?xml version="1.0" encoding="utf-8"?>
+          <s:Envelope s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetTotalBytesSent xmlns:u="urn:dslforum-org:service:WANCommonInterfaceConfig:1"/></s:Body></s:Envelope>
+        format: xml
+        optional: true
+        metrics:
+          - name: fritzbox_bytes_sent_total
+            value: NewTotalBytesSent
+
+      # --- current rates and 64-bit counters via UPnP (needs "Transmit status information over UPnP")
+      - id: addon
+        method: POST
+        url: "http://{{address}}:49000/igdupnp/control/WANCommonIFC1"
+        headers:
+          Content-Type: text/xml; charset="utf-8"
+          SOAPAction: "urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1#GetAddonInfos"
+        body: |
+          <?xml version="1.0" encoding="utf-8"?>
+          <s:Envelope s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetAddonInfos xmlns:u="urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1"/></s:Body></s:Envelope>
+        format: xml
+        optional: true
+        metrics:
+          - name: fritzbox_receive_rate_bps
+            value: NewByteReceiveRate
+            scale: 8
+          - name: fritzbox_send_rate_bps
+            value: NewByteSendRate
+            scale: 8
+          - name: fritzbox_bytes_received_64_total
+            value: NewX_AVM_DE_TotalBytesReceived64
+          - name: fritzbox_bytes_sent_64_total
+            value: NewX_AVM_DE_TotalBytesSent64
+
+      # --- internet connection: PPP (DSL) or IP (cable, fibre, LTE) – whichever the box uses
+      - id: ppp
+        method: POST
+        url: "http://{{address}}:49000/upnp/control/wanpppconn1"
+        auth: {type: digest, username: "{{username}}", password: "{{password}}"}
+        headers:
+          Content-Type: text/xml; charset="utf-8"
+          SOAPAction: "urn:dslforum-org:service:WANPPPConnection:1#GetInfo"
+        body: |
+          <?xml version="1.0" encoding="utf-8"?>
+          <s:Envelope s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetInfo xmlns:u="urn:dslforum-org:service:WANPPPConnection:1"/></s:Body></s:Envelope>
+        format: xml
+        optional: true
+        metrics:
+          - name: fritzbox_wan_connected
+            value: NewConnectionStatus
+            map: {Connected: 1, "*": 0}
+            labels: {ip: NewExternalIPAddress}
+          - name: fritzbox_wan_uptime_seconds
+            value: NewUptime
+      - id: ip
+        method: POST
+        url: "http://{{address}}:49000/upnp/control/wanipconnection1"
+        auth: {type: digest, username: "{{username}}", password: "{{password}}"}
+        headers:
+          Content-Type: text/xml; charset="utf-8"
+          SOAPAction: "urn:dslforum-org:service:WANIPConnection:1#GetInfo"
+        body: |
+          <?xml version="1.0" encoding="utf-8"?>
+          <s:Envelope s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetInfo xmlns:u="urn:dslforum-org:service:WANIPConnection:1"/></s:Body></s:Envelope>
+        format: xml
+        optional: true
+        metrics:
+          - name: fritzbox_wan_ip_connected
+            value: NewConnectionStatus
+            map: {Connected: 1, "*": 0}
+            labels: {ip: NewExternalIPAddress}
+          - name: fritzbox_wan_ip_uptime_seconds
+            value: NewUptime
+
+      # --- DSL line (DSL models only)
+      - id: dsl
+        method: POST
+        url: "http://{{address}}:49000/upnp/control/wandslifconfig1"
+        auth: {type: digest, username: "{{username}}", password: "{{password}}"}
+        headers:
+          Content-Type: text/xml; charset="utf-8"
+          SOAPAction: "urn:dslforum-org:service:WANDSLInterfaceConfig:1#GetInfo"
+        body: |
+          <?xml version="1.0" encoding="utf-8"?>
+          <s:Envelope s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetInfo xmlns:u="urn:dslforum-org:service:WANDSLInterfaceConfig:1"/></s:Body></s:Envelope>
+        format: xml
+        optional: true
+        metrics:
+          - {name: fritzbox_dsl_up, value: NewStatus, map: {Up: 1, "*": 0}}
+          - {name: fritzbox_dsl_sync_downstream_bps, value: NewDownstreamCurrRate, scale: 1000}
+          - {name: fritzbox_dsl_sync_upstream_bps, value: NewUpstreamCurrRate, scale: 1000}
+          - {name: fritzbox_dsl_max_downstream_bps, value: NewDownstreamMaxRate, scale: 1000}
+          - {name: fritzbox_dsl_max_upstream_bps, value: NewUpstreamMaxRate, scale: 1000}
+          - {name: fritzbox_dsl_noise_margin_downstream_db, value: NewDownstreamNoiseMargin, scale: 0.1}
+          - {name: fritzbox_dsl_noise_margin_upstream_db, value: NewUpstreamNoiseMargin, scale: 0.1}
+          - {name: fritzbox_dsl_attenuation_downstream_db, value: NewDownstreamAttenuation, scale: 0.1}
+          - {name: fritzbox_dsl_attenuation_upstream_db, value: NewUpstreamAttenuation, scale: 0.1}
+
+      # --- home network
+      - id: hosts
+        method: POST
+        url: "http://{{address}}:49000/upnp/control/hosts"
+        auth: {type: digest, username: "{{username}}", password: "{{password}}"}
+        headers:
+          Content-Type: text/xml; charset="utf-8"
+          SOAPAction: "urn:dslforum-org:service:Hosts:1#GetHostNumberOfEntries"
+        body: |
+          <?xml version="1.0" encoding="utf-8"?>
+          <s:Envelope s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetHostNumberOfEntries xmlns:u="urn:dslforum-org:service:Hosts:1"/></s:Body></s:Envelope>
+        format: xml
+        optional: true
+        metrics:
+          - name: fritzbox_hosts_known
+            value: NewHostNumberOfEntries
+      - id: wlan24
+        method: POST
+        url: "http://{{address}}:49000/upnp/control/wlanconfig1"
+        auth: {type: digest, username: "{{username}}", password: "{{password}}"}
+        headers:
+          Content-Type: text/xml; charset="utf-8"
+          SOAPAction: "urn:dslforum-org:service:WLANConfiguration:1#GetTotalAssociations"
+        body: |
+          <?xml version="1.0" encoding="utf-8"?>
+          <s:Envelope s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetTotalAssociations xmlns:u="urn:dslforum-org:service:WLANConfiguration:1"/></s:Body></s:Envelope>
+        format: xml
+        optional: true
+        metrics:
+          - name: fritzbox_wlan_clients
+            value: NewTotalAssociations
+      - id: wlan5
+        method: POST
+        url: "http://{{address}}:49000/upnp/control/wlanconfig2"
+        auth: {type: digest, username: "{{username}}", password: "{{password}}"}
+        headers:
+          Content-Type: text/xml; charset="utf-8"
+          SOAPAction: "urn:dslforum-org:service:WLANConfiguration:2#GetTotalAssociations"
+        body: |
+          <?xml version="1.0" encoding="utf-8"?>
+          <s:Envelope s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:GetTotalAssociations xmlns:u="urn:dslforum-org:service:WLANConfiguration:2"/></s:Body></s:Envelope>
+        format: xml
+        optional: true
+        metrics:
+          - name: fritzbox_wlan5_clients
+            value: NewTotalAssociations
+
+  views:
+    facts:
+      - {label: {en: Model, de: Modell}, query: fritzbox_info, field: model}
+      - {label: {en: Firmware, de: Firmware}, query: fritzbox_info, field: firmware}
+      - {label: {en: Router uptime, de: Laufzeit Router}, query: fritzbox_uptime_seconds, unit: duration}
+      - label: {en: Internet, de: Internet}
+        query: max(fritzbox_wan_connected or fritzbox_wan_ip_connected)
+        unit: "map:1=online,0=offline"
+      - label: {en: Public IP address, de: Öffentliche IP-Adresse}
+        query: max by (ip) (fritzbox_wan_connected or fritzbox_wan_ip_connected)
+        field: ip
+      - label: {en: Connected for, de: Verbunden seit}
+        query: max(fritzbox_wan_uptime_seconds or fritzbox_wan_ip_uptime_seconds)
+        unit: duration
+      - {label: {en: DSL sync down, de: DSL-Sync Download}, query: fritzbox_dsl_sync_downstream_bps, unit: bps}
+      - {label: {en: DSL sync up, de: DSL-Sync Upload}, query: fritzbox_dsl_sync_upstream_bps, unit: bps}
+      - {label: {en: Known devices, de: Bekannte Geräte}, query: fritzbox_hosts_known, unit: count}
+    charts:
+      - id: traffic
+        title: {en: Internet traffic, de: Internet-Datenverkehr}
+        unit: bps
+        series:
+          - name: {en: Download, de: Download}
+            query: max(fritzbox_receive_rate_bps or 8 * rate(fritzbox_bytes_received_total[$window]))
+          - name: {en: Upload, de: Upload}
+            query: max(fritzbox_send_rate_bps or 8 * rate(fritzbox_bytes_sent_total[$window]))
+      - id: dsl_rate
+        title: {en: DSL sync rate, de: DSL-Synchronisation}
+        unit: bps
+        series:
+          - {name: {en: Download, de: Download}, query: fritzbox_dsl_sync_downstream_bps}
+          - {name: {en: Upload, de: Upload}, query: fritzbox_dsl_sync_upstream_bps}
+      - id: dsl_margin
+        title: {en: DSL noise margin, de: DSL-Störabstand}
+        unit: dB
+        series:
+          - {name: {en: Download, de: Download}, query: fritzbox_dsl_noise_margin_downstream_db}
+          - {name: {en: Upload, de: Upload}, query: fritzbox_dsl_noise_margin_upstream_db}
+      - id: wlan
+        title: {en: Wi-Fi clients, de: WLAN-Clients}
+        unit: count
+        series:
+          - {name: "2.4 GHz", query: fritzbox_wlan_clients}
+          - {name: "5 GHz", query: fritzbox_wlan5_clients}
+
+  alerts:
+    - id: internet_down
+      name: {en: Internet connection lost, de: Internetverbindung getrennt}
+      message: {en: "{host}: internet connection lost", de: "{host}: Internetverbindung getrennt"}
+      query: max by (tenant, site, host) (fritzbox_wan_connected or fritzbox_wan_ip_connected)
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 2m
+    - id: reconnect
+      name: {en: Internet reconnect, de: Neueinwahl ins Internet}
+      message: {en: "{host}: internet connection was re-established", de: "{host}: Internetverbindung wurde neu aufgebaut"}
+      query: max by (tenant, site, host) (resets(fritzbox_wan_uptime_seconds[15m]) or resets(fritzbox_wan_ip_uptime_seconds[15m]))
+      condition: above
+      threshold: 0
+      severity: info
+    - id: dsl_margin
+      name: {en: Low DSL noise margin, de: DSL-Störabstand gering}
+      message: {en: "{host}: DSL noise margin {value}", de: "{host}: DSL-Störabstand {value}"}
+      query: min by (tenant, site, host) (fritzbox_dsl_noise_margin_downstream_db)
+      condition: below
+      threshold: 6
+      unit: dB
+      severity: warning
+      for: 10m
+
+dashboards:
+  - id: overview
+    title: {en: FRITZ!Box routers, de: FRITZ!Box-Router}
+    panels:
+      - title: {en: Online, de: Online}
+        type: stat
+        unit: count
+        query: sum(max by (tenant, host) (fritzbox_wan_connected or fritzbox_wan_ip_connected))
+      - title: {en: Routers, de: Router}
+        type: stat
+        unit: count
+        query: count(max by (tenant, host) (fritzbox_info))
+      - title: {en: Routers, de: Router}
+        type: table
+        width: 2
+        query: max by (tenant, host, model, firmware) (fritzbox_info)
+        columns:
+          - {label: {en: Router, de: Router}, field: host}
+          - {label: {en: Tenant, de: Mandant}, field: tenant}
+          - {label: {en: Model, de: Modell}, field: model}
+          - {label: {en: Firmware, de: Firmware}, field: firmware}
+      - title: {en: Internet connection, de: Internetverbindung}
+        type: table
+        width: 2
+        query: max by (tenant, host, ip) (fritzbox_wan_connected or fritzbox_wan_ip_connected)
+        columns:
+          - {label: {en: Router, de: Router}, field: host}
+          - {label: {en: Tenant, de: Mandant}, field: tenant}
+          - {label: {en: Public IP, de: Öffentliche IP}, field: ip}
+          - {label: {en: Status, de: Status}, field: value, map: {"1": "online", "0": "offline"}}
+      - title: {en: Download per router, de: Download je Router}
+        type: chart
+        unit: bps
+        width: 2
+        series:
+          - query: max by (host) (fritzbox_receive_rate_bps or 8 * rate(fritzbox_bytes_received_total[$window]))
+            label: host

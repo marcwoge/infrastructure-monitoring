@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Publishes a release when a version tag (vX.Y.Z, or vX.Y.Z-rc.N for a pre-release) is pushed:
+# runs the full CI, builds the core and gateway images for amd64 and arm64, pushes them to the
+# GitHub container registry, signs them (cosign, keyless), attests their build provenance and creates the GitHub release with the notes from CHANGELOG.md and
+# the deploy bundle. Prepare a release with scripts/release/prepare.sh (see CONTRIBUTING.md).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - id: v
+        run: |
+          bash scripts/release/check.sh "$GITHUB_REF_NAME" >/dev/null
+          version=${GITHUB_REF_NAME#v}
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" ;; *) echo "prerelease=false" ;; esac >>"$GITHUB_OUTPUT"
+
+  ci:
+    name: CI
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    name: Publish images
+    needs: [check, ci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # push images, signatures and attestations to ghcr.io
+      id-token: write # GitHub OIDC token for keyless signing (cosign) and the provenance attestation
+      attestations: write # store the build provenance attestation
+    strategy:
+      matrix:
+        include:
+          - component: core
+            context: backend
+          - component: gateway
+            context: web
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image tags
+        id: tags
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ironwatch-${{ matrix.component }}"
+          echo "image=$image" >>"$GITHUB_OUTPUT"
+          tags="$image:$VERSION"
+          # moving tags only for final releases: 1.2 and latest
+          if [ "$PRERELEASE" = false ]; then
+            tags="$tags,$image:${VERSION%.*},$image:latest"
+          fi
+          echo "tags=$tags" >>"$GITHUB_OUTPUT"
+          echo "date=$(git log -1 --format=%cI)" >>"$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        id: build
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          build-args: |
+            VERSION=${{ needs.check.outputs.version }}
+            COMMIT=${{ github.sha }}
+            DATE=${{ steps.tags.outputs.date }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.created=${{ steps.tags.outputs.date }}
+          provenance: mode=max
+          sbom: true
+      # Keyless signature (Sigstore, GitHub OIDC) of the pushed manifest list. Signed by digest, so the
+      # signature covers every tag that points to it. How to verify: docs/en/operations.md#verifying-images
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign image (cosign, keyless)
+        env:
+          IMAGE: ${{ steps.tags.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$IMAGE@$DIGEST"
+      # SLSA build provenance, verifiable with `gh attestation verify`. GitHub artifact attestations need a
+      # public repository (or GitHub Enterprise Cloud), so the step is skipped while the repository is private.
+      - name: Build provenance attestation
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.tags.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  release:
+    name: GitHub release
+    needs: [check, images]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Release notes and deploy bundle
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          bash scripts/release/check.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/notes.md"
+          bash scripts/release/bundle.sh "$VERSION" "$RUNNER_TEMP/dist"
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        run: |
+          flags=()
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease) || flags+=(--latest)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Ironwatch $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}" \
+            "$RUNNER_TEMP/dist/ironwatch-deploy.tar.gz" "$RUNNER_TEMP/dist/ironwatch-deploy.tar.gz.sha256"

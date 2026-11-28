@@ -1,0 +1,309 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: Veeam Backup & Replication via the REST API (port 9419). Ironwatch signs in with
+# user and password (OAuth2 password grant) at every poll and signs out again afterwards.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: veeam-backup
+version: 1.0.0
+name: Veeam Backup & Replication
+description:
+  en: Backup jobs of a Veeam Backup & Replication server – failed jobs and jobs with warnings, age of the last successful run per job, repository usage and forecast, proxies, license.
+  de: Backup-Jobs eines Veeam-Backup-&-Replication-Servers – fehlgeschlagene Jobs und Jobs mit Warnung, Alter des letzten erfolgreichen Laufs je Job, Belegung und Prognose der Repositories, Proxies, Lizenz.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: storage
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/><path d="M14 7h4M14 17h4"/><path d="M12 10v4"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Address, de: Adresse}
+      help: {en: "Backup server with the REST API port, e.g. https://vbr.example.local:9419", de: "Backup-Server mit dem Port der REST-API, z. B. https://vbr.example.local:9419"}
+      default: https://localhost:9419
+      required: true
+    - key: username
+      type: text
+      label: {en: User, de: Benutzer}
+      help:
+        en: "e.g. EXAMPLE\\ironwatch – the role Backup Viewer is enough for jobs, sessions, repositories and proxies; license and version need Backup Administrator"
+        de: "z. B. EXAMPLE\\ironwatch – die Rolle Backup Viewer reicht für Jobs, Sitzungen, Repositories und Proxies; Lizenz und Version brauchen Backup Administrator"
+      required: true
+    - key: password
+      type: password
+      label: {en: Password, de: Passwort}
+      required: true
+    - key: api_version
+      type: select
+      label: {en: REST API version, de: Version der REST-API}
+      help:
+        en: "1.1-rev0 for Veeam Backup & Replication 12.0/12.1, 1.2-rev0 for 12.2/12.3, 1.3-rev0 for 13 (proxy states only with 13)"
+        de: "1.1-rev0 für Veeam Backup & Replication 12.0/12.1, 1.2-rev0 für 12.2/12.3, 1.3-rev0 für 13 (Proxy-Zustand nur mit 13)"
+      options: ["1.1-rev0", "1.2-rev0", "1.3-rev0"]
+      default: "1.2-rev0"
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      help: {en: The REST API uses a self-signed certificate unless you installed your own, de: Die REST-API nutzt ein selbstsigniertes Zertifikat, solange kein eigenes eingerichtet ist}
+      default: "true"
+
+  collect:
+    interval: 5m
+    timeout: 45s
+    login:
+      # OAuth2 password grant; the session ends with the logout after the last request
+      url: "{{url}}/api/oauth2/token"
+      headers: {Content-Type: application/x-www-form-urlencoded, Accept: application/json, x-api-version: "{{api_version}}"}
+      body: "grant_type=password&username={{username|url}}&password={{password|url}}"
+      insecureTLS: "{{skip_tls_verify}}"
+      token: access_token
+      logout: "{{url}}/api/oauth2/logout"
+    requests:
+      - id: jobs
+        url: "{{url}}/api/v1/jobs/states?limit=1000"
+        headers: {Accept: application/json, x-api-version: "{{api_version}}"}
+        auth: {type: login}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: veeam_job_info, each: data, const: 1, labels: {job_name: name, job_type: type, workload: workload, repository: repositoryName}}
+          # result of the last run: 0 success, 1 warning, 2 failed, -1 none (never run, or running)
+          - {name: veeam_job_last_result, each: data, value: lastResult, map: {Success: 0, Warning: 1, Failed: 2, None: -1, "*": -1}, labels: {job_name: name}}
+          # API 1.1/1.2 write the status in lower case, 1.3 in upper case
+          - {name: veeam_job_running, each: data, value: status, map: {running: 1, Running: 1, starting: 1, Starting: 1, stopping: 1, Stopping: 1, "*": 0}, labels: {job_name: name}}
+          - {name: veeam_job_disabled, each: data, value: status, map: {disabled: 1, Disabled: 1, "*": 0}, labels: {job_name: name}}
+          # missing for jobs that never ran
+          - {name: veeam_job_last_run_timestamp_seconds, each: data, value: lastRun, timestamp: true, optional: true, labels: {job_name: name}}
+          # start of the last run, per result: the series of a result keeps its last value while the job has
+          # another result, so last_over_time(...{result="Success"}[30d]) is the last successful run even
+          # when it is older than the sessions below
+          - {name: veeam_job_run_timestamp_seconds, each: data, value: lastRun, timestamp: true, optional: true, labels: {job_name: name, result: lastResult}}
+          # null (API 1.1/1.2) or missing (1.3) for jobs without a schedule
+          - {name: veeam_job_next_run_timestamp_seconds, each: data, value: nextRun, timestamp: true, optional: true, labels: {job_name: name}}
+          - {name: veeam_job_objects, each: data, value: objectsCount, labels: {job_name: name}}
+      - id: sessions
+        # the last 500 finished job sessions, newest first: the source of the last successful run per job
+        url: "{{url}}/api/v1/sessions?typeFilter=Job&stateFilter=Stopped&orderColumn=CreationTime&orderAsc=false&limit=500"
+        headers: {Accept: application/json, x-api-version: "{{api_version}}"}
+        auth: {type: login}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          # name of a job session is the job name; result Success, Warning or Failed
+          - {name: veeam_job_session_end_timestamp_seconds, each: data, value: endTime, timestamp: true, labels: {job_name: name, result: result.result, session: id}}
+      - id: repositories
+        url: "{{url}}/api/v1/backupInfrastructure/repositories/states?limit=1000"
+        headers: {Accept: application/json, x-api-version: "{{api_version}}"}
+        auth: {type: login}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: veeam_repository_info, each: data, const: 1, labels: {repository: name, type: type, repo_host: hostName, path: path}}
+          # sizes in GB (binary) → bytes
+          - {name: veeam_repository_capacity_bytes, each: data, value: capacityGB, scale: 1073741824, labels: {repository: name}}
+          - {name: veeam_repository_free_bytes, each: data, value: freeGB, scale: 1073741824, labels: {repository: name}}
+          # size of the backups on the repository (before deduplication by the file system)
+          - {name: veeam_repository_backup_bytes, each: data, value: usedSpaceGB, scale: 1073741824, labels: {repository: name}}
+          # API 1.2 and later (missing with 1.1)
+          - {name: veeam_repository_online, each: data, value: isOnline, optional: true, labels: {repository: name}}
+      - id: proxies
+        # Veeam Backup & Replication 13 (API 1.3) and later
+        url: "{{url}}/api/v1/backupInfrastructure/proxies/states?limit=1000"
+        headers: {Accept: application/json, x-api-version: "{{api_version}}"}
+        auth: {type: login}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: veeam_proxy_online, each: data, value: isOnline, labels: {proxy: name, type: type, proxy_host: hostName}}
+          - {name: veeam_proxy_disabled, each: data, value: isDisabled, labels: {proxy: name}}
+          - {name: veeam_proxy_outdated, each: data, value: isOutOfDate, labels: {proxy: name}}
+      - id: license
+        # API 1.2 and later, role Backup Administrator
+        url: "{{url}}/api/v1/license"
+        headers: {Accept: application/json, x-api-version: "{{api_version}}"}
+        auth: {type: login}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: veeam_license_info, const: 1, labels: {status: status, type: type, edition: edition}}
+          # null or missing for perpetual licenses
+          - {name: veeam_license_expires_timestamp_seconds, value: expirationDate, timestamp: true, optional: true}
+          - {name: veeam_license_support_expires_timestamp_seconds, value: supportExpirationDate, timestamp: true, optional: true}
+          - {name: veeam_license_instances_licensed, value: instanceLicenseSummary.licensedInstancesNumber}
+          - {name: veeam_license_instances_used, value: instanceLicenseSummary.usedInstancesNumber}
+      - id: server
+        # role Backup Administrator
+        url: "{{url}}/api/v1/serverInfo"
+        headers: {Accept: application/json, x-api-version: "{{api_version}}"}
+        auth: {type: login}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: veeam_server_info, const: 1, labels: {version: buildVersion, server: name, database: databaseVendor}}
+
+  views:
+    facts:
+      - {label: {en: Version, de: Version}, query: veeam_server_info, field: version}
+      - {label: {en: Jobs, de: Jobs}, query: count(veeam_job_disabled == 0), unit: count}
+      - {label: {en: Failed jobs, de: Fehlgeschlagene Jobs}, query: count(veeam_job_last_result == 2 and on (job_name) veeam_job_disabled == 0) or vector(0), unit: count}
+      - {label: {en: Jobs with warnings, de: Jobs mit Warnung}, query: count(veeam_job_last_result == 1 and on (job_name) veeam_job_disabled == 0) or vector(0), unit: count}
+      - label: {en: Oldest last successful run, de: Ältester letzter erfolgreicher Lauf}
+        query: >-
+          max((time() - max by (job_name) (last_over_time(veeam_job_run_timestamp_seconds{result=~"Success|Warning"}[30d])
+          or veeam_job_session_end_timestamp_seconds{result=~"Success|Warning"}) < 30 * 86400) and on (job_name) veeam_job_disabled == 0)
+        unit: duration
+      - {label: {en: Fullest repository, de: Vollstes Repository}, query: max(100 * (1 - veeam_repository_free_bytes / (veeam_repository_capacity_bytes > 0)) unless on (repository) veeam_repository_online == 0), unit: "%"}
+      - label: {en: Repository full in (forecast), de: Repository voll in (Prognose)}
+        query: min(veeam_repository_free_bytes / (-deriv(veeam_repository_free_bytes[7d]) > 0))
+        unit: duration
+      - {label: {en: License expires in, de: Lizenz läuft ab in}, query: min(veeam_license_expires_timestamp_seconds) - time(), unit: duration}
+      - {label: {en: Proxies offline, de: Proxies offline}, query: count(veeam_proxy_online == 0 and on (proxy) veeam_proxy_disabled == 0) or vector(0), unit: count}
+    charts:
+      - id: job_results
+        title: {en: Job results, de: Job-Ergebnisse}
+        unit: count
+        series:
+          - {name: {en: Failed, de: Fehlgeschlagen}, query: count(veeam_job_last_result == 2 and on (job_name) veeam_job_disabled == 0) or vector(0)}
+          - {name: {en: Warning, de: Warnung}, query: count(veeam_job_last_result == 1 and on (job_name) veeam_job_disabled == 0) or vector(0)}
+          - {name: {en: Success, de: Erfolgreich}, query: count(veeam_job_last_result == 0 and on (job_name) veeam_job_disabled == 0) or vector(0)}
+      - id: repository_usage
+        title: {en: Repository usage, de: Repository-Belegung}
+        unit: "%"
+        series: [{query: 100 * (1 - veeam_repository_free_bytes / (veeam_repository_capacity_bytes > 0)), label: repository}]
+      - id: repository_free
+        title: {en: Free space in repositories, de: Freier Platz in Repositories}
+        unit: bytes
+        series: [{query: veeam_repository_free_bytes and veeam_repository_capacity_bytes > 0, label: repository}]
+
+  alerts:
+    - id: down
+      name: {en: Veeam backup server unreachable, de: Veeam-Backup-Server nicht erreichbar}
+      message: {en: "{host}: the REST API does not answer or refuses the login", de: "{host}: die REST-API antwortet nicht oder lehnt die Anmeldung ab"}
+      query: 'min by (tenant, site, host) (up{extension="veeam-backup"})'
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 10m
+    - id: job_failed
+      name: {en: Veeam job failed, de: Veeam-Job fehlgeschlagen}
+      message: {en: "{host}: the last run of job {subject} failed", de: "{host}: der letzte Lauf von Job {subject} ist fehlgeschlagen"}
+      # until the next run ends with success or warnings; disabled jobs are left out
+      query: max by (tenant, site, host, job_name) (veeam_job_last_result == 2 and on (tenant, site, host, job_name) veeam_job_disabled == 0)
+      subject: job_name
+      condition: above
+      threshold: 1
+      severity: critical
+      for: 5m
+    - id: job_warning
+      name: {en: Veeam job with warnings, de: Veeam-Job mit Warnung}
+      message: {en: "{host}: the last run of job {subject} ended with warnings", de: "{host}: der letzte Lauf von Job {subject} endete mit Warnungen"}
+      query: max by (tenant, site, host, job_name) (veeam_job_last_result == 1 and on (tenant, site, host, job_name) veeam_job_disabled == 0)
+      subject: job_name
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 5m
+    - id: job_too_old
+      name: {en: Veeam backup too old, de: Veeam-Backup zu alt}
+      message: {en: "{host}: the last successful run of job {subject} is {value} old", de: "{host}: der letzte erfolgreiche Lauf von Job {subject} ist {value} alt"}
+      # hours since the last run with success or warnings: the newest of the end of such a session (last 500
+      # sessions) and the start of such a run in the job states of the last 30 days – so a job that keeps failing
+      # still alerts after its last success has left the session list. Disabled jobs and jobs without a successful
+      # run for 30 days (retired, run by hand) are left out.
+      query: >-
+        max by (tenant, site, host, job_name) (
+        (time() - max by (tenant, site, host, job_name) (
+        last_over_time(veeam_job_run_timestamp_seconds{result=~"Success|Warning"}[30d])
+        or veeam_job_session_end_timestamp_seconds{result=~"Success|Warning"}) < 30 * 86400) / 3600
+        and on (tenant, site, host, job_name) veeam_job_disabled == 0)
+      subject: job_name
+      condition: above
+      threshold: 26
+      unit: h
+      severity: warning
+      for: 15m
+    - id: repository_offline
+      name: {en: Veeam repository offline, de: Veeam-Repository offline}
+      message: {en: "{host}: repository {subject} is offline", de: "{host}: Repository {subject} ist offline"}
+      query: min by (tenant, site, host, repository) (veeam_repository_online)
+      subject: repository
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 10m
+    - id: repository_full
+      name: {en: Veeam repository almost full, de: Veeam-Repository fast voll}
+      message: {en: "{host}: repository {subject} {value} full", de: "{host}: Repository {subject} zu {value} belegt"}
+      # offline repositories report no free space; they have an alert of their own
+      query: >-
+        max by (tenant, site, host, repository) (100 * (1 - veeam_repository_free_bytes / (veeam_repository_capacity_bytes > 0))
+        unless on (tenant, site, host, repository) veeam_repository_online == 0)
+      subject: repository
+      condition: above
+      threshold: 85
+      unit: "%"
+      severity: warning
+      for: 15m
+    - id: repository_full_soon
+      name: {en: Veeam repository full soon, de: Veeam-Repository bald voll}
+      message: {en: "{host}: repository {subject} will be full in {value} at the current growth", de: "{host}: Repository {subject} ist beim jetzigen Wachstum in {value} voll"}
+      # linear trend of the free space over the last 7 days; repositories that are not filling up are left out
+      query: min by (tenant, site, host, repository) (veeam_repository_free_bytes / (-deriv(veeam_repository_free_bytes[7d]) > 0)) / 86400
+      subject: repository
+      condition: below
+      threshold: 14
+      unit: d
+      severity: warning
+      for: 1h
+    - id: proxy_offline
+      name: {en: Veeam proxy offline, de: Veeam-Proxy offline}
+      message: {en: "{host}: backup proxy {subject} is offline", de: "{host}: Backup-Proxy {subject} ist offline"}
+      # disabled proxies are left out
+      query: min by (tenant, site, host, proxy) (veeam_proxy_online and on (tenant, site, host, proxy) veeam_proxy_disabled == 0)
+      subject: proxy
+      condition: below
+      threshold: 1
+      severity: warning
+      for: 15m
+    - id: license_invalid
+      name: {en: Veeam license invalid, de: Veeam-Lizenz ungültig}
+      message: {en: "{host}: the license is {subject}", de: "{host}: die Lizenz ist {subject}"}
+      query: max by (tenant, site, host, status) (veeam_license_info{status!="Valid"})
+      subject: status
+      condition: above
+      threshold: 0
+      severity: critical
+      for: 1h
+    - id: license_expiring
+      name: {en: Veeam license expiring, de: Veeam-Lizenz läuft ab}
+      message: {en: "{host}: the license expires in {value}", de: "{host}: die Lizenz läuft in {value} ab"}
+      query: min by (tenant, site, host) (veeam_license_expires_timestamp_seconds - time()) / 86400
+      condition: below
+      threshold: 30
+      unit: d
+      severity: warning
+      for: 1h
+    - id: support_expiring
+      name: {en: Veeam support contract expiring, de: Veeam-Supportvertrag läuft ab}
+      message: {en: "{host}: the support contract expires in {value}", de: "{host}: der Supportvertrag läuft in {value} ab"}
+      query: min by (tenant, site, host) (veeam_license_support_expires_timestamp_seconds - time()) / 86400
+      condition: below
+      threshold: 30
+      unit: d
+      severity: info
+      for: 1h
+    - id: license_instances
+      name: {en: Veeam license instances used up, de: Veeam-Lizenzinstanzen aufgebraucht}
+      message: {en: "{host}: {value} of the licensed instances are in use", de: "{host}: {value} der lizenzierten Instanzen sind belegt"}
+      query: max by (tenant, site, host) (100 * veeam_license_instances_used / (veeam_license_instances_licensed > 0))
+      condition: above
+      threshold: 95
+      unit: "%"
+      severity: warning
+      for: 1h

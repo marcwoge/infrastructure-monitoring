@@ -1,0 +1,362 @@
+# Recorded from a real Caddy 2.10 (Docker image caddy:2.10.2-alpine) with the global option "metrics" (admin endpoint :2019).
+# srv0 answers itself (200, 503 for /fail); srv1 proxies to srv0 and to an unreachable upstream 127.0.0.1:9.
+# HELP caddy_admin_http_requests_total Counter of requests made to the Admin API's HTTP endpoints.
+# TYPE caddy_admin_http_requests_total counter
+caddy_admin_http_requests_total{code="200",handler="admin",method="GET",path="/metrics"} 1
+# HELP caddy_config_last_reload_success_timestamp_seconds Timestamp of the last successful configuration reload.
+# TYPE caddy_config_last_reload_success_timestamp_seconds gauge
+caddy_config_last_reload_success_timestamp_seconds 1.7956283749360163e+09
+# HELP caddy_config_last_reload_successful Whether the last configuration reload attempt was successful.
+# TYPE caddy_config_last_reload_successful gauge
+caddy_config_last_reload_successful 1
+# HELP caddy_http_request_duration_seconds Histogram of round-trip request durations.
+# TYPE caddy_http_request_duration_seconds histogram
+caddy_http_request_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="0.005"} 30
+caddy_http_request_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="0.01"} 30
+caddy_http_request_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="0.025"} 30
+caddy_http_request_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="0.05"} 30
+caddy_http_request_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="0.1"} 30
+caddy_http_request_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="0.25"} 30
+caddy_http_request_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="0.5"} 30
+caddy_http_request_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="1"} 30
+caddy_http_request_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="2.5"} 30
+caddy_http_request_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="5"} 30
+caddy_http_request_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="10"} 30
+caddy_http_request_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="+Inf"} 30
+caddy_http_request_duration_seconds_sum{code="200",handler="reverse_proxy",method="GET",server="srv1"} 0.01590101
+caddy_http_request_duration_seconds_count{code="200",handler="reverse_proxy",method="GET",server="srv1"} 30
+caddy_http_request_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="0.005"} 130
+caddy_http_request_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="0.01"} 130
+caddy_http_request_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="0.025"} 130
+caddy_http_request_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="0.05"} 130
+caddy_http_request_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="0.1"} 130
+caddy_http_request_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="0.25"} 130
+caddy_http_request_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="0.5"} 130
+caddy_http_request_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="1"} 130
+caddy_http_request_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="2.5"} 130
+caddy_http_request_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="5"} 130
+caddy_http_request_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="10"} 130
+caddy_http_request_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="+Inf"} 130
+caddy_http_request_duration_seconds_sum{code="200",handler="static_response",method="GET",server="srv0"} 0.001933962
+caddy_http_request_duration_seconds_count{code="200",handler="static_response",method="GET",server="srv0"} 130
+caddy_http_request_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="0.005"} 30
+caddy_http_request_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="0.01"} 30
+caddy_http_request_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="0.025"} 30
+caddy_http_request_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="0.05"} 30
+caddy_http_request_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="0.1"} 30
+caddy_http_request_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="0.25"} 30
+caddy_http_request_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="0.5"} 30
+caddy_http_request_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="1"} 30
+caddy_http_request_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="2.5"} 30
+caddy_http_request_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="5"} 30
+caddy_http_request_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="10"} 30
+caddy_http_request_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="+Inf"} 30
+caddy_http_request_duration_seconds_sum{code="503",handler="reverse_proxy",method="GET",server="srv1"} 0.015176389000000002
+caddy_http_request_duration_seconds_count{code="503",handler="reverse_proxy",method="GET",server="srv1"} 30
+caddy_http_request_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="0.005"} 90
+caddy_http_request_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="0.01"} 90
+caddy_http_request_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="0.025"} 90
+caddy_http_request_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="0.05"} 90
+caddy_http_request_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="0.1"} 90
+caddy_http_request_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="0.25"} 90
+caddy_http_request_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="0.5"} 90
+caddy_http_request_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="1"} 90
+caddy_http_request_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="2.5"} 90
+caddy_http_request_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="5"} 90
+caddy_http_request_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="10"} 90
+caddy_http_request_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="+Inf"} 90
+caddy_http_request_duration_seconds_sum{code="503",handler="static_response",method="GET",server="srv0"} 0.0012701389999999996
+caddy_http_request_duration_seconds_count{code="503",handler="static_response",method="GET",server="srv0"} 90
+# HELP caddy_http_request_size_bytes Total size of the request. Includes body
+# TYPE caddy_http_request_size_bytes histogram
+caddy_http_request_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="256"} 30
+caddy_http_request_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="1024"} 30
+caddy_http_request_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="4096"} 30
+caddy_http_request_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="16384"} 30
+caddy_http_request_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="65536"} 30
+caddy_http_request_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="262144"} 30
+caddy_http_request_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="1.048576e+06"} 30
+caddy_http_request_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="4.194304e+06"} 30
+caddy_http_request_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="+Inf"} 30
+caddy_http_request_size_bytes_sum{code="200",handler="reverse_proxy",method="GET",server="srv1"} 1890
+caddy_http_request_size_bytes_count{code="200",handler="reverse_proxy",method="GET",server="srv1"} 30
+caddy_http_request_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="256"} 130
+caddy_http_request_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="1024"} 130
+caddy_http_request_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="4096"} 130
+caddy_http_request_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="16384"} 130
+caddy_http_request_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="65536"} 130
+caddy_http_request_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="262144"} 130
+caddy_http_request_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="1.048576e+06"} 130
+caddy_http_request_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="4.194304e+06"} 130
+caddy_http_request_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="+Inf"} 130
+caddy_http_request_size_bytes_sum{code="200",handler="static_response",method="GET",server="srv0"} 15115
+caddy_http_request_size_bytes_count{code="200",handler="static_response",method="GET",server="srv0"} 130
+caddy_http_request_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="256"} 30
+caddy_http_request_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="1024"} 30
+caddy_http_request_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="4096"} 30
+caddy_http_request_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="16384"} 30
+caddy_http_request_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="65536"} 30
+caddy_http_request_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="262144"} 30
+caddy_http_request_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="1.048576e+06"} 30
+caddy_http_request_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="4.194304e+06"} 30
+caddy_http_request_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="+Inf"} 30
+caddy_http_request_size_bytes_sum{code="503",handler="reverse_proxy",method="GET",server="srv1"} 2010
+caddy_http_request_size_bytes_count{code="503",handler="reverse_proxy",method="GET",server="srv1"} 30
+caddy_http_request_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="256"} 90
+caddy_http_request_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="1024"} 90
+caddy_http_request_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="4096"} 90
+caddy_http_request_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="16384"} 90
+caddy_http_request_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="65536"} 90
+caddy_http_request_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="262144"} 90
+caddy_http_request_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="1.048576e+06"} 90
+caddy_http_request_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="4.194304e+06"} 90
+caddy_http_request_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="+Inf"} 90
+caddy_http_request_size_bytes_sum{code="503",handler="static_response",method="GET",server="srv0"} 12600
+caddy_http_request_size_bytes_count{code="503",handler="static_response",method="GET",server="srv0"} 90
+# HELP caddy_http_requests_in_flight Number of requests currently handled by this server.
+# TYPE caddy_http_requests_in_flight gauge
+caddy_http_requests_in_flight{handler="reverse_proxy",server="srv1"} 0
+caddy_http_requests_in_flight{handler="static_response",server="srv0"} 0
+# HELP caddy_http_requests_total Counter of HTTP(S) requests made.
+# TYPE caddy_http_requests_total counter
+caddy_http_requests_total{handler="reverse_proxy",server="srv1"} 60
+caddy_http_requests_total{handler="static_response",server="srv0"} 220
+# HELP caddy_http_response_duration_seconds Histogram of times to first byte in response bodies.
+# TYPE caddy_http_response_duration_seconds histogram
+caddy_http_response_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="0.005"} 30
+caddy_http_response_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="0.01"} 30
+caddy_http_response_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="0.025"} 30
+caddy_http_response_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="0.05"} 30
+caddy_http_response_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="0.1"} 30
+caddy_http_response_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="0.25"} 30
+caddy_http_response_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="0.5"} 30
+caddy_http_response_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="1"} 30
+caddy_http_response_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="2.5"} 30
+caddy_http_response_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="5"} 30
+caddy_http_response_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="10"} 30
+caddy_http_response_duration_seconds_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="+Inf"} 30
+caddy_http_response_duration_seconds_sum{code="200",handler="reverse_proxy",method="GET",server="srv1"} 0.013817971000000002
+caddy_http_response_duration_seconds_count{code="200",handler="reverse_proxy",method="GET",server="srv1"} 30
+caddy_http_response_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="0.005"} 130
+caddy_http_response_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="0.01"} 130
+caddy_http_response_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="0.025"} 130
+caddy_http_response_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="0.05"} 130
+caddy_http_response_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="0.1"} 130
+caddy_http_response_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="0.25"} 130
+caddy_http_response_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="0.5"} 130
+caddy_http_response_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="1"} 130
+caddy_http_response_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="2.5"} 130
+caddy_http_response_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="5"} 130
+caddy_http_response_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="10"} 130
+caddy_http_response_duration_seconds_bucket{code="200",handler="static_response",method="GET",server="srv0",le="+Inf"} 130
+caddy_http_response_duration_seconds_sum{code="200",handler="static_response",method="GET",server="srv0"} 0.0005437429999999999
+caddy_http_response_duration_seconds_count{code="200",handler="static_response",method="GET",server="srv0"} 130
+caddy_http_response_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="0.005"} 30
+caddy_http_response_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="0.01"} 30
+caddy_http_response_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="0.025"} 30
+caddy_http_response_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="0.05"} 30
+caddy_http_response_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="0.1"} 30
+caddy_http_response_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="0.25"} 30
+caddy_http_response_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="0.5"} 30
+caddy_http_response_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="1"} 30
+caddy_http_response_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="2.5"} 30
+caddy_http_response_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="5"} 30
+caddy_http_response_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="10"} 30
+caddy_http_response_duration_seconds_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="+Inf"} 30
+caddy_http_response_duration_seconds_sum{code="503",handler="reverse_proxy",method="GET",server="srv1"} 0.013474622000000002
+caddy_http_response_duration_seconds_count{code="503",handler="reverse_proxy",method="GET",server="srv1"} 30
+caddy_http_response_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="0.005"} 90
+caddy_http_response_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="0.01"} 90
+caddy_http_response_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="0.025"} 90
+caddy_http_response_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="0.05"} 90
+caddy_http_response_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="0.1"} 90
+caddy_http_response_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="0.25"} 90
+caddy_http_response_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="0.5"} 90
+caddy_http_response_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="1"} 90
+caddy_http_response_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="2.5"} 90
+caddy_http_response_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="5"} 90
+caddy_http_response_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="10"} 90
+caddy_http_response_duration_seconds_bucket{code="503",handler="static_response",method="GET",server="srv0",le="+Inf"} 90
+caddy_http_response_duration_seconds_sum{code="503",handler="static_response",method="GET",server="srv0"} 0.00044832700000000015
+caddy_http_response_duration_seconds_count{code="503",handler="static_response",method="GET",server="srv0"} 90
+# HELP caddy_http_response_size_bytes Size of the returned response.
+# TYPE caddy_http_response_size_bytes histogram
+caddy_http_response_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="256"} 30
+caddy_http_response_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="1024"} 30
+caddy_http_response_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="4096"} 30
+caddy_http_response_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="16384"} 30
+caddy_http_response_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="65536"} 30
+caddy_http_response_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="262144"} 30
+caddy_http_response_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="1.048576e+06"} 30
+caddy_http_response_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="4.194304e+06"} 30
+caddy_http_response_size_bytes_bucket{code="200",handler="reverse_proxy",method="GET",server="srv1",le="+Inf"} 30
+caddy_http_response_size_bytes_sum{code="200",handler="reverse_proxy",method="GET",server="srv1"} 60
+caddy_http_response_size_bytes_count{code="200",handler="reverse_proxy",method="GET",server="srv1"} 30
+caddy_http_response_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="256"} 130
+caddy_http_response_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="1024"} 130
+caddy_http_response_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="4096"} 130
+caddy_http_response_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="16384"} 130
+caddy_http_response_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="65536"} 130
+caddy_http_response_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="262144"} 130
+caddy_http_response_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="1.048576e+06"} 130
+caddy_http_response_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="4.194304e+06"} 130
+caddy_http_response_size_bytes_bucket{code="200",handler="static_response",method="GET",server="srv0",le="+Inf"} 130
+caddy_http_response_size_bytes_sum{code="200",handler="static_response",method="GET",server="srv0"} 260
+caddy_http_response_size_bytes_count{code="200",handler="static_response",method="GET",server="srv0"} 130
+caddy_http_response_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="256"} 30
+caddy_http_response_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="1024"} 30
+caddy_http_response_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="4096"} 30
+caddy_http_response_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="16384"} 30
+caddy_http_response_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="65536"} 30
+caddy_http_response_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="262144"} 30
+caddy_http_response_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="1.048576e+06"} 30
+caddy_http_response_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="4.194304e+06"} 30
+caddy_http_response_size_bytes_bucket{code="503",handler="reverse_proxy",method="GET",server="srv1",le="+Inf"} 30
+caddy_http_response_size_bytes_sum{code="503",handler="reverse_proxy",method="GET",server="srv1"} 120
+caddy_http_response_size_bytes_count{code="503",handler="reverse_proxy",method="GET",server="srv1"} 30
+caddy_http_response_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="256"} 90
+caddy_http_response_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="1024"} 90
+caddy_http_response_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="4096"} 90
+caddy_http_response_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="16384"} 90
+caddy_http_response_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="65536"} 90
+caddy_http_response_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="262144"} 90
+caddy_http_response_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="1.048576e+06"} 90
+caddy_http_response_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="4.194304e+06"} 90
+caddy_http_response_size_bytes_bucket{code="503",handler="static_response",method="GET",server="srv0",le="+Inf"} 90
+caddy_http_response_size_bytes_sum{code="503",handler="static_response",method="GET",server="srv0"} 360
+caddy_http_response_size_bytes_count{code="503",handler="static_response",method="GET",server="srv0"} 90
+# HELP caddy_reverse_proxy_upstreams_healthy Health status of reverse proxy upstreams.
+# TYPE caddy_reverse_proxy_upstreams_healthy gauge
+caddy_reverse_proxy_upstreams_healthy{upstream="127.0.0.1:9"} 0
+caddy_reverse_proxy_upstreams_healthy{upstream="iw50-caddy:80"} 1
+# HELP go_build_info Build information about the main Go module.
+# TYPE go_build_info gauge
+go_build_info{checksum="",path="caddy",version="(devel)"} 1
+# HELP go_gc_duration_seconds A summary of the wall-time pause (stop-the-world) duration in garbage collection cycles.
+# TYPE go_gc_duration_seconds summary
+go_gc_duration_seconds{quantile="0"} 0.000151372
+go_gc_duration_seconds{quantile="0.25"} 0.000222402
+go_gc_duration_seconds{quantile="0.5"} 0.000338879
+go_gc_duration_seconds{quantile="0.75"} 0.000403116
+go_gc_duration_seconds{quantile="1"} 0.000426
+go_gc_duration_seconds_sum 0.0021756
+go_gc_duration_seconds_count 7
+# HELP go_gc_gogc_percent Heap size target percentage configured by the user, otherwise 100. This value is set by the GOGC environment variable, and the runtime/debug.SetGCPercent function. Sourced from /gc/gogc:percent.
+# TYPE go_gc_gogc_percent gauge
+go_gc_gogc_percent 100
+# HELP go_gc_gomemlimit_bytes Go runtime memory limit configured by the user, otherwise math.MaxInt64. This value is set by the GOMEMLIMIT environment variable, and the runtime/debug.SetMemoryLimit function. Sourced from /gc/gomemlimit:bytes.
+# TYPE go_gc_gomemlimit_bytes gauge
+go_gc_gomemlimit_bytes 1.4944794624e+10
+# HELP go_goroutines Number of goroutines that currently exist.
+# TYPE go_goroutines gauge
+go_goroutines 19
+# HELP go_info Information about the Go environment.
+# TYPE go_info gauge
+go_info{version="go1.25.0"} 1
+# HELP go_memstats_alloc_bytes Number of bytes allocated in heap and currently in use. Equals to /memory/classes/heap/objects:bytes.
+# TYPE go_memstats_alloc_bytes gauge
+go_memstats_alloc_bytes 4.675328e+06
+# HELP go_memstats_alloc_bytes_total Total number of bytes allocated in heap until now, even if released already. Equals to /gc/heap/allocs:bytes.
+# TYPE go_memstats_alloc_bytes_total counter
+go_memstats_alloc_bytes_total 1.697432e+07
+# HELP go_memstats_buck_hash_sys_bytes Number of bytes used by the profiling bucket hash table. Equals to /memory/classes/profiling/buckets:bytes.
+# TYPE go_memstats_buck_hash_sys_bytes gauge
+go_memstats_buck_hash_sys_bytes 1.457697e+06
+# HELP go_memstats_frees_total Total number of heap objects frees. Equals to /gc/heap/frees:objects + /gc/heap/tiny/allocs:objects.
+# TYPE go_memstats_frees_total counter
+go_memstats_frees_total 147169
+# HELP go_memstats_gc_sys_bytes Number of bytes used for garbage collection system metadata. Equals to /memory/classes/metadata/other:bytes.
+# TYPE go_memstats_gc_sys_bytes gauge
+go_memstats_gc_sys_bytes 3.639056e+06
+# HELP go_memstats_heap_alloc_bytes Number of heap bytes allocated and currently in use, same as go_memstats_alloc_bytes. Equals to /memory/classes/heap/objects:bytes.
+# TYPE go_memstats_heap_alloc_bytes gauge
+go_memstats_heap_alloc_bytes 4.675328e+06
+# HELP go_memstats_heap_idle_bytes Number of heap bytes waiting to be used. Equals to /memory/classes/heap/released:bytes + /memory/classes/heap/free:bytes.
+# TYPE go_memstats_heap_idle_bytes gauge
+go_memstats_heap_idle_bytes 7.102464e+06
+# HELP go_memstats_heap_inuse_bytes Number of heap bytes that are in use. Equals to /memory/classes/heap/objects:bytes + /memory/classes/heap/unused:bytes
+# TYPE go_memstats_heap_inuse_bytes gauge
+go_memstats_heap_inuse_bytes 8.200192e+06
+# HELP go_memstats_heap_objects Number of currently allocated objects. Equals to /gc/heap/objects:objects.
+# TYPE go_memstats_heap_objects gauge
+go_memstats_heap_objects 23878
+# HELP go_memstats_heap_released_bytes Number of heap bytes released to OS. Equals to /memory/classes/heap/released:bytes.
+# TYPE go_memstats_heap_released_bytes gauge
+go_memstats_heap_released_bytes 5.308416e+06
+# HELP go_memstats_heap_sys_bytes Number of heap bytes obtained from system. Equals to /memory/classes/heap/objects:bytes + /memory/classes/heap/unused:bytes + /memory/classes/heap/released:bytes + /memory/classes/heap/free:bytes.
+# TYPE go_memstats_heap_sys_bytes gauge
+go_memstats_heap_sys_bytes 1.5302656e+07
+# HELP go_memstats_last_gc_time_seconds Number of seconds since 1970 of last garbage collection.
+# TYPE go_memstats_last_gc_time_seconds gauge
+go_memstats_last_gc_time_seconds 1.7956284103167837e+09
+# HELP go_memstats_mallocs_total Total number of heap objects allocated, both live and gc-ed. Semantically a counter version for go_memstats_heap_objects gauge. Equals to /gc/heap/allocs:objects + /gc/heap/tiny/allocs:objects.
+# TYPE go_memstats_mallocs_total counter
+go_memstats_mallocs_total 171047
+# HELP go_memstats_mcache_inuse_bytes Number of bytes in use by mcache structures. Equals to /memory/classes/metadata/mcache/inuse:bytes.
+# TYPE go_memstats_mcache_inuse_bytes gauge
+go_memstats_mcache_inuse_bytes 19328
+# HELP go_memstats_mcache_sys_bytes Number of bytes used for mcache structures obtained from system. Equals to /memory/classes/metadata/mcache/inuse:bytes + /memory/classes/metadata/mcache/free:bytes.
+# TYPE go_memstats_mcache_sys_bytes gauge
+go_memstats_mcache_sys_bytes 31408
+# HELP go_memstats_mspan_inuse_bytes Number of bytes in use by mspan structures. Equals to /memory/classes/metadata/mspan/inuse:bytes.
+# TYPE go_memstats_mspan_inuse_bytes gauge
+go_memstats_mspan_inuse_bytes 227200
+# HELP go_memstats_mspan_sys_bytes Number of bytes used for mspan structures obtained from system. Equals to /memory/classes/metadata/mspan/inuse:bytes + /memory/classes/metadata/mspan/free:bytes.
+# TYPE go_memstats_mspan_sys_bytes gauge
+go_memstats_mspan_sys_bytes 244800
+# HELP go_memstats_next_gc_bytes Number of heap bytes when next garbage collection will take place. Equals to /gc/heap/goal:bytes.
+# TYPE go_memstats_next_gc_bytes gauge
+go_memstats_next_gc_bytes 9.455882e+06
+# HELP go_memstats_other_sys_bytes Number of bytes used for other system allocations. Equals to /memory/classes/other:bytes.
+# TYPE go_memstats_other_sys_bytes gauge
+go_memstats_other_sys_bytes 2.579687e+06
+# HELP go_memstats_stack_inuse_bytes Number of bytes obtained from system for stack allocator in non-CGO environments. Equals to /memory/classes/heap/stacks:bytes.
+# TYPE go_memstats_stack_inuse_bytes gauge
+go_memstats_stack_inuse_bytes 1.47456e+06
+# HELP go_memstats_stack_sys_bytes Number of bytes obtained from system for stack allocator. Equals to /memory/classes/heap/stacks:bytes + /memory/classes/os-stacks:bytes.
+# TYPE go_memstats_stack_sys_bytes gauge
+go_memstats_stack_sys_bytes 1.47456e+06
+# HELP go_memstats_sys_bytes Number of bytes obtained from system. Equals to /memory/classes/total:byte.
+# TYPE go_memstats_sys_bytes gauge
+go_memstats_sys_bytes 2.4729864e+07
+# HELP go_sched_gomaxprocs_threads The current runtime.GOMAXPROCS setting, or the number of operating system threads that can execute user-level Go code simultaneously. Sourced from /sched/gomaxprocs:threads.
+# TYPE go_sched_gomaxprocs_threads gauge
+go_sched_gomaxprocs_threads 16
+# HELP go_threads Number of OS threads created.
+# TYPE go_threads gauge
+go_threads 16
+# HELP process_cpu_seconds_total Total user and system CPU time spent in seconds.
+# TYPE process_cpu_seconds_total counter
+process_cpu_seconds_total 0.45
+# HELP process_max_fds Maximum number of open file descriptors.
+# TYPE process_max_fds gauge
+process_max_fds 1.048576e+06
+# HELP process_network_receive_bytes_total Number of bytes received by the process over the network.
+# TYPE process_network_receive_bytes_total counter
+process_network_receive_bytes_total 110245
+# HELP process_network_transmit_bytes_total Number of bytes sent by the process over the network.
+# TYPE process_network_transmit_bytes_total counter
+process_network_transmit_bytes_total 137606
+# HELP process_open_fds Number of open file descriptors.
+# TYPE process_open_fds gauge
+process_open_fds 12
+# HELP process_resident_memory_bytes Resident memory size in bytes.
+# TYPE process_resident_memory_bytes gauge
+process_resident_memory_bytes 4.6137344e+07
+# HELP process_start_time_seconds Start time of the process since unix epoch in seconds.
+# TYPE process_start_time_seconds gauge
+process_start_time_seconds 1.79562837419e+09
+# HELP process_virtual_memory_bytes Virtual memory size in bytes.
+# TYPE process_virtual_memory_bytes gauge
+process_virtual_memory_bytes 1.30379776e+09
+# HELP process_virtual_memory_max_bytes Maximum amount of virtual memory available in bytes.
+# TYPE process_virtual_memory_max_bytes gauge
+process_virtual_memory_max_bytes 1.8446744073709552e+19
+# HELP promhttp_metric_handler_requests_in_flight Current number of scrapes being served.
+# TYPE promhttp_metric_handler_requests_in_flight gauge
+promhttp_metric_handler_requests_in_flight 1
+# HELP promhttp_metric_handler_requests_total Total number of scrapes by HTTP status code.
+# TYPE promhttp_metric_handler_requests_total counter
+promhttp_metric_handler_requests_total{code="200"} 1
+promhttp_metric_handler_requests_total{code="500"} 0
+promhttp_metric_handler_requests_total{code="503"} 0

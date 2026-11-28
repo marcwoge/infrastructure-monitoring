@@ -1,0 +1,3 @@
+{"data":[
+ {"id":"s-offsite-pull","store":"offsite","remote":"pbs-dc2","remote-store":"backup01","remove-vanished":false,"schedule":"hourly","next-run":1795852800,"last-run-state":"OK","last-run-upid":"UPID:pbs01:0000C3D4:00B2C3D4:00000010:69281A00:syncjob:pbs\\x2ddc2\\x3abackup01\\x3aoffsite\\x3a\\x3as\\x2doffsite\\x2dpull:root@pam:","last-run-endtime":1795849321}
+]}

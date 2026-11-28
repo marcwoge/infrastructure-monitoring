@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: Elasticsearch / OpenSearch cluster via the REST API.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: elasticsearch
+version: 1.0.0
+name: Elasticsearch
+description:
+  en: Cluster health, nodes, shards, JVM heap, disk and CPU of Elasticsearch or OpenSearch clusters.
+  de: Cluster-Zustand, Knoten, Shards, JVM-Heap, Speicherplatz und CPU von Elasticsearch- oder OpenSearch-Clustern.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: service
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Address, de: Adresse}
+      help: {en: "e.g. https://es01.example.local:9200", de: "z. B. https://es01.example.local:9200"}
+      default: https://localhost:9200
+      required: true
+    - key: username
+      type: text
+      label: {en: User, de: Benutzer}
+      help:
+        en: A user with the cluster privilege "monitor" (built-in role remote_monitoring_collector or monitoring_user)
+        de: Benutzer mit dem Cluster-Recht „monitor" (z. B. Rolle monitoring_user)
+    - key: password
+      type: password
+      label: {en: Password, de: Passwort}
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      default: "false"
+
+  collect:
+    interval: 60s
+    timeout: 20s
+    requests:
+      - id: health
+        url: "{{url}}/_cluster/health"
+        auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: es_cluster_status, value: status, map: {green: 0, yellow: 1, red: 2}, labels: {cluster: cluster_name}}
+          - {name: es_nodes, value: number_of_nodes}
+          - {name: es_data_nodes, value: number_of_data_nodes}
+          - {name: es_shards_active, value: active_shards}
+          - {name: es_shards_relocating, value: relocating_shards}
+          - {name: es_shards_initializing, value: initializing_shards}
+          - {name: es_shards_unassigned, value: unassigned_shards}
+          - {name: es_pending_tasks, value: number_of_pending_tasks}
+          - {name: es_shards_active_percent, value: active_shards_percent_as_number}
+      - id: nodes
+        url: "{{url}}/_nodes/stats/jvm,fs,os"
+        auth: {type: basic, username: "{{username}}", password: "{{password}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: es_node_heap_used_percent, each: nodes, value: jvm.mem.heap_used_percent, labels: {node: name}}
+          - {name: es_node_cpu_percent, each: nodes, value: os.cpu.percent, labels: {node: name}}
+          - {name: es_node_disk_total_bytes, each: nodes, value: fs.total.total_in_bytes, labels: {node: name}}
+          - {name: es_node_disk_available_bytes, each: nodes, value: fs.total.available_in_bytes, labels: {node: name}}
+
+  views:
+    facts:
+      - {label: {en: Cluster, de: Cluster}, query: es_cluster_status, field: cluster}
+      - {label: {en: Health, de: Zustand}, query: es_cluster_status, unit: "map:0=green,1=yellow,2=red"}
+      - {label: {en: Nodes, de: Knoten}, query: es_nodes, unit: count}
+      - {label: {en: Active shards, de: Aktive Shards}, query: es_shards_active, unit: count}
+      - {label: {en: Unassigned shards, de: Nicht zugewiesene Shards}, query: es_shards_unassigned, unit: count}
+      - {label: {en: Highest heap usage, de: Höchste Heap-Auslastung}, query: max(es_node_heap_used_percent), unit: "%"}
+    charts:
+      - id: heap
+        title: {en: JVM heap per node, de: JVM-Heap je Knoten}
+        unit: "%"
+        series: [{query: es_node_heap_used_percent, label: node}]
+      - id: disk
+        title: {en: Disk used per node, de: Speicher belegt je Knoten}
+        unit: "%"
+        series: [{query: "100 * (1 - es_node_disk_available_bytes / es_node_disk_total_bytes)", label: node}]
+      - id: cpu
+        title: {en: CPU per node, de: CPU je Knoten}
+        unit: "%"
+        series: [{query: es_node_cpu_percent, label: node}]
+      - id: shards
+        title: {en: Shards, de: Shards}
+        unit: count
+        series:
+          - {name: {en: Unassigned, de: Nicht zugewiesen}, query: es_shards_unassigned}
+          - {name: {en: Relocating, de: Werden verschoben}, query: es_shards_relocating}
+          - {name: {en: Initializing, de: Werden angelegt}, query: es_shards_initializing}
+
+  alerts:
+    - id: red
+      name: {en: Elasticsearch cluster red, de: Elasticsearch-Cluster rot}
+      message: {en: "{host}: cluster status red – data is unavailable", de: "{host}: Cluster-Status rot – Daten nicht verfügbar"}
+      query: max by (tenant, site, host) (es_cluster_status)
+      condition: above
+      threshold: 1
+      severity: critical
+      for: 2m
+    - id: yellow
+      name: {en: Elasticsearch cluster yellow, de: Elasticsearch-Cluster gelb}
+      message: {en: "{host}: cluster status yellow – replicas missing", de: "{host}: Cluster-Status gelb – Replikate fehlen"}
+      query: max by (tenant, site, host) (es_cluster_status)
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 15m
+    - id: heap
+      name: {en: Elasticsearch heap high, de: Elasticsearch-Heap hoch}
+      message: {en: "{host}: JVM heap of node {subject} at {value}", de: "{host}: JVM-Heap von Knoten {subject} bei {value}"}
+      query: max by (tenant, site, host, node) (es_node_heap_used_percent)
+      subject: node
+      condition: above
+      threshold: 90
+      unit: "%"
+      severity: warning
+      for: 10m
+    - id: disk
+      name: {en: Elasticsearch disk almost full, de: Elasticsearch-Speicher fast voll}
+      message: {en: "{host}: disk of node {subject} {value} full", de: "{host}: Speicher von Knoten {subject} zu {value} belegt"}
+      query: max by (tenant, site, host, node) (100 * (1 - es_node_disk_available_bytes / es_node_disk_total_bytes))
+      subject: node
+      condition: above
+      threshold: 85
+      unit: "%"
+      severity: warning
+      for: 5m

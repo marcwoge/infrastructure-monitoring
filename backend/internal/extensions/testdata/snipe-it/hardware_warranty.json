@@ -1,0 +1,1826 @@
+{
+  "total": 2558,
+  "rows": [
+    {
+      "id": 6,
+      "name": "NB-006",
+      "asset_tag": "7323559026",
+      "serial": "848e548f-71a2-39ec-a4ed-c103b2f63b6e",
+      "model": {
+        "id": 1,
+        "name": "Macbook Pro 13&quot;"
+      },
+      "byod": false,
+      "requestable": true,
+      "model_number": "4929673761360308",
+      "eol": "39 months",
+      "asset_eol_date": {
+        "date": "2029-05-26",
+        "formatted": "Sat May 26, 2029"
+      },
+      "status_label": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployable",
+        "tag_color": null
+      },
+      "status": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployable",
+        "tag_color": null
+      },
+      "category": {
+        "id": 1,
+        "name": "Laptops",
+        "tag_color": "#3c8eb9"
+      },
+      "manufacturer": null,
+      "depreciation": {
+        "id": 1,
+        "name": "Computer Depreciation",
+        "months": 36,
+        "type": "amount",
+        "minimum": null
+      },
+      "supplier": {
+        "id": 1,
+        "name": "Marquardt, Koepp and Wiegand",
+        "tag_color": "#c3c7d8"
+      },
+      "notes": "Created by DB seeder",
+      "order_number": "48357132",
+      "company": null,
+      "location": {
+        "id": 3,
+        "name": "Dachton",
+        "tag_color": "#149ec4"
+      },
+      "rtd_location": {
+        "id": 3,
+        "name": "Dachton",
+        "tag_color": "#149ec4"
+      },
+      "image": "http://localhost:18053/uploads/models/mbp.jpg",
+      "qr_code_url": "http://localhost:18053/hardware/6/qr_code",
+      "qr": null,
+      "alt_barcode": "http://localhost:18053/uploads/barcodes/-7323559026.png",
+      "assigned_to": null,
+      "warranty_months": "12 months",
+      "warranty_expires": {
+        "date": "2027-02-03",
+        "formatted": "Wed Feb 03, 2027"
+      },
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2026-11-25 17:39:17",
+        "formatted": "Wed Nov 25, 2026 5:39PM"
+      },
+      "updated_at": {
+        "datetime": "2026-11-25 17:43:08",
+        "formatted": "Wed Nov 25, 2026 5:43PM"
+      },
+      "last_audit_date": null,
+      "next_audit_date": null,
+      "deleted_at": null,
+      "purchase_date": {
+        "date": "2026-02-03",
+        "formatted": "Tue Feb 03, 2026"
+      },
+      "age": "9 months ago",
+      "last_checkout": null,
+      "last_checkin": null,
+      "expected_checkin": null,
+      "purchase_cost": "1,474.53",
+      "checkin_counter": 0,
+      "checkout_counter": 0,
+      "requests_counter": 0,
+      "licenses_count": 0,
+      "components_count": 0,
+      "maintenances_count": 0,
+      "assigned_assets_count": 0,
+      "user_can_checkout": true,
+      "book_value": "1,105.90",
+      "primary_mac": null,
+      "primary_ip": null,
+      "external_os": null,
+      "external_os_version": null,
+      "last_seen": null,
+      "custom_fields": {
+        "RAM": {
+          "field": "_snipeit_ram_3",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Ethernet MAC": {
+          "field": "_snipeit_ethernet_mac_19",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Bluetooth MAC": {
+          "field": "_snipeit_bluetooth_mac_18",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Storage Capacity": {
+          "field": "_snipeit_storage_capacity_17",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Last Check-in": {
+          "field": "_snipeit_last_check_in_16",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "OS Version": {
+          "field": "_snipeit_os_version_15",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Operating System": {
+          "field": "_snipeit_operating_system_14",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "IP Address": {
+          "field": "_snipeit_ip_address_13",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Sample Datetime": {
+          "field": "_snipeit_sample_datetime_11",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "Sample Date": {
+          "field": "_snipeit_sample_date_10",
+          "value": "",
+          "field_format": "DATE",
+          "element": "date_picker"
+        },
+        "Notes": {
+          "field": "_snipeit_notes_9",
+          "value": "",
+          "field_format": "ANY",
+          "element": "markdown-textarea"
+        },
+        "Test Radio": {
+          "field": "_snipeit_test_radio_8",
+          "value": "",
+          "field_format": "ANY",
+          "element": "radio"
+        },
+        "Test Checkbox": {
+          "field": "_snipeit_test_checkbox_7",
+          "value": "",
+          "field_format": "ANY",
+          "element": "checkbox"
+        },
+        "Test Encrypted": {
+          "field": "_snipeit_test_encrypted_6",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "MAC Address 45qd17": {
+          "field": "_snipeit_mac_address_45qd17_5",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "CPU": {
+          "field": "_snipeit_cpu_4",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        }
+      },
+      "available_actions": {
+        "checkout": false,
+        "checkin": false,
+        "clone": false,
+        "restore": false,
+        "update": false,
+        "audit": false,
+        "delete": false,
+        "bulk_selectable": {
+          "edit": false,
+          "maintenance": false,
+          "checkout": false,
+          "checkin": false,
+          "audit": false,
+          "delete": false,
+          "labels": true,
+          "restore": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "name": "NB-004",
+      "asset_tag": "1892174136",
+      "serial": "0b10080e-2bd2-33f8-b284-bddb7dabf26f",
+      "model": {
+        "id": 1,
+        "name": "Macbook Pro 13&quot;"
+      },
+      "byod": false,
+      "requestable": false,
+      "model_number": "4929673761360308",
+      "eol": "45 months",
+      "asset_eol_date": {
+        "date": "2029-04-13",
+        "formatted": "Fri Apr 13, 2029"
+      },
+      "status_label": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployable",
+        "tag_color": null
+      },
+      "status": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployable",
+        "tag_color": null
+      },
+      "category": {
+        "id": 1,
+        "name": "Laptops",
+        "tag_color": "#3c8eb9"
+      },
+      "manufacturer": null,
+      "depreciation": {
+        "id": 1,
+        "name": "Computer Depreciation",
+        "months": 36,
+        "type": "amount",
+        "minimum": null
+      },
+      "supplier": {
+        "id": 3,
+        "name": "Gorczany-Abbott",
+        "tag_color": "#fd5702"
+      },
+      "notes": "Created by DB seeder",
+      "order_number": "19740660",
+      "company": null,
+      "location": {
+        "id": 3,
+        "name": "Dachton",
+        "tag_color": "#149ec4"
+      },
+      "rtd_location": {
+        "id": 3,
+        "name": "Dachton",
+        "tag_color": "#149ec4"
+      },
+      "image": "http://localhost:18053/uploads/models/mbp.jpg",
+      "qr_code_url": "http://localhost:18053/hardware/4/qr_code",
+      "qr": null,
+      "alt_barcode": "http://localhost:18053/uploads/barcodes/-1892174136.png",
+      "assigned_to": null,
+      "warranty_months": "36 months",
+      "warranty_expires": {
+        "date": "2028-06-30",
+        "formatted": "Fri Jun 30, 2028"
+      },
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2026-11-25 17:39:17",
+        "formatted": "Wed Nov 25, 2026 5:39PM"
+      },
+      "updated_at": {
+        "datetime": "2026-11-25 17:43:08",
+        "formatted": "Wed Nov 25, 2026 5:43PM"
+      },
+      "last_audit_date": null,
+      "next_audit_date": null,
+      "deleted_at": null,
+      "purchase_date": {
+        "date": "2025-06-30",
+        "formatted": "Mon Jun 30, 2025"
+      },
+      "age": "1 year ago",
+      "last_checkout": null,
+      "last_checkin": null,
+      "expected_checkin": null,
+      "purchase_cost": "2,670.88",
+      "checkin_counter": 0,
+      "checkout_counter": 0,
+      "requests_counter": 0,
+      "licenses_count": 0,
+      "components_count": 0,
+      "maintenances_count": 0,
+      "assigned_assets_count": 0,
+      "user_can_checkout": true,
+      "book_value": "1,483.82",
+      "primary_mac": null,
+      "primary_ip": null,
+      "external_os": null,
+      "external_os_version": null,
+      "last_seen": null,
+      "custom_fields": {
+        "RAM": {
+          "field": "_snipeit_ram_3",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Ethernet MAC": {
+          "field": "_snipeit_ethernet_mac_19",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Bluetooth MAC": {
+          "field": "_snipeit_bluetooth_mac_18",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Storage Capacity": {
+          "field": "_snipeit_storage_capacity_17",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Last Check-in": {
+          "field": "_snipeit_last_check_in_16",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "OS Version": {
+          "field": "_snipeit_os_version_15",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Operating System": {
+          "field": "_snipeit_operating_system_14",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "IP Address": {
+          "field": "_snipeit_ip_address_13",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Sample Datetime": {
+          "field": "_snipeit_sample_datetime_11",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "Sample Date": {
+          "field": "_snipeit_sample_date_10",
+          "value": "",
+          "field_format": "DATE",
+          "element": "date_picker"
+        },
+        "Notes": {
+          "field": "_snipeit_notes_9",
+          "value": "",
+          "field_format": "ANY",
+          "element": "markdown-textarea"
+        },
+        "Test Radio": {
+          "field": "_snipeit_test_radio_8",
+          "value": "",
+          "field_format": "ANY",
+          "element": "radio"
+        },
+        "Test Checkbox": {
+          "field": "_snipeit_test_checkbox_7",
+          "value": "",
+          "field_format": "ANY",
+          "element": "checkbox"
+        },
+        "Test Encrypted": {
+          "field": "_snipeit_test_encrypted_6",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "MAC Address 45qd17": {
+          "field": "_snipeit_mac_address_45qd17_5",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "CPU": {
+          "field": "_snipeit_cpu_4",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        }
+      },
+      "available_actions": {
+        "checkout": false,
+        "checkin": false,
+        "clone": false,
+        "restore": false,
+        "update": false,
+        "audit": false,
+        "delete": false,
+        "bulk_selectable": {
+          "edit": false,
+          "maintenance": false,
+          "checkout": false,
+          "checkin": false,
+          "audit": false,
+          "delete": false,
+          "labels": true,
+          "restore": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "name": "NB-005",
+      "asset_tag": "3053823272",
+      "serial": "9430c110-8f08-3a1a-afbf-c5d2edcb7f3a",
+      "model": {
+        "id": 1,
+        "name": "Macbook Pro 13&quot;"
+      },
+      "byod": false,
+      "requestable": true,
+      "model_number": "4929673761360308",
+      "eol": "57 months",
+      "asset_eol_date": {
+        "date": "2029-10-29",
+        "formatted": "Mon Oct 29, 2029"
+      },
+      "status_label": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployable",
+        "tag_color": null
+      },
+      "status": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployable",
+        "tag_color": null
+      },
+      "category": {
+        "id": 1,
+        "name": "Laptops",
+        "tag_color": "#3c8eb9"
+      },
+      "manufacturer": null,
+      "depreciation": {
+        "id": 1,
+        "name": "Computer Depreciation",
+        "months": 36,
+        "type": "amount",
+        "minimum": null
+      },
+      "supplier": {
+        "id": 3,
+        "name": "Gorczany-Abbott",
+        "tag_color": "#fd5702"
+      },
+      "notes": "Created by DB seeder",
+      "order_number": "1943667",
+      "company": null,
+      "location": {
+        "id": 4,
+        "name": "North Keara",
+        "tag_color": "#4e7a5d"
+      },
+      "rtd_location": {
+        "id": 4,
+        "name": "North Keara",
+        "tag_color": "#4e7a5d"
+      },
+      "image": "http://localhost:18053/uploads/models/mbp.jpg",
+      "qr_code_url": "http://localhost:18053/hardware/5/qr_code",
+      "qr": null,
+      "alt_barcode": "http://localhost:18053/uploads/barcodes/-3053823272.png",
+      "assigned_to": null,
+      "warranty_months": null,
+      "warranty_expires": null,
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2026-11-25 17:39:17",
+        "formatted": "Wed Nov 25, 2026 5:39PM"
+      },
+      "updated_at": {
+        "datetime": "2026-11-25 17:43:08",
+        "formatted": "Wed Nov 25, 2026 5:43PM"
+      },
+      "last_audit_date": null,
+      "next_audit_date": null,
+      "deleted_at": null,
+      "purchase_date": {
+        "date": "2025-01-15",
+        "formatted": "Wed Jan 15, 2025"
+      },
+      "age": "1 year ago",
+      "last_checkout": null,
+      "last_checkin": null,
+      "expected_checkin": null,
+      "purchase_cost": "448.46",
+      "checkin_counter": 0,
+      "checkout_counter": 0,
+      "requests_counter": 0,
+      "licenses_count": 0,
+      "components_count": 0,
+      "maintenances_count": 0,
+      "assigned_assets_count": 0,
+      "user_can_checkout": true,
+      "book_value": "174.40",
+      "primary_mac": null,
+      "primary_ip": null,
+      "external_os": null,
+      "external_os_version": null,
+      "last_seen": null,
+      "custom_fields": {
+        "RAM": {
+          "field": "_snipeit_ram_3",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Ethernet MAC": {
+          "field": "_snipeit_ethernet_mac_19",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Bluetooth MAC": {
+          "field": "_snipeit_bluetooth_mac_18",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Storage Capacity": {
+          "field": "_snipeit_storage_capacity_17",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Last Check-in": {
+          "field": "_snipeit_last_check_in_16",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "OS Version": {
+          "field": "_snipeit_os_version_15",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Operating System": {
+          "field": "_snipeit_operating_system_14",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "IP Address": {
+          "field": "_snipeit_ip_address_13",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Sample Datetime": {
+          "field": "_snipeit_sample_datetime_11",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "Sample Date": {
+          "field": "_snipeit_sample_date_10",
+          "value": "",
+          "field_format": "DATE",
+          "element": "date_picker"
+        },
+        "Notes": {
+          "field": "_snipeit_notes_9",
+          "value": "",
+          "field_format": "ANY",
+          "element": "markdown-textarea"
+        },
+        "Test Radio": {
+          "field": "_snipeit_test_radio_8",
+          "value": "",
+          "field_format": "ANY",
+          "element": "radio"
+        },
+        "Test Checkbox": {
+          "field": "_snipeit_test_checkbox_7",
+          "value": "",
+          "field_format": "ANY",
+          "element": "checkbox"
+        },
+        "Test Encrypted": {
+          "field": "_snipeit_test_encrypted_6",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "MAC Address 45qd17": {
+          "field": "_snipeit_mac_address_45qd17_5",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "CPU": {
+          "field": "_snipeit_cpu_4",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        }
+      },
+      "available_actions": {
+        "checkout": false,
+        "checkin": false,
+        "clone": false,
+        "restore": false,
+        "update": false,
+        "audit": false,
+        "delete": false,
+        "bulk_selectable": {
+          "edit": false,
+          "maintenance": false,
+          "checkout": false,
+          "checkin": false,
+          "audit": false,
+          "delete": false,
+          "labels": true,
+          "restore": false
+        }
+      }
+    },
+    {
+      "id": 1,
+      "name": "NB-001",
+      "asset_tag": "9024615454",
+      "serial": "cf01e840-7834-370d-a75b-c9a06d8cfe3e",
+      "model": {
+        "id": 1,
+        "name": "Macbook Pro 13&quot;"
+      },
+      "byod": false,
+      "requestable": true,
+      "model_number": "4929673761360308",
+      "eol": "48 months",
+      "asset_eol_date": {
+        "date": "2029-01-09",
+        "formatted": "Tue Jan 09, 2029"
+      },
+      "status_label": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployable",
+        "tag_color": null
+      },
+      "status": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployable",
+        "tag_color": null
+      },
+      "category": {
+        "id": 1,
+        "name": "Laptops",
+        "tag_color": "#3c8eb9"
+      },
+      "manufacturer": null,
+      "depreciation": {
+        "id": 1,
+        "name": "Computer Depreciation",
+        "months": 36,
+        "type": "amount",
+        "minimum": null
+      },
+      "supplier": {
+        "id": 3,
+        "name": "Gorczany-Abbott",
+        "tag_color": "#fd5702"
+      },
+      "notes": "Created by DB seeder",
+      "order_number": "39877704",
+      "company": null,
+      "location": {
+        "id": 8,
+        "name": "South Chaim",
+        "tag_color": "#c66c38"
+      },
+      "rtd_location": {
+        "id": 8,
+        "name": "South Chaim",
+        "tag_color": "#c66c38"
+      },
+      "image": "http://localhost:18053/uploads/models/mbp.jpg",
+      "qr_code_url": "http://localhost:18053/hardware/1/qr_code",
+      "qr": null,
+      "alt_barcode": "http://localhost:18053/uploads/barcodes/-9024615454.png",
+      "assigned_to": null,
+      "warranty_months": "24 months",
+      "warranty_expires": {
+        "date": "2026-12-10",
+        "formatted": "Thu Dec 10, 2026"
+      },
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2026-11-25 17:39:17",
+        "formatted": "Wed Nov 25, 2026 5:39PM"
+      },
+      "updated_at": {
+        "datetime": "2026-11-25 17:43:08",
+        "formatted": "Wed Nov 25, 2026 5:43PM"
+      },
+      "last_audit_date": null,
+      "next_audit_date": null,
+      "deleted_at": null,
+      "purchase_date": {
+        "date": "2024-12-10",
+        "formatted": "Tue Dec 10, 2024"
+      },
+      "age": "1 year ago",
+      "last_checkout": null,
+      "last_checkin": null,
+      "expected_checkin": null,
+      "purchase_cost": "1,405.89",
+      "checkin_counter": 0,
+      "checkout_counter": 0,
+      "requests_counter": 0,
+      "licenses_count": 0,
+      "components_count": 0,
+      "maintenances_count": 0,
+      "assigned_assets_count": 0,
+      "user_can_checkout": true,
+      "book_value": "507.68",
+      "primary_mac": null,
+      "primary_ip": null,
+      "external_os": null,
+      "external_os_version": null,
+      "last_seen": null,
+      "custom_fields": {
+        "RAM": {
+          "field": "_snipeit_ram_3",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Ethernet MAC": {
+          "field": "_snipeit_ethernet_mac_19",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Bluetooth MAC": {
+          "field": "_snipeit_bluetooth_mac_18",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Storage Capacity": {
+          "field": "_snipeit_storage_capacity_17",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Last Check-in": {
+          "field": "_snipeit_last_check_in_16",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "OS Version": {
+          "field": "_snipeit_os_version_15",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Operating System": {
+          "field": "_snipeit_operating_system_14",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "IP Address": {
+          "field": "_snipeit_ip_address_13",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Sample Datetime": {
+          "field": "_snipeit_sample_datetime_11",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "Sample Date": {
+          "field": "_snipeit_sample_date_10",
+          "value": "",
+          "field_format": "DATE",
+          "element": "date_picker"
+        },
+        "Notes": {
+          "field": "_snipeit_notes_9",
+          "value": "",
+          "field_format": "ANY",
+          "element": "markdown-textarea"
+        },
+        "Test Radio": {
+          "field": "_snipeit_test_radio_8",
+          "value": "",
+          "field_format": "ANY",
+          "element": "radio"
+        },
+        "Test Checkbox": {
+          "field": "_snipeit_test_checkbox_7",
+          "value": "",
+          "field_format": "ANY",
+          "element": "checkbox"
+        },
+        "Test Encrypted": {
+          "field": "_snipeit_test_encrypted_6",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "MAC Address 45qd17": {
+          "field": "_snipeit_mac_address_45qd17_5",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "CPU": {
+          "field": "_snipeit_cpu_4",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        }
+      },
+      "available_actions": {
+        "checkout": false,
+        "checkin": false,
+        "clone": false,
+        "restore": false,
+        "update": false,
+        "audit": false,
+        "delete": false,
+        "bulk_selectable": {
+          "edit": false,
+          "maintenance": false,
+          "checkout": false,
+          "checkin": false,
+          "audit": false,
+          "delete": false,
+          "labels": true,
+          "restore": false
+        }
+      }
+    },
+    {
+      "id": 2,
+      "name": "NB-002",
+      "asset_tag": "2531647173",
+      "serial": "dc5f553d-85a4-3b25-8e4f-1c142c1bbafc",
+      "model": {
+        "id": 1,
+        "name": "Macbook Pro 13&quot;"
+      },
+      "byod": false,
+      "requestable": false,
+      "model_number": "4929673761360308",
+      "eol": "52 months",
+      "asset_eol_date": {
+        "date": "2029-04-16",
+        "formatted": "Mon Apr 16, 2029"
+      },
+      "status_label": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployable",
+        "tag_color": null
+      },
+      "status": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployable",
+        "tag_color": null
+      },
+      "category": {
+        "id": 1,
+        "name": "Laptops",
+        "tag_color": "#3c8eb9"
+      },
+      "manufacturer": null,
+      "depreciation": {
+        "id": 1,
+        "name": "Computer Depreciation",
+        "months": 36,
+        "type": "amount",
+        "minimum": null
+      },
+      "supplier": {
+        "id": 4,
+        "name": "Swift-McDermott",
+        "tag_color": "#5351db"
+      },
+      "notes": "Created by DB seeder",
+      "order_number": "29465053",
+      "company": null,
+      "location": {
+        "id": 10,
+        "name": "West Mohamed",
+        "tag_color": "#3715c8"
+      },
+      "rtd_location": {
+        "id": 10,
+        "name": "West Mohamed",
+        "tag_color": "#3715c8"
+      },
+      "image": "http://localhost:18053/uploads/models/mbp.jpg",
+      "qr_code_url": "http://localhost:18053/hardware/2/qr_code",
+      "qr": null,
+      "alt_barcode": "http://localhost:18053/uploads/barcodes/-2531647173.png",
+      "assigned_to": null,
+      "warranty_months": "24 months",
+      "warranty_expires": {
+        "date": "2026-12-10",
+        "formatted": "Thu Dec 10, 2026"
+      },
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2026-11-25 17:39:17",
+        "formatted": "Wed Nov 25, 2026 5:39PM"
+      },
+      "updated_at": {
+        "datetime": "2026-11-25 17:43:08",
+        "formatted": "Wed Nov 25, 2026 5:43PM"
+      },
+      "last_audit_date": null,
+      "next_audit_date": null,
+      "deleted_at": null,
+      "purchase_date": {
+        "date": "2024-12-10",
+        "formatted": "Tue Dec 10, 2024"
+      },
+      "age": "1 year ago",
+      "last_checkout": null,
+      "last_checkin": null,
+      "expected_checkin": null,
+      "purchase_cost": "1,020.94",
+      "checkin_counter": 0,
+      "checkout_counter": 0,
+      "requests_counter": 0,
+      "licenses_count": 0,
+      "components_count": 0,
+      "maintenances_count": 0,
+      "assigned_assets_count": 0,
+      "user_can_checkout": true,
+      "book_value": "368.67",
+      "primary_mac": null,
+      "primary_ip": null,
+      "external_os": null,
+      "external_os_version": null,
+      "last_seen": null,
+      "custom_fields": {
+        "RAM": {
+          "field": "_snipeit_ram_3",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Ethernet MAC": {
+          "field": "_snipeit_ethernet_mac_19",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Bluetooth MAC": {
+          "field": "_snipeit_bluetooth_mac_18",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Storage Capacity": {
+          "field": "_snipeit_storage_capacity_17",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Last Check-in": {
+          "field": "_snipeit_last_check_in_16",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "OS Version": {
+          "field": "_snipeit_os_version_15",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Operating System": {
+          "field": "_snipeit_operating_system_14",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "IP Address": {
+          "field": "_snipeit_ip_address_13",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Sample Datetime": {
+          "field": "_snipeit_sample_datetime_11",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "Sample Date": {
+          "field": "_snipeit_sample_date_10",
+          "value": "",
+          "field_format": "DATE",
+          "element": "date_picker"
+        },
+        "Notes": {
+          "field": "_snipeit_notes_9",
+          "value": "",
+          "field_format": "ANY",
+          "element": "markdown-textarea"
+        },
+        "Test Radio": {
+          "field": "_snipeit_test_radio_8",
+          "value": "",
+          "field_format": "ANY",
+          "element": "radio"
+        },
+        "Test Checkbox": {
+          "field": "_snipeit_test_checkbox_7",
+          "value": "",
+          "field_format": "ANY",
+          "element": "checkbox"
+        },
+        "Test Encrypted": {
+          "field": "_snipeit_test_encrypted_6",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "MAC Address 45qd17": {
+          "field": "_snipeit_mac_address_45qd17_5",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "CPU": {
+          "field": "_snipeit_cpu_4",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        }
+      },
+      "available_actions": {
+        "checkout": false,
+        "checkin": false,
+        "clone": false,
+        "restore": false,
+        "update": false,
+        "audit": false,
+        "delete": false,
+        "bulk_selectable": {
+          "edit": false,
+          "maintenance": false,
+          "checkout": false,
+          "checkin": false,
+          "audit": false,
+          "delete": false,
+          "labels": true,
+          "restore": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "name": "NB-003",
+      "asset_tag": "6918517416",
+      "serial": "9e971bdd-a4fb-3ec5-b656-25f0a81d4218",
+      "model": {
+        "id": 1,
+        "name": "Macbook Pro 13&quot;"
+      },
+      "byod": false,
+      "requestable": false,
+      "model_number": "4929673761360308",
+      "eol": "69 months",
+      "asset_eol_date": {
+        "date": "2029-08-18",
+        "formatted": "Sat Aug 18, 2029"
+      },
+      "status_label": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployed",
+        "tag_color": null
+      },
+      "status": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployed",
+        "tag_color": null
+      },
+      "category": {
+        "id": 1,
+        "name": "Laptops",
+        "tag_color": "#3c8eb9"
+      },
+      "manufacturer": null,
+      "depreciation": {
+        "id": 1,
+        "name": "Computer Depreciation",
+        "months": 36,
+        "type": "amount",
+        "minimum": null
+      },
+      "supplier": {
+        "id": 2,
+        "name": "Lind-Kunde",
+        "tag_color": "#9d7deb"
+      },
+      "notes": "Created by DB seeder",
+      "order_number": "40086879",
+      "company": null,
+      "location": {
+        "id": 3,
+        "name": "Dachton",
+        "tag_color": "#149ec4"
+      },
+      "rtd_location": {
+        "id": 3,
+        "name": "Dachton",
+        "tag_color": "#149ec4"
+      },
+      "image": "http://localhost:18053/uploads/models/mbp.jpg",
+      "qr_code_url": "http://localhost:18053/hardware/3/qr_code",
+      "qr": null,
+      "alt_barcode": "http://localhost:18053/uploads/barcodes/-6918517416.png",
+      "assigned_to": {
+        "id": 4,
+        "type": "user",
+        "name": "Asset Manager"
+      },
+      "warranty_months": "36 months",
+      "warranty_expires": {
+        "date": "2026-11-01",
+        "formatted": "Sun Nov 01, 2026"
+      },
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2026-11-25 17:39:17",
+        "formatted": "Wed Nov 25, 2026 5:39PM"
+      },
+      "updated_at": {
+        "datetime": "2026-11-25 17:43:08",
+        "formatted": "Wed Nov 25, 2026 5:43PM"
+      },
+      "last_audit_date": null,
+      "next_audit_date": null,
+      "deleted_at": null,
+      "purchase_date": {
+        "date": "2023-11-01",
+        "formatted": "Wed Nov 01, 2023"
+      },
+      "age": "3 years ago",
+      "last_checkout": null,
+      "last_checkin": null,
+      "expected_checkin": null,
+      "purchase_cost": "1,251.06",
+      "checkin_counter": 0,
+      "checkout_counter": 0,
+      "requests_counter": 0,
+      "licenses_count": 0,
+      "components_count": 0,
+      "maintenances_count": 0,
+      "assigned_assets_count": 0,
+      "user_can_checkout": false,
+      "book_value": "0.00",
+      "primary_mac": null,
+      "primary_ip": null,
+      "external_os": null,
+      "external_os_version": null,
+      "last_seen": null,
+      "custom_fields": {
+        "RAM": {
+          "field": "_snipeit_ram_3",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Ethernet MAC": {
+          "field": "_snipeit_ethernet_mac_19",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Bluetooth MAC": {
+          "field": "_snipeit_bluetooth_mac_18",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Storage Capacity": {
+          "field": "_snipeit_storage_capacity_17",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Last Check-in": {
+          "field": "_snipeit_last_check_in_16",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "OS Version": {
+          "field": "_snipeit_os_version_15",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Operating System": {
+          "field": "_snipeit_operating_system_14",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "IP Address": {
+          "field": "_snipeit_ip_address_13",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Sample Datetime": {
+          "field": "_snipeit_sample_datetime_11",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "Sample Date": {
+          "field": "_snipeit_sample_date_10",
+          "value": "",
+          "field_format": "DATE",
+          "element": "date_picker"
+        },
+        "Notes": {
+          "field": "_snipeit_notes_9",
+          "value": "",
+          "field_format": "ANY",
+          "element": "markdown-textarea"
+        },
+        "Test Radio": {
+          "field": "_snipeit_test_radio_8",
+          "value": "",
+          "field_format": "ANY",
+          "element": "radio"
+        },
+        "Test Checkbox": {
+          "field": "_snipeit_test_checkbox_7",
+          "value": "",
+          "field_format": "ANY",
+          "element": "checkbox"
+        },
+        "Test Encrypted": {
+          "field": "_snipeit_test_encrypted_6",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "MAC Address 45qd17": {
+          "field": "_snipeit_mac_address_45qd17_5",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "CPU": {
+          "field": "_snipeit_cpu_4",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        }
+      },
+      "available_actions": {
+        "checkout": false,
+        "checkin": false,
+        "clone": false,
+        "restore": false,
+        "update": false,
+        "audit": false,
+        "delete": false,
+        "bulk_selectable": {
+          "edit": false,
+          "maintenance": false,
+          "checkout": false,
+          "checkin": false,
+          "audit": false,
+          "delete": false,
+          "labels": true,
+          "restore": false
+        }
+      }
+    },
+    {
+      "id": 428,
+      "name": "",
+      "asset_tag": "7099581360",
+      "serial": "64521442-4da5-3077-95c2-90f7fd040563",
+      "model": {
+        "id": 1,
+        "name": "Macbook Pro 13&quot;"
+      },
+      "byod": false,
+      "requestable": true,
+      "model_number": "4929673761360308",
+      "eol": null,
+      "asset_eol_date": {
+        "date": "2029-07-22",
+        "formatted": "Sun Jul 22, 2029"
+      },
+      "status_label": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployable",
+        "tag_color": null
+      },
+      "status": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployable",
+        "tag_color": null
+      },
+      "category": {
+        "id": 1,
+        "name": "Laptops",
+        "tag_color": "#3c8eb9"
+      },
+      "manufacturer": null,
+      "depreciation": {
+        "id": 1,
+        "name": "Computer Depreciation",
+        "months": 36,
+        "type": "amount",
+        "minimum": null
+      },
+      "supplier": {
+        "id": 2,
+        "name": "Lind-Kunde",
+        "tag_color": "#9d7deb"
+      },
+      "notes": "Created by DB seeder",
+      "order_number": "26154718",
+      "company": null,
+      "location": {
+        "id": 4,
+        "name": "North Keara",
+        "tag_color": "#4e7a5d"
+      },
+      "rtd_location": {
+        "id": 4,
+        "name": "North Keara",
+        "tag_color": "#4e7a5d"
+      },
+      "image": "http://localhost:18053/uploads/models/mbp.jpg",
+      "qr_code_url": "http://localhost:18053/hardware/428/qr_code",
+      "qr": null,
+      "alt_barcode": "http://localhost:18053/uploads/barcodes/-7099581360.png",
+      "assigned_to": null,
+      "warranty_months": null,
+      "warranty_expires": null,
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2026-11-25 17:39:30",
+        "formatted": "Wed Nov 25, 2026 5:39PM"
+      },
+      "updated_at": {
+        "datetime": "2026-11-25 17:43:01",
+        "formatted": "Wed Nov 25, 2026 5:43PM"
+      },
+      "last_audit_date": null,
+      "next_audit_date": null,
+      "deleted_at": null,
+      "purchase_date": null,
+      "age": "",
+      "last_checkout": null,
+      "last_checkin": null,
+      "expected_checkin": null,
+      "purchase_cost": "1,670.78",
+      "checkin_counter": 0,
+      "checkout_counter": 0,
+      "requests_counter": 0,
+      "licenses_count": 0,
+      "components_count": 0,
+      "maintenances_count": 0,
+      "assigned_assets_count": 0,
+      "user_can_checkout": true,
+      "book_value": null,
+      "primary_mac": null,
+      "primary_ip": null,
+      "external_os": null,
+      "external_os_version": null,
+      "last_seen": null,
+      "custom_fields": {
+        "RAM": {
+          "field": "_snipeit_ram_3",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Ethernet MAC": {
+          "field": "_snipeit_ethernet_mac_19",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Bluetooth MAC": {
+          "field": "_snipeit_bluetooth_mac_18",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Storage Capacity": {
+          "field": "_snipeit_storage_capacity_17",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Last Check-in": {
+          "field": "_snipeit_last_check_in_16",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "OS Version": {
+          "field": "_snipeit_os_version_15",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Operating System": {
+          "field": "_snipeit_operating_system_14",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "IP Address": {
+          "field": "_snipeit_ip_address_13",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Sample Datetime": {
+          "field": "_snipeit_sample_datetime_11",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "Sample Date": {
+          "field": "_snipeit_sample_date_10",
+          "value": "",
+          "field_format": "DATE",
+          "element": "date_picker"
+        },
+        "Notes": {
+          "field": "_snipeit_notes_9",
+          "value": "",
+          "field_format": "ANY",
+          "element": "markdown-textarea"
+        },
+        "Test Radio": {
+          "field": "_snipeit_test_radio_8",
+          "value": "",
+          "field_format": "ANY",
+          "element": "radio"
+        },
+        "Test Checkbox": {
+          "field": "_snipeit_test_checkbox_7",
+          "value": "",
+          "field_format": "ANY",
+          "element": "checkbox"
+        },
+        "Test Encrypted": {
+          "field": "_snipeit_test_encrypted_6",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "MAC Address 45qd17": {
+          "field": "_snipeit_mac_address_45qd17_5",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "CPU": {
+          "field": "_snipeit_cpu_4",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        }
+      },
+      "available_actions": {
+        "checkout": false,
+        "checkin": false,
+        "clone": false,
+        "restore": false,
+        "update": false,
+        "audit": false,
+        "delete": false,
+        "bulk_selectable": {
+          "edit": false,
+          "maintenance": false,
+          "checkout": false,
+          "checkin": false,
+          "audit": false,
+          "delete": false,
+          "labels": true,
+          "restore": false
+        }
+      }
+    },
+    {
+      "id": 444,
+      "name": "",
+      "asset_tag": "6843570280",
+      "serial": "e0810e2e-25b8-371e-94db-bbb2fbfabab0",
+      "model": {
+        "id": 1,
+        "name": "Macbook Pro 13&quot;"
+      },
+      "byod": false,
+      "requestable": true,
+      "model_number": "4929673761360308",
+      "eol": null,
+      "asset_eol_date": {
+        "date": "2029-04-30",
+        "formatted": "Mon Apr 30, 2029"
+      },
+      "status_label": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployable",
+        "tag_color": null
+      },
+      "status": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployable",
+        "tag_color": null
+      },
+      "category": {
+        "id": 1,
+        "name": "Laptops",
+        "tag_color": "#3c8eb9"
+      },
+      "manufacturer": null,
+      "depreciation": {
+        "id": 1,
+        "name": "Computer Depreciation",
+        "months": 36,
+        "type": "amount",
+        "minimum": null
+      },
+      "supplier": {
+        "id": 5,
+        "name": "Bins, Haley and Satterfield",
+        "tag_color": "#a44077"
+      },
+      "notes": "Created by DB seeder",
+      "order_number": "36022473",
+      "company": null,
+      "location": {
+        "id": 7,
+        "name": "Maiyachester",
+        "tag_color": "#7abef4"
+      },
+      "rtd_location": {
+        "id": 7,
+        "name": "Maiyachester",
+        "tag_color": "#7abef4"
+      },
+      "image": "http://localhost:18053/uploads/models/mbp.jpg",
+      "qr_code_url": "http://localhost:18053/hardware/444/qr_code",
+      "qr": null,
+      "alt_barcode": "http://localhost:18053/uploads/barcodes/-6843570280.png",
+      "assigned_to": null,
+      "warranty_months": null,
+      "warranty_expires": null,
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2026-11-25 17:39:31",
+        "formatted": "Wed Nov 25, 2026 5:39PM"
+      },
+      "updated_at": {
+        "datetime": "2026-11-25 17:43:01",
+        "formatted": "Wed Nov 25, 2026 5:43PM"
+      },
+      "last_audit_date": null,
+      "next_audit_date": {
+        "date": "2026-10-26",
+        "formatted": "Mon Oct 26, 2026"
+      },
+      "deleted_at": null,
+      "purchase_date": null,
+      "age": "",
+      "last_checkout": null,
+      "last_checkin": null,
+      "expected_checkin": null,
+      "purchase_cost": "2,655.77",
+      "checkin_counter": 0,
+      "checkout_counter": 0,
+      "requests_counter": 0,
+      "licenses_count": 0,
+      "components_count": 0,
+      "maintenances_count": 0,
+      "assigned_assets_count": 0,
+      "user_can_checkout": true,
+      "book_value": null,
+      "primary_mac": null,
+      "primary_ip": null,
+      "external_os": null,
+      "external_os_version": null,
+      "last_seen": null,
+      "custom_fields": {
+        "RAM": {
+          "field": "_snipeit_ram_3",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Ethernet MAC": {
+          "field": "_snipeit_ethernet_mac_19",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Bluetooth MAC": {
+          "field": "_snipeit_bluetooth_mac_18",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "Storage Capacity": {
+          "field": "_snipeit_storage_capacity_17",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Last Check-in": {
+          "field": "_snipeit_last_check_in_16",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "OS Version": {
+          "field": "_snipeit_os_version_15",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Operating System": {
+          "field": "_snipeit_operating_system_14",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "IP Address": {
+          "field": "_snipeit_ip_address_13",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "Sample Datetime": {
+          "field": "_snipeit_sample_datetime_11",
+          "value": "",
+          "field_format": "DATETIME",
+          "element": "datetime_picker"
+        },
+        "Sample Date": {
+          "field": "_snipeit_sample_date_10",
+          "value": "",
+          "field_format": "DATE",
+          "element": "date_picker"
+        },
+        "Notes": {
+          "field": "_snipeit_notes_9",
+          "value": "",
+          "field_format": "ANY",
+          "element": "markdown-textarea"
+        },
+        "Test Radio": {
+          "field": "_snipeit_test_radio_8",
+          "value": "",
+          "field_format": "ANY",
+          "element": "radio"
+        },
+        "Test Checkbox": {
+          "field": "_snipeit_test_checkbox_7",
+          "value": "",
+          "field_format": "ANY",
+          "element": "checkbox"
+        },
+        "Test Encrypted": {
+          "field": "_snipeit_test_encrypted_6",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        },
+        "MAC Address 45qd17": {
+          "field": "_snipeit_mac_address_45qd17_5",
+          "value": "",
+          "field_format": "regex:/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/",
+          "element": "text"
+        },
+        "CPU": {
+          "field": "_snipeit_cpu_4",
+          "value": "",
+          "field_format": "ANY",
+          "element": "text"
+        }
+      },
+      "available_actions": {
+        "checkout": false,
+        "checkin": false,
+        "clone": false,
+        "restore": false,
+        "update": false,
+        "audit": false,
+        "delete": false,
+        "bulk_selectable": {
+          "edit": false,
+          "maintenance": false,
+          "checkout": false,
+          "checkin": false,
+          "audit": false,
+          "delete": false,
+          "labels": true,
+          "restore": false
+        }
+      }
+    }
+  ],
+  "current_page": 1,
+  "per_page": 8,
+  "total_pages": 320,
+  "prev_page_url": null,
+  "next_page_url": "http://localhost:18053/api/v1/hardware?limit=8&sort=purchase_date&order=desc&page=2"
+}

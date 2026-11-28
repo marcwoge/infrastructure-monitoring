@@ -1,0 +1,1 @@
+{"id":"8d1d3a4e-1a2b-4c3d-9e8f-0a1b2c3d4e5f","realm":"example","displayName":"Example","enabled":true,"sslRequired":"external","bruteForceProtected":false,"permanentLockout":false,"maxFailureWaitSeconds":900,"failureFactor":30,"eventsEnabled":true,"eventsExpiration":2592000,"adminEventsEnabled":false}

@@ -1,0 +1,4 @@
+{"data":[
+ {"store":"backup01","schedule":"daily","last-run-state":"OK","last-run-upid":"UPID:pbs01:00000E4A:0001B3C2:00000001:6926A100:garbage_collection:backup01:root@pam:","last-run-endtime":1795831412,"next-run":1795910400,"duration":1812,"removed-bytes":28991029248,"pending-bytes":1288490188},
+ {"store":"offsite","schedule":"sat 02:00","last-run-state":"TASK ERROR: unable to get exclusive lock - EWOULDBLOCK: Operation would block","last-run-upid":"UPID:pbs01:00000F01:0001C000:00000001:6920A100:garbage_collection:offsite:root@pam:","last-run-endtime":1795400000,"next-run":1796004000,"duration":2,"removed-bytes":0,"pending-bytes":0}
+]}

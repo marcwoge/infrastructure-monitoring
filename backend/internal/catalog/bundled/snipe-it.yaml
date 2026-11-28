@@ -1,0 +1,297 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: Snipe-IT asset management via the REST API (v1) with a personal access token.
+# Create the token as a dedicated user with read rights only: Assets, Licenses and Status Labels "View",
+# plus "Manage API keys" (self.api) – see docs/en/extensions.md#setting-up-snipe-it.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: snipe-it
+version: 1.0.1
+name: Snipe-IT
+description:
+  en: Assets by state, audits due and overdue, licenses with their seats and expiry dates and expiring warranties of a Snipe-IT installation via the REST API.
+  de: Assets nach Zustand, fällige und überfällige Audits, Lizenzen mit Plätzen und Ablaufdaten sowie ablaufende Garantien einer Snipe-IT-Installation über die REST-API.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: service
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="8" cy="8" r="1.5"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Address, de: Adresse}
+      help:
+        en: "Address of Snipe-IT (APP_URL), e.g. https://assets.example.com"
+        de: "Adresse von Snipe-IT (APP_URL), z. B. https://assets.example.com"
+      required: true
+    - key: api_token
+      type: password
+      label: {en: API token, de: API-Token}
+      help:
+        en: Personal access token of a dedicated user with read rights only (user menu → Manage API keys → Create new token).
+        de: Persönliches Zugriffstoken eines eigenen Benutzers mit reinen Leserechten (Benutzermenü → API-Schlüssel verwalten → Neues Token erstellen).
+      required: true
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      default: "false"
+
+  collect:
+    # inventories change slowly; the warranty request reads up to 500 assets per poll
+    interval: 5m
+    timeout: 60s
+    requests:
+      - id: version
+        url: "{{url}}/api/v1/version"
+        headers: {Accept: application/json}
+        auth: {type: bearer, token: "{{api_token}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: snipeit_info, const: 1, labels: {version: version, build: build_version}}
+
+      # every asset (without deleted ones) per status label – the sum is the total, including archived assets
+      - id: status_labels
+        url: "{{url}}/api/v1/statuslabels?limit=500"
+        headers: {Accept: application/json}
+        auth: {type: bearer, token: "{{api_token}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: snipeit_status_label_assets, each: rows, value: assets_count, labels: {status_label: name, type: type}}
+
+      - id: deployed
+        url: "{{url}}/api/v1/hardware?status=Deployed&limit=1"
+        headers: {Accept: application/json}
+        auth: {type: bearer, token: "{{api_token}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: snipeit_assets_deployed, value: total}
+
+      - id: ready_to_deploy
+        url: "{{url}}/api/v1/hardware?status=RTD&limit=1"
+        headers: {Accept: application/json}
+        auth: {type: bearer, token: "{{api_token}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: snipeit_assets_ready_to_deploy, value: total}
+
+      # "due" = next audit within the audit warning days of the Snipe-IT settings, "overdue" = next audit date passed.
+      # Snipe-IT before 6.4 has no such routes and answers with the plain asset list: the views and the alert only use
+      # these values together with a version (snipeit_info, /version exists from 6.x on) of 6.4 or later.
+      - id: audit_due
+        url: "{{url}}/api/v1/hardware/audit/due?limit=1"
+        headers: {Accept: application/json}
+        auth: {type: bearer, token: "{{api_token}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: snipeit_assets_audit_due, value: total}
+
+      - id: audit_overdue
+        url: "{{url}}/api/v1/hardware/audit/overdue?limit=1"
+        headers: {Accept: application/json}
+        auth: {type: bearer, token: "{{api_token}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: snipeit_assets_audit_overdue, value: total}
+
+      # licenses Snipe-IT lists as active (8.3.2 and later: not expired or terminated) with their seats
+      - id: licenses
+        url: "{{url}}/api/v1/licenses?limit=500"
+        headers: {Accept: application/json}
+        auth: {type: bearer, token: "{{api_token}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: snipeit_licenses, value: total}
+          - {name: snipeit_license_seats, each: rows, value: seats, labels: {license_id: id, license: name}}
+          - {name: snipeit_license_free_seats, each: rows, value: free_seats_count, labels: {license_id: id, license: name}}
+
+      # licenses with an expiry date, soonest first
+      - id: license_expiry
+        url: "{{url}}/api/v1/licenses?expires=true&sort=expiration_date&order=asc&limit=500"
+        headers: {Accept: application/json}
+        auth: {type: bearer, token: "{{api_token}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: snipeit_license_expires_timestamp_seconds, each: rows, value: expiration_date.date, timestamp: true, labels: {license_id: id, license: name}}
+
+      # Snipe-IT 8.3.2 and later list expired licenses only here; older versions ignore "status" and return
+      # the same licenses as above – the queries merge both by license_id
+      - id: license_expiry_inactive
+        url: "{{url}}/api/v1/licenses?status=inactive&expires=true&sort=expiration_date&order=desc&limit=500"
+        headers: {Accept: application/json}
+        auth: {type: bearer, token: "{{api_token}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: snipeit_license_inactive_expires_timestamp_seconds, each: rows, value: expiration_date.date, timestamp: true, labels: {license_id: id, license: name}}
+
+      # The API cannot filter by warranty end (purchase date + warranty months): read the 500 most recently
+      # purchased assets (assets without purchase date come last); archived ones only if Snipe-IT shows them in its asset list
+      - id: warranties
+        url: "{{url}}/api/v1/hardware?sort=purchase_date&order=desc&limit=500"
+        headers: {Accept: application/json}
+        auth: {type: bearer, token: "{{api_token}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: snipeit_asset_warranty_expires_timestamp_seconds, each: rows, value: warranty_expires.date, timestamp: true, labels: {asset_tag: asset_tag, name: name}}
+
+  views:
+    facts:
+      - {label: {en: Version, de: Version}, query: snipeit_info, field: version}
+      - {label: {en: Assets, de: Assets}, query: sum(snipeit_status_label_assets), unit: count}
+      - {label: {en: Deployed, de: Herausgegeben}, query: snipeit_assets_deployed, unit: count}
+      - {label: {en: Ready to deploy, de: Einsatzbereit}, query: snipeit_assets_ready_to_deploy, unit: count}
+      - label: {en: Archived, de: Archiviert}
+        query: 'sum(snipeit_status_label_assets{type="archived"}) or vector(0)'
+        unit: count
+      - label: {en: Audits due, de: Audits fällig}
+        query: '(snipeit_assets_audit_due and on (tenant, site, host) snipeit_info{version=~"v?(6[.]([4-9]|[1-9][0-9])|[7-9]|[1-9][0-9]+)[.].*"})'
+        unit: count
+      - label: {en: Audits overdue, de: Audits überfällig}
+        query: '(snipeit_assets_audit_overdue and on (tenant, site, host) snipeit_info{version=~"v?(6[.]([4-9]|[1-9][0-9])|[7-9]|[1-9][0-9]+)[.].*"})'
+        unit: count
+      - {label: {en: Licenses, de: Lizenzen}, query: snipeit_licenses, unit: count}
+      - label: {en: Free license seats, de: Freie Lizenzplätze}
+        query: sum(snipeit_license_free_seats)
+        unit: count
+      - label: {en: Licenses expiring (30 days), de: Ablaufende Lizenzen (30 Tage)}
+        query: count(max by (license_id) (snipeit_license_expires_timestamp_seconds or snipeit_license_inactive_expires_timestamp_seconds) - time() > 0 <= 2592000) or vector(0)
+        unit: count
+      - label: {en: Licenses expired, de: Abgelaufene Lizenzen}
+        query: count(max by (license_id) (snipeit_license_expires_timestamp_seconds or snipeit_license_inactive_expires_timestamp_seconds) - time() <= 0) or vector(0)
+        unit: count
+      - label: {en: Next license expiry in, de: Nächster Lizenzablauf in}
+        query: min(snipeit_license_expires_timestamp_seconds - time() > 0)
+        unit: duration
+      - label: {en: Warranties expiring (30 days), de: Ablaufende Garantien (30 Tage)}
+        query: count(snipeit_asset_warranty_expires_timestamp_seconds - time() > 0 <= 2592000) or vector(0)
+        unit: count
+      - {label: {en: Response time, de: Antwortzeit}, query: ironwatch_extension_duration_seconds, unit: s}
+    charts:
+      - id: assets
+        title: {en: Assets, de: Assets}
+        unit: count
+        series:
+          - {name: {en: Total, de: Gesamt}, query: sum(snipeit_status_label_assets)}
+          - {name: {en: Deployed, de: Herausgegeben}, query: snipeit_assets_deployed}
+          - {name: {en: Ready to deploy, de: Einsatzbereit}, query: snipeit_assets_ready_to_deploy}
+          - {name: {en: Pending, de: Ausstehend}, query: 'sum(snipeit_status_label_assets{type="pending"})'}
+          - {name: {en: Undeployable, de: Nicht einsetzbar}, query: 'sum(snipeit_status_label_assets{type="undeployable"})'}
+          - {name: {en: Archived, de: Archiviert}, query: 'sum(snipeit_status_label_assets{type="archived"})'}
+      - id: audits
+        title: {en: Audits, de: Audits}
+        unit: count
+        series:
+          - {name: {en: Due, de: Fällig}, query: '(snipeit_assets_audit_due and on (tenant, site, host) snipeit_info{version=~"v?(6[.]([4-9]|[1-9][0-9])|[7-9]|[1-9][0-9]+)[.].*"})'}
+          - {name: {en: Overdue, de: Überfällig}, query: '(snipeit_assets_audit_overdue and on (tenant, site, host) snipeit_info{version=~"v?(6[.]([4-9]|[1-9][0-9])|[7-9]|[1-9][0-9]+)[.].*"})'}
+      - id: seats
+        title: {en: License seats, de: Lizenzplätze}
+        unit: count
+        series:
+          - {name: {en: Total, de: Gesamt}, query: sum(snipeit_license_seats)}
+          - {name: {en: In use, de: Belegt}, query: sum(snipeit_license_seats) - sum(snipeit_license_free_seats)}
+      - id: expiring
+        title: {en: Expiring within 30 days, de: Ablauf innerhalb von 30 Tagen}
+        unit: count
+        series:
+          - name: {en: Licenses, de: Lizenzen}
+            query: count(max by (license_id) (snipeit_license_expires_timestamp_seconds or snipeit_license_inactive_expires_timestamp_seconds) - time() > 0 <= 2592000) or vector(0)
+          - name: {en: Warranties, de: Garantien}
+            query: count(snipeit_asset_warranty_expires_timestamp_seconds - time() > 0 <= 2592000) or vector(0)
+      - id: response
+        title: {en: Response time, de: Antwortzeit}
+        unit: s
+        series: [{name: {en: API, de: API}, query: ironwatch_extension_duration_seconds}]
+
+  alerts:
+    - id: down
+      name: {en: Snipe-IT unreachable, de: Snipe-IT nicht erreichbar}
+      message: {en: "{host}: the Snipe-IT API does not answer or refuses the token", de: "{host}: die Snipe-IT-API antwortet nicht oder lehnt das Token ab"}
+      query: 'min by (tenant, site, host) (up{extension="snipe-it"})'
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 10m
+    - id: license_expiring
+      name: {en: License expiring, de: Lizenz läuft ab}
+      message: {en: "{host}: license {subject} expires in {value}", de: "{host}: Lizenz {subject} läuft in {value} ab"}
+      query: (max by (tenant, site, host, license) (snipeit_license_expires_timestamp_seconds or snipeit_license_inactive_expires_timestamp_seconds) - time()) / 86400 > 0
+      subject: license
+      condition: below
+      threshold: 30
+      unit: d
+      severity: warning
+    - id: license_expired
+      name: {en: License expired, de: Lizenz abgelaufen}
+      message: {en: "{host}: license {subject} expired {value} ago", de: "{host}: Lizenz {subject} ist seit {value} abgelaufen"}
+      # licenses that expired within the threshold (days) – older ones are history, not news
+      query: (time() - max by (tenant, site, host, license) (snipeit_license_expires_timestamp_seconds or snipeit_license_inactive_expires_timestamp_seconds)) / 86400 >= 0
+      subject: license
+      condition: below
+      threshold: 30
+      unit: d
+      severity: warning
+    - id: audit_overdue
+      name: {en: Audits overdue, de: Audits überfällig}
+      message: {en: "{host}: {value} asset(s) overdue for an audit", de: "{host}: {value} Asset(s) mit überfälligem Audit"}
+      query: 'max by (tenant, site, host) (snipeit_assets_audit_overdue and on (tenant, site, host) snipeit_info{version=~"v?(6[.]([4-9]|[1-9][0-9])|[7-9]|[1-9][0-9]+)[.].*"})'
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 1h
+    - id: warranty_expiring
+      name: {en: Warranty expiring, de: Garantie läuft ab}
+      message: {en: "{host}: warranty of asset {subject} ends in {value}", de: "{host}: Garantie von Asset {subject} endet in {value}"}
+      query: (max by (tenant, site, host, asset_tag) (snipeit_asset_warranty_expires_timestamp_seconds) - time()) / 86400 > 0
+      subject: asset_tag
+      condition: below
+      threshold: 30
+      unit: d
+      severity: info
+      disabled: true
+
+dashboards:
+  - id: expiries
+    title: {en: Snipe-IT expiries, de: Snipe-IT-Abläufe}
+    panels:
+      - title: {en: Licenses expiring (30 days), de: Ablaufende Lizenzen (30 Tage)}
+        type: stat
+        unit: count
+        query: count(max by (tenant, host, license_id) (snipeit_license_expires_timestamp_seconds or snipeit_license_inactive_expires_timestamp_seconds) - time() > 0 <= 2592000) or vector(0)
+      - title: {en: Audits overdue, de: Audits überfällig}
+        type: stat
+        unit: count
+        query: 'sum(snipeit_assets_audit_overdue and on (tenant, site, host) snipeit_info{version=~"v?(6[.]([4-9]|[1-9][0-9])|[7-9]|[1-9][0-9]+)[.].*"})'
+      - title: {en: Licenses expiring within 90 days, de: Lizenzen mit Ablauf in 90 Tagen}
+        type: table
+        width: 2
+        unit: duration
+        query: max by (tenant, host, license_id, license) (snipeit_license_expires_timestamp_seconds or snipeit_license_inactive_expires_timestamp_seconds) - time() > 0 <= 7776000
+        columns:
+          - {label: {en: Snipe-IT, de: Snipe-IT}, field: host}
+          - {label: {en: License, de: Lizenz}, field: license}
+          - {label: {en: Expires in, de: Läuft ab in}, field: value}
+      - title: {en: Warranties ending within 90 days, de: Garantien mit Ende in 90 Tagen}
+        type: table
+        width: 2
+        unit: duration
+        query: max by (tenant, host, asset_tag, name) (snipeit_asset_warranty_expires_timestamp_seconds) - time() > 0 <= 7776000
+        columns:
+          - {label: {en: Snipe-IT, de: Snipe-IT}, field: host}
+          - {label: {en: Asset tag, de: Inventarnummer}, field: asset_tag}
+          - {label: {en: Name, de: Name}, field: name}
+          - {label: {en: Ends in, de: Endet in}, field: value}

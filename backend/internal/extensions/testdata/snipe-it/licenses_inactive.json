@@ -1,0 +1,86 @@
+{
+  "total": 1,
+  "rows": [
+    {
+      "id": 3,
+      "name": "InDesign",
+      "qr_code_url": "http://localhost:18053/licenses/3/qr_code",
+      "company": null,
+      "manufacturer": {
+        "id": 9,
+        "name": "Adobe",
+        "tag_color": "#3df7a4"
+      },
+      "product_key": "------------",
+      "order_number": "11888255",
+      "purchase_order": null,
+      "purchase_date": {
+        "date": "2026-02-20",
+        "formatted": "Fri Feb 20, 2026"
+      },
+      "termination_date": null,
+      "expiration_date": {
+        "date": "2026-11-01",
+        "formatted": "Sun Nov 01, 2026"
+      },
+      "depreciation": null,
+      "purchase_cost": "199.99",
+      "purchase_cost_numeric": "199.99",
+      "notes": "Created by DB seeder",
+      "seats": 10,
+      "free_seats_count": 7,
+      "remaining": 7,
+      "percent_remaining": 70,
+      "min_amt": null,
+      "license_name": null,
+      "license_email": "gkirlin@example.org",
+      "reassignable": false,
+      "maintained": false,
+      "requestable": false,
+      "supplier": {
+        "id": 2,
+        "name": "Lind-Kunde",
+        "tag_color": "#9d7deb"
+      },
+      "category": {
+        "id": 14,
+        "name": "Graphics Software",
+        "tag_color": "#a32a46"
+      },
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2026-11-25 17:40:42",
+        "formatted": "Wed Nov 25, 2026 5:40PM"
+      },
+      "updated_at": {
+        "datetime": "2026-11-25 17:43:01",
+        "formatted": "Wed Nov 25, 2026 5:43PM"
+      },
+      "deleted_at": null,
+      "disabled": true,
+      "assigned_to_self": false,
+      "available_actions": {
+        "checkout": false,
+        "checkin": false,
+        "clone": false,
+        "update": false,
+        "delete": false,
+        "user_can_checkout": true,
+        "request": false,
+        "cancel": false,
+        "bulk_selectable": {
+          "delete": false,
+          "delete_with_checkin": false
+        }
+      }
+    }
+  ],
+  "current_page": 1,
+  "per_page": 500,
+  "total_pages": 1,
+  "prev_page_url": null,
+  "next_page_url": null
+}

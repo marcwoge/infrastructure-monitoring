@@ -1,0 +1,39 @@
+# Ironwatch extensions
+
+Ready-made extension packages. Install them in Ironwatch under *Settings → Extensions → Catalog*
+or upload the `.yaml` file there.
+
+| Package | Connects | Polls |
+|---|---|---|
+| [avm-fritzbox.yaml](avm-fritzbox.yaml) | AVM FRITZ!Box routers | TR-064 (port 49000): model, firmware, internet connection, public IP, DSL sync/noise margin, traffic, Wi-Fi clients, known devices |
+| [elasticsearch.yaml](elasticsearch.yaml) | Elasticsearch / OpenSearch clusters | REST API: cluster health, nodes, shards, JVM heap, disk, CPU |
+| [gitea.yaml](gitea.yaml) | Gitea and Forgejo | health check (database, cache), version, Actions runners offline/busy (token with read:admin), users and repositories from the metrics endpoint |
+| [gitlab.yaml](gitlab.yaml) | GitLab (self-managed) | readiness (database, Redis, Gitaly), version and available patch releases, runners offline, Sidekiq latency and dead jobs (token with read_api) |
+| [guacamole.yaml](guacamole.yaml) | Apache Guacamole | REST API with user and password: availability, active connections per user and connection, response time |
+| [kafka.yaml](kafka.yaml) | Apache Kafka clusters | via [kafka_exporter](https://github.com/danielqsj/kafka_exporter) (Prometheus): brokers, under-replicated and offline partitions, consumer lag per group and topic, consumer groups without members |
+| [keycloak.yaml](keycloak.yaml) | Keycloak 25 and later | readiness on the management port, failed logins per realm, brute-force protection off, waiting database connections, version (service account with view-realm) |
+| [kibana.yaml](kibana.yaml) | Kibana | status API: availability, response times, requests, heap |
+| [mantisbt.yaml](mantisbt.yaml) | Mantis Bug Tracker | operation: web interface shows its login form, REST API accepts the token, response time and unusual slowdowns |
+| [mediawiki.yaml](mediawiki.yaml) | MediaWiki | action API (no login): version, articles, edits, users, job queue, response time |
+| [nut-ups.yaml](nut-ups.yaml) | UPS devices on a Network UPS Tools server (also USB) | NUT protocol (port 3493, read-only): on battery, low battery, replace battery, charge, runtime, load, input and output voltage |
+| [opnsense.yaml](opnsense.yaml) | OPNsense firewalls | REST API with API key and secret: gateways (down, latency, loss), services, updates, CPU, memory, disk, state table, CARP, IPsec/WireGuard/OpenVPN, interface links and errors |
+| [pfsense.yaml](pfsense.yaml) | pfSense firewalls | SNMP (built-in daemon): packet filter running, state table, CPU, file systems, uptime, interface links and errors |
+| [proxmox-backup-server.yaml](proxmox-backup-server.yaml) | Proxmox Backup Server | API token (role Audit): datastore usage and forecast, failed backups, age of the last backup per group, GC/verify/sync/prune jobs, certificate |
+| [proxmox-ve.yaml](proxmox-ve.yaml) | Proxmox VE hosts and clusters | API token: nodes, VMs, LXC containers, storage, guests without backup |
+| [rabbitmq.yaml](rabbitmq.yaml) | RabbitMQ clusters | management API with a monitoring user: memory and disk alarms, nodes not running, network partitions, file descriptors, ready/unacknowledged messages per queue, queues without consumers |
+| [snipe-it.yaml](snipe-it.yaml) | Snipe-IT asset management | REST API with a personal access token: assets by state, audits due/overdue, licenses with seats and expiry, expiring warranties |
+| [step-ca.yaml](step-ca.yaml) | smallstep step-ca | HTTPS API (no login): health, version, provisioners, response time |
+| [unifi-network.yaml](unifi-network.yaml) | UniFi Network (UniFi OS consoles) | official Network API with an API key: devices offline/disconnected/stuck, firmware updates, clients, WAN and internet status, ISP, gateway uptime, CPU and memory |
+| [veeam-backup.yaml](veeam-backup.yaml) | Veeam Backup & Replication 12/13 | REST API (port 9419) with user and password: failed jobs and jobs with warnings, age of the last successful run per job, repository usage, offline and forecast, proxies, license |
+| [vmware-vsphere.yaml](vmware-vsphere.yaml) | VMware vCenter and ESXi | via [govc_exporter](https://github.com/Intrinsec/govc_exporter) (Prometheus): ESXi hosts, VMs, datastores – connection and power state, CPU, memory, datastore usage |
+
+**Write your own:** the format is described in [docs/en/extensions.md](../docs/en/extensions.md)
+([Deutsch](../docs/de/extensions.md)). Contributions are welcome – add the file and an entry in
+[index.json](index.json) with the file's `sha256`, then run the backend tests (they validate every package and
+its checksum; `IRONWATCH_UPDATE_CATALOG=1 go test -count=1 -p 1 ./internal/extensions ./internal/catalog` in
+`backend/` updates the sums and the copy built into Ironwatch).
+
+---
+
+**Deutsch:** Fertige Erweiterungspakete. In Ironwatch unter *Einstellungen → Erweiterungen → Katalog*
+installieren oder die `.yaml`-Datei dort hochladen. Eigene Pakete: siehe [docs/de/extensions.md](../docs/de/extensions.md).

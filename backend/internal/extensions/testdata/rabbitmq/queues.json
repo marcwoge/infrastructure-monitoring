@@ -1,0 +1,7 @@
+[
+  {"consumers":4,"messages_ready":12,"messages_unacknowledged":200,"name":"orders","state":"running","type":"quorum","vhost":"/"},
+  {"consumers":0,"messages_ready":15200,"messages_unacknowledged":0,"name":"invoices.pdf","state":"running","type":"classic","vhost":"billing"},
+  {"consumers":0,"messages_ready":0,"messages_unacknowledged":0,"name":"audit.replay","state":"running","type":"classic","vhost":"/"},
+  {"consumers":7,"messages_ready":18,"messages_unacknowledged":22,"name":"events","state":"minority","type":"quorum","vhost":"/"},
+  {"consumers":0,"name":"telemetry","state":"running","type":"stream","vhost":"/"}
+]

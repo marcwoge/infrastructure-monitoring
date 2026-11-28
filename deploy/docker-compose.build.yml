@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Development: builds core and gateway from this source tree instead of pulling the published images.
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+# Local images are tagged ironwatch/*:local so they are never mistaken for a release.
+x-core-build: &core-build
+  image: ironwatch/core:local
+  build:
+    context: ../backend
+    args:
+      VERSION: ${IRONWATCH_BUILD_VERSION:-dev}
+      COMMIT: ${IRONWATCH_BUILD_COMMIT:-unknown}
+      DATE: ${IRONWATCH_BUILD_DATE:-unknown}
+
+services:
+  init: *core-build
+  core: *core-build
+  gateway:
+    image: ironwatch/gateway:local
+    build: ../web

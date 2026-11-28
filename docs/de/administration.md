@@ -1,0 +1,365 @@
+# Verwaltung
+
+[Handbuch](README.md) · [English](../en/administration.md)
+
+Alle Einstellungen liegen unter *Einstellungen* (nur Administratoren). Jede Änderung wird im Audit-Log protokolliert.
+
+## Benutzer und Rollen
+
+*Einstellungen → Benutzer*
+
+| Rolle | Darf |
+|---|---|
+| Betrachter | Übersicht, Systeme, Logs, Checks und Alarme ansehen |
+| Operator | zusätzlich Alarme bestätigen |
+| Administrator | zusätzlich alle Einstellungen ändern |
+
+- **Benutzer anlegen:** Ein Einmal-Passwort wird einmalig angezeigt; es muss beim ersten Login geändert werden.
+- **Passwort zurücksetzen** erzeugt ein neues Einmal-Passwort und meldet den Benutzer überall ab.
+- **Sperren** verhindert sofort die Anmeldung und beendet laufende Sitzungen.
+- Der letzte aktive Administrator kann weder gesperrt, gelöscht noch herabgestuft werden.
+- **2FA zurücksetzen** entfernt die Zwei-Faktor-Anmeldung eines Benutzers (z. B. verlorenes Handy) und meldet
+  ihn ab.
+- Nach zehn Fehlversuchen innerhalb von 15 Minuten werden weitere Anmeldeversuche für diesen Benutzer und
+  diese Adresse vorübergehend blockiert.
+
+### Zwei-Faktor-Anmeldung
+
+Jeder Benutzer kann sein Konto zusätzlich mit einem Code aus einer Authenticator-App schützen (TOTP – z. B.
+Microsoft Authenticator, Google Authenticator, Aegis, 1Password): Benutzermenü → *Konto & Anmeldung* →
+*Zwei-Faktor-Anmeldung* → Passwort eingeben → QR-Code scannen → sechsstelligen Code eingeben.
+
+![Zwei-Faktor-Anmeldung einrichten](../images/de/mfa.png)
+
+- Nach dem Aktivieren werden **zehn Wiederherstellungscodes** einmalig angezeigt. Jeder funktioniert genau
+  einmal bei der Anmeldung, falls das Handy nicht greifbar ist („Kein Zugriff auf die App?“). Auf derselben
+  Seite lassen sich neue Codes erzeugen (Passwort und aktueller Code nötig); die alten werden ungültig.
+- Das Aktivieren meldet alle anderen Sitzungen des Benutzers ab. Jeder Code wird nur einmal angenommen.
+- Bei der Anmeldung wird zuerst das Passwort geprüft, danach der Code abgefragt. Falsche Codes zählen zur
+  Anmeldesperre; zusätzlich gibt es für Codes eine Grenze pro Konto, unabhängig von der Adresse.
+- **Vorgabe:** Unter *Einstellungen → Benutzer → Zwei-Faktor-Anmeldung* legen Administratoren fest, ob 2FA
+  freiwillig ist, für Administratoren oder für alle Benutzer vorgeschrieben ist. Betroffene Benutzer ohne 2FA
+  landen bei der nächsten Aktion in der Einrichtung und können bis dahin nichts anderes nutzen; ausschalten
+  können sie sie nicht. Um eine Vorgabe zu setzen, braucht der Administrator selbst 2FA.
+- **Handy verloren:** mit einem Wiederherstellungscode anmelden oder von einem Administrator
+  **2FA zurücksetzen** lassen. Betrifft es den einzigen Administrator, siehe
+  [Admin-Passwort verloren](operations.md#admin-passwort-verloren).
+- Die geheimen Schlüssel werden mit dem Schlüssel aus dem Volume `ironwatch_secrets` verschlüsselt gespeichert.
+  Einrichten, Ausschalten, Zurücksetzen, neue Wiederherstellungscodes, falsche Codes und Änderungen der Vorgabe
+  stehen im Audit-Log.
+
+### Sichtbare Mandanten
+
+Betrachter und Operatoren lassen sich unter **Sichtbare Mandanten** auf ausgewählte Mandanten beschränken
+(z. B. für Mitarbeiter eines Kunden). Sie sehen dann nur deren Systeme, Alarme, Metriken, Logs und Checks. Der
+Filter wird vom Server bei jeder Abfrage gesetzt und lässt sich im Browser nicht umgehen. Meldungen über
+Ironwatch selbst (Mandant `platform`) sehen nur Benutzer ohne Beschränkung. Administratoren sehen immer alles.
+
+## Single Sign-on (OpenID Connect)
+
+*Einstellungen → Single Sign-on* – Benutzer melden sich über einen vorhandenen Identitätsanbieter an (Microsoft
+Entra ID, Keycloak, Authentik, Google Workspace …). Die Anmeldeseite zeigt dann **Anmelden mit …**; die lokale
+Anmeldung mit Benutzername und Passwort bleibt als Rückfallebene erhalten (mindestens einen lokalen
+Administrator behalten).
+
+![Einstellungen für Single Sign-on](../images/de/sso.png)
+
+1. Beim Identitätsanbieter eine Anwendung (Client) registrieren: Typ *Web*, Authorization Code Flow,
+   Redirect-URI = die in den Einstellungen angezeigte **Weiterleitungs-URL**
+   (`https://<ironwatch>/api/v1/auth/oidc/callback`).
+2. **Issuer-URL**, **Client-ID** und **Client-Secret** (wird verschlüsselt gespeichert) eintragen und
+   **Verbindung testen**.
+3. Unter **Gruppen → Rollen** Gruppen auf Rollen abbilden – optional auf Mandanten beschränkt. Wer in keiner
+   der Gruppen ist, kann sich nicht anmelden; `*` steht für alle, die der Anbieter durchlässt.
+4. **Anmeldung per Single Sign-on anbieten** anhaken und speichern.
+
+So funktioniert es:
+
+- Bei der ersten Anmeldung wird der Benutzer angelegt (Kennzeichen **SSO** in der Benutzerliste). Rolle und
+  sichtbare Mandanten werden bei jeder Anmeldung neu aus den Gruppen gesetzt – Änderungen also im
+  Identitätsanbieter vornehmen. Ein in Ironwatch gesperrter Benutzer kann sich auch per Single Sign-on nicht
+  anmelden.
+- Konten werden über Aussteller und Subject verknüpft, nicht über den Namen: Gibt es schon einen lokalen
+  Benutzer mit demselben Namen, wird die Anmeldung abgelehnt (keine Kontoübernahme).
+- Single-Sign-on-Benutzer haben kein lokales Passwort und nutzen nicht die Zwei-Faktor-Anmeldung von
+  Ironwatch – dafür ist der Identitätsanbieter zuständig (z. B. bedingter Zugriff/MFA in Entra ID).
+- Technisch: Authorization Code Flow mit PKCE, State und Nonce; das ID-Token wird gegen die Schlüssel des
+  Anbieters geprüft. Fehlgeschlagene Anmeldungen stehen mit Grund im Audit-Log (`auth.oidc_failed`).
+
+**Microsoft Entra ID:** Issuer `https://login.microsoftonline.com/<Verzeichnis-ID>/v2.0`. In der App-Registrierung
+den Gruppen-Claim aktivieren (*Tokenkonfiguration → Gruppenanspruch hinzufügen*); Entra liefert die
+**Objekt-IDs** der Gruppen, diese als Gruppe eintragen. Bei sehr vielen Gruppen (mehr als 200) liefert Entra gar
+keine – dann *App-Rollen* anlegen, Benutzern/Gruppen zuweisen und unter *Erweitert* als Gruppen-Claim `roles`
+eintragen.
+
+**Keycloak:** Issuer `https://<host>/realms/<realm>`; am Client einen Mapper *Group Membership* mit Token-Claim-Name
+`groups` und ausgeschaltetem *Full group path* anlegen.
+
+## LDAP / Active Directory
+
+*Einstellungen → LDAP / Active Directory* – Benutzer melden sich mit ihrem Verzeichnis-Konto im **normalen
+Anmeldeformular** an (Benutzername und Passwort, keine eigene Schaltfläche). Bei Active Directory funktionieren
+`sAMAccountName` und `benutzer@domäne` (UPN).
+
+![Einstellungen für LDAP / Active Directory](../images/de/ldap.png)
+
+1. **Verbindung:** `ldaps://dc01.corp.example:636` oder `ldap://…:389` mit **StartTLS**. Stammt das Zertifikat von
+   einer internen Zertifizierungsstelle, deren Zertifikat (PEM) einfügen. Ohne TLS würden Passwörter im Klartext
+   übertragen – die Seite warnt davor.
+2. **Dienstkonto:** ein normaler Benutzer mit Leserechten (Bind-DN, z. B.
+   `CN=svc-ironwatch,OU=Service,DC=corp,DC=example`), Passwort wird verschlüsselt gespeichert.
+3. **Benutzer:** **Vorlage** wählen (Active Directory, AD mit verschachtelten Gruppen, OpenLDAP) und den
+   **Basis-DN** eintragen. `{username}` im Benutzerfilter wird durch den maskierten Benutzernamen ersetzt; der
+   Filter muss genau einen Eintrag finden.
+4. **Gruppen:** aus `memberOf` gelesen oder über einen Gruppenfilter gesucht (`{dn}` = DN des Benutzers). Die
+   Vorlage *AD mit verschachtelten Gruppen* findet auch Mitgliedschaften über verschachtelte Gruppen.
+5. **Gruppen → Rollen:** wie beim Single Sign-on; die Gruppe kann als CN (`IW-Admins`) oder vollständiger DN
+   angegeben werden.
+6. **Verbindung testen** mit einem Benutzernamen (optional mit Passwort) zeigt DN, gefundene Gruppen und die
+   Rolle, die der Benutzer bekäme – noch bevor etwas gespeichert ist. Dann **Anmeldung mit Verzeichnis-Konten
+   erlauben** anhaken und speichern.
+
+So funktioniert es:
+
+- Bei der Anmeldung bindet Ironwatch mit dem Dienstkonto, sucht den Benutzer und bindet dann als dieser Benutzer
+  mit dem eingegebenen Passwort (ein leeres Passwort wird immer abgelehnt). Gruppen werden mit dem Dienstkonto
+  gelesen.
+- Ein **lokales Konto mit gleichem Namen hat immer Vorrang** – das Verzeichnis kann den lokalen `admin` nicht
+  übernehmen. Verzeichnis-Konten tragen in der Benutzerliste das Kennzeichen **LDAP**; Rolle und Mandanten werden
+  bei jeder Anmeldung neu gesetzt. Ein in Ironwatch gesperrter Benutzer kann sich nicht anmelden; gesperrte
+  AD-Konten ohnehin nicht.
+- Passwörter werden im Verzeichnis geändert. Die **Zwei-Faktor-Anmeldung** von Ironwatch funktioniert auch für
+  Verzeichnis-Konten (Einrichtung mit dem Verzeichnis-Passwort) und folgt der 2FA-Vorgabe.
+- Konten werden über `objectGUID` (AD) bzw. `entryUUID` (OpenLDAP) verknüpft; Umbenennen und Verschieben im
+  Verzeichnis sind also kein Problem. Abgelehnte Anmeldungen (keine passende Gruppe, Verzeichnis nicht
+  erreichbar) stehen im Audit-Log als `auth.ldap_failed`.
+
+## Mandanten und Agent-Tokens
+
+*Einstellungen → Mandanten & Agenten* – siehe [Systeme anbinden](connecting.md#1-mandant-und-agent-token-anlegen).
+Ein Mandant lässt sich erst löschen, wenn keine Tokens, Geräte, Checks oder Profile mehr auf ihn verweisen.
+
+## Benachrichtigungen
+
+*Einstellungen → Benachrichtigungen*
+
+**Allgemein:**
+- **Adresse der Weboberfläche** – für Links in Meldungen (z. B. `https://monitoring.example.com`).
+- **Erinnerung bei unbestätigten Alarmen** – Abstand (Standard alle 4 Stunden; *nie* = keine Erinnerung) und
+  **Erinnerung für** – *nur kritische Alarme* (Standard), *Warnungen und kritische Alarme* oder *alle Alarme*.
+  Alles darunter kommt einmal; bleibt es offen, steht es in der Tagesübersicht.
+- **Uhrzeit der Tagesübersicht** (Standard 08:00) für Kanäle mit Tagesübersicht.
+- **Zeitzone** der Uhrzeiten in Meldungen.
+- **Alarme mit gleicher Ursache zu einem Vorfall bündeln** (Standard an) und **Zeitfenster für Vorfälle**
+  (Standard 5 Minuten, 1–60): Alarme eines Systems bzw. Standorts, die kurz nacheinander auslösen, kommen als eine
+  Nachricht, spätere als ein gebündeltes Update höchstens einmal je Zeitfenster, und eine Entwarnung, wenn alles
+  behoben ist – siehe [Vorfälle](using.md#vorfälle). Abgeschaltet wird jeder Alarm einzeln gemeldet.
+
+**Kanäle** – jeweils mit Mindest-Schwere, optional einem Mandanten (nur dessen Alarme), Sprache der Meldungen,
+„Auch melden, wenn ein Problem behoben ist", **Tagesübersicht** und **Test senden**:
+
+| Kanal | Einstellungen |
+|---|---|
+| E-Mail | SMTP-Server, Port, Verschlüsselung (STARTTLS/TLS/keine), optional Anmeldung, Absender, Empfänger |
+| Telegram | Bot-Token (mit `@BotFather` → `/newbot` erstellen), Chat-ID (Bot zur Gruppe hinzufügen; `https://api.telegram.org/bot<token>/getUpdates` zeigt die ID, z. B. `-100…`) |
+| Push (ntfy) | eingebauter Push-Server oder eigener ntfy-Server; Thema (eingebaut: muss mit `ironwatch-` beginnen) |
+| Webhook | Adresse und optional `Authorization`-Header; erhält je Alarm ein JSON-Dokument. Die Adresse gilt als Passwort (Slack, Teams und Discord tragen darin das Token): verschlüsselt gespeichert und nur als Server angezeigt, z. B. `https://hooks.slack.com/…` |
+
+**Eskalation und Bereitschaftszeiten** (je Kanal):
+
+- **Eskalation** – *sofort benachrichtigen* (Standard) oder erst *nach N Minuten ohne Bestätigung*. Ein Kanal mit
+  Verzögerung erhält einen Alarm nur, wenn er dann noch aktiv ist und niemand ihn bestätigt hat; die Meldung trägt
+  den Zusatz „Eskalation: seit … nicht bestätigt". So entstehen Eskalationsstufen, z. B. E-Mail an das Team sofort,
+  Push aufs Bereitschaftshandy nach 15 Minuten, Telegram an die Teamleitung nach einer Stunde. Mindest-Schwere und
+  Mandant gelten wie bei jedem Kanal – Stufen je Schwere oder Mandant sind also eigene Kanäle.
+- **Bereitschaftszeiten** – *immer* (Standard) oder nur an bestimmten Wochentagen von–bis (Zeitzone der
+  Benachrichtigungen). „Bis" vor „von" reicht über Mitternacht (18:00–08:00, der Wochentag ist der Beginn), gleiche
+  Zeiten bedeuten ganztägig. Außerhalb der Zeiten wird der Kanal nicht benachrichtigt; ist ein Alarm bei Beginn der
+  Bereitschaft noch aktiv und unbestätigt, geht er dann raus.
+- **Bestätigen** stoppt Erinnerungen und weitere Eskalationsstufen. Erinnerungen zählen je Kanal ab dessen letzter
+  Meldung; die Entwarnung bekommen nur Kanäle, die über den Alarm benachrichtigt wurden.
+- Administratoren sehen unter *Alarme* je Alarm, welche Kanäle benachrichtigt wurden (Uhrzeiten im Tooltip).
+
+**Tagesübersicht** (je Kanal): einmal am Tag zur eingestellten Uhrzeit eine Nachricht mit allen offenen Alarmen der
+Mandanten des Kanals – kritische Alarme, Warnungen und Hinweise, auch unterhalb der Mindest-Schwere des Kanals (z. B.
+ausgelaufener Herstellersupport, verfügbare Updates). Bestätigte Alarme sind gekennzeichnet, Alarme in einem
+Wartungsfenster fehlen, und an einem Tag ohne offene Alarme kommt nichts. Bewährt hat sich: ein E-Mail-Kanal ab
+*kritisch* mit Tagesübersicht – Dringendes kommt sofort, alles andere einmal am Morgen.
+
+Passwörter und Tokens werden verschlüsselt gespeichert (AES-256-GCM) und nie wieder angezeigt; beim Bearbeiten
+das Feld leer lassen, um sie zu behalten. Ausnahme: Ändert sich, **wohin** sie gehen – SMTP-Server, Port oder
+Verschlüsselung, ntfy-Server, Webhook-Adresse –, müssen sie neu eingegeben werden (sonst schlägt das Speichern mit
+„Das Ziel hat sich geändert“ fehl). Dasselbe gilt für die LDAP-Serveradresse (auch StartTLS und CA-Zertifikat), die
+OIDC-Issuer-URL, Adresse, Collector oder Mandant eines Netzwerkgeräts, den Mandanten eines Agent-Profils mit
+Verbindungsdaten sowie Ziel-Einstellungen (URL, Adresse, TLS-Prüfung), Collector oder Mandant einer
+Erweiterungsinstanz. So kann eine gestohlene Admin-Sitzung gespeicherte Zugangsdaten nicht auf einen eigenen Server
+umlenken.
+
+### Push aufs Handy
+
+*Einstellungen → Benachrichtigungen → Push aufs Handy (ntfy-App)* führt Schritt für Schritt durch die Einrichtung:
+
+1. Die **ntfy**-App installieren (App Store, Google Play, F-Droid).
+2. In der App einen Benutzer für diesen Server mit den dort angezeigten Zugangsdaten anlegen (das Anzeigen wird
+   im Audit-Log protokolliert).
+3. Das Thema auf demselben Server abonnieren.
+4. Einen Kanal *Push (ntfy)* mit demselben Thema anlegen und **Test senden** klicken.
+
+Der mitgelieferte Server lehnt anonyme Zugriffe ab. Für sofortige Zustellung auf iOS `NTFY_BASE_URL` und
+`NTFY_UPSTREAM_BASE_URL` setzen (siehe [Installation](installation.md#konfiguration-deployenv)).
+
+## Alarmregeln
+
+*Einstellungen → Alarmregeln* – jede Regel lässt sich ein- und ausschalten und hat Schwere, Schwelle und
+**Dauer** (wie lange ein Problem bestehen muss, bevor gemeldet wird; verhindert Fehlalarme bei kurzen Spitzen).
+
+| Regel | Standard | Schwelle |
+|---|---|---|
+| System nicht erreichbar | kritisch | 5 Minuten ohne Daten |
+| CPU-Auslastung hoch | Warnung | 90 % für 10 Min. |
+| Arbeitsspeicher knapp | Warnung | 90 % für 10 Min. |
+| Laufwerk fast voll | Warnung | 85 % für 5 Min. |
+| Laufwerk kritisch voll | kritisch | 95 % für 2 Min. |
+| Netzwerkgerät antwortet nicht | kritisch | für 3 Min. |
+| Web-/Port-Check fehlgeschlagen | kritisch | für 2 Min. |
+| Zertifikat läuft ab | Warnung | weniger als 21 Tage |
+| Datenbank nicht erreichbar | kritisch | für 2 Min. |
+| Container läuft nicht mehr | Warnung | für 2 Min. |
+| Dienst läuft nicht ([Dienste](using.md#dienste)) | Warnung | für 5 Min. |
+| Sicherheitsereignis (Security-Modul) | kritisch | Wazuh-Stufe ab 12 |
+| Aktiv ausgenutzte Schwachstelle (Security-Modul, Threat Intelligence) | kritisch | CVE im CISA-KEV-Katalog |
+| Ohne Herstellersupport (Security-Modul, Threat Intelligence) | Warnung | weniger als 30 Tage bis Support-Ende oder abgelaufen |
+| Plattform-Komponente gestört | kritisch | für 2 Min. |
+| CPU ungewöhnlich hoch ([Baselines](#baselines-ungewöhnlich-für-dieses-system)) | Warnung | 2-fach üblich und +20 Prozentpunkte, für 15 Min. |
+| Arbeitsspeicher ungewöhnlich voll | Warnung | 1,5-fach üblich und +15 Prozentpunkte, für 30 Min. |
+| Festplatten ungewöhnlich ausgelastet | Warnung | 2-fach üblich und +25 Prozentpunkte, für 15 Min. |
+| Ungewöhnlich viel Netzwerkverkehr | Warnung | 3-fach üblich und +10 Mbit/s, für 15 Min. |
+| Check ungewöhnlich langsam | Warnung | 3-fach üblich und +0,5 s, für 15 Min. |
+
+Ein **Sicherheitsereignis** ist ein einzelnes Ereignis, kein Zustand: Der Alarm bleibt 10 Minuten offen und schließt
+sich dann ohne Entwarnung (es wurde ja nichts behoben); ein neues Ereignis löst ihn erneut aus. **Aktiv ausgenutzte
+Schwachstellen** und **Support-Ende** gelten erst als behoben, wenn sie 30 Minuten lang nicht mehr gemeldet werden –
+Wazuh baut seine Schwachstellendaten regelmäßig neu auf, und eine kurze Lücke soll keine Entwarnung und keinen
+erneuten Alarm auslösen.
+
+### Baselines: ungewöhnlich für dieses System
+
+Feste Schwellen sehen nicht, wenn ein Server, der sonst bei 5 % CPU läuft, plötzlich bei 60 % steht, und melden
+den Datenbankserver, der jede Nacht beim Backup 95 % erreicht. Die **Baseline-Regeln** vergleichen deshalb jeden
+Wert mit dem, was **für dieses System um diese Uhrzeit üblich** ist:
+
+- **Üblicher Wert** = der höhere von zwei Werten: dem Median des Stundenmittels um dieselbe Uhrzeit an den
+  letzten 7 Tagen und dem Stundenmittel um dieselbe Uhrzeit am **gleichen Wochentag der Vorwoche**. So lernt
+  Ironwatch Tagesabläufe (Bürozeiten, nächtliche Backups) und Wochenabläufe (Vollsicherung am Samstag).
+- **Alarm**, wenn der aktuelle Wert mindestens die **Schwelle mal** dem üblichen Wert erreicht **und** einen festen
+  Mindestabstand darüber liegt (CPU +20, RAM +15, Festplatten +25 Prozentpunkte, Netzwerk +10 Mbit/s, Checks
+  +0,5 s) – und das für die eingestellte **Dauer**. Der Mindestabstand verhindert Alarme bei fast untätigen
+  Systemen (1 % → 3 % CPU ist dreifach, aber unwichtig).
+- **Neue Systeme** werden erst bewertet, wenn sie mindestens eine Woche Verlauf haben (Vorwoche und mindestens 5
+  der 7 Tage mit Daten).
+- Gemessen werden: CPU- und RAM-Auslastung, Auslastung der am stärksten beschäftigten Festplatte (Anteil der Zeit
+  mit laufendem I/O), Netzwerkdurchsatz beider Richtungen (ohne virtuelle Schnittstellen) und die Antwortzeit
+  erfolgreicher Web-/Port-Checks (fehlgeschlagene meldet *Web-/Port-Check fehlgeschlagen*).
+- Die Meldung nennt beide Werte, z. B. „srv-01: CPU ungewöhnlich hoch – 85 %, üblich um diese Zeit 20 %“.
+
+Die Schwelle ist ein Faktor (1,2 bis 20). Wartungsfenster und Folgefehler-Unterdrückung gelten wie bei allen
+Regeln. Sind die Regeln auf einem System zu empfindlich, Faktor oder Dauer erhöhen; die festen Schwellen (z. B.
+*CPU-Auslastung hoch*) bleiben davon unberührt.
+
+### Log-Regeln
+
+Unter den eingebauten Regeln legen Administratoren eigene **Log-Regeln** an: eine Log-Suche (wie im
+[Log-Explorer](using.md#log-explorer): Suchtext, Systeme, Quellen, Mandanten, Schweregrade), dazu *mindestens N
+Treffer im Zeitraum* (1 Minute bis 24 Stunden) und eine Schwere. Beispiel: „failed password“, ab 5 Treffern in
+5 Minuten → Warnung.
+
+- Ironwatch zählt alle 30 Sekunden die Treffer **je System**; ab der Schwelle entsteht ein Alarm für dieses System, er
+  schließt sich, sobald es im Zeitraum weniger Treffer sind. Je Regel und Durchlauf höchstens 50 Systeme.
+- Die Benachrichtigung enthält die **letzten drei passenden Zeilen**; in der Alarmliste stehen sie im Tooltip.
+- **Mit aktuellen Logs testen** zeigt vor dem Speichern die Treffer je System im gewählten Zeitraum und ob die Regel
+  dort alarmieren würde.
+- Schneller Weg: im Log-Explorer suchen und **Als Alarmregel** wählen – Suchtext und Filter werden übernommen.
+- Eine Regel ohne jeden Filter wird abgelehnt (sie würde jeden Log-Eintrag zählen). Löschen schließt die offenen
+  Alarme der Regel.
+
+## Log-Verarbeitung
+
+*Einstellungen → Log-Verarbeitung* – Regeln, die Agenten und Collectoren auf jede Logzeile anwenden, **bevor sie
+sie senden**. Personenbezogene Daten verlassen den Server also gar nicht erst (DSGVO). Änderungen erreichen die
+Agenten innerhalb einer Minute und gelten für neue Zeilen; bereits gespeicherte Zeilen bleiben, wie sie sind.
+
+**Maskieren** ersetzt Daten in der Zeile:
+
+| Was | Beispiel | wird zu |
+|---|---|---|
+| E-Mail-Adressen | `login by anna@example.com` | `login by <email>` |
+| IPv4- / IPv6-Adressen | `from 192.168.1.20` | `from <ip>` |
+| IBAN | `DE89 3704 0044 0532 0130 00` | `<iban>` |
+| Passwörter, Tokens, API-Schlüssel | `password=geheim`, `Authorization: Bearer eyJ…` | `password=<secret>`, `Bearer <secret>` |
+| Eigenes Muster (regulärer Ausdruck) | `Kunde-(\d+)` auf `Kunde-4711` | `Kunde-<masked>` |
+
+Beim eigenen Muster markieren Klammern den Teil, der ersetzt wird; ohne Klammern der ganze Treffer.
+Statt eines Platzhalters kann ein **Pseudonym** eingesetzt werden, z. B. `<email:3f9a1c0b7d2e>`: Derselbe Wert
+ergibt immer dasselbe Pseudonym, man kann also weiter nach „allen Zeilen dieses Benutzers“ suchen, ohne die Adresse zu
+sehen. Die Pseudonyme sind mit einem geheimen Schlüssel der Installation gebildet (SHA-256) und lassen sich nicht
+über eine Liste bekannter Adressen zurückrechnen, solange der Schlüssel geheim bleibt. Passwörter und Tokens werden
+immer durch einen Platzhalter ersetzt.
+
+**Felder herauslösen** macht Teile der Zeile zu eigenen Feldern, nach denen sich im
+[Log-Explorer](using.md#log-explorer) suchen und filtern lässt (`duration_ms:>500`, `status:500`):
+
+- **Regulärer Ausdruck** – benannte Gruppen werden Felder, z. B. `took (?P<duration_ms>\d+)ms`.
+- **Schlüssel=Wert (logfmt)** – für Zeilen wie `status=200 path=/login`; Felder kommagetrennt, mit
+  `feld=schlüssel`, wenn der Schlüssel anders heißt.
+- **JSON-Zeilen** brauchen keine Regel: Sie werden beim Speichern automatisch in Felder zerlegt (verschachtelte
+  Schlüssel als `a.b`).
+
+**Gilt für:** Mandanten, Systeme und Quellen (Journal, Logdateien, Windows-Ereignisse, Docker-Container, Syslog);
+leer bedeutet alle. Maskieren läuft immer vor dem Herauslösen von Feldern – Felder enthalten nie die ursprünglichen
+Daten.
+
+**Testen** zeigt vor dem Speichern das Ergebnis vorher/nachher und die Felder: auf eingefügten Beispielzeilen oder,
+wenn das Feld leer bleibt, auf den letzten 10 Zeilen aus dem Geltungsbereich (diese haben die aktiven Regeln schon
+durchlaufen).
+
+Nicht erfasst werden die Logs der Ironwatch-Plattform selbst (Mandant `platform`) und die Ereignisse von Wazuh,
+die der Wazuh-Agent getrennt überträgt. Ältere Agenten verarbeiten die Regeln ebenfalls – es muss nichts neu
+installiert werden.
+
+## Erscheinungsbild (White-Label)
+
+*Einstellungen → Erscheinungsbild* – **Produktname** und **Logo** genügen; das Logo dient auch als Favicon.
+Optional: Firmenname, Logo für den Dunkelmodus, Favicon, Primär- und Akzentfarbe, Standardsprache, Links zu
+Impressum, Datenschutz und Support. Logos: SVG, PNG oder WebP, max. 512 KB. Änderungen wirken sofort, auch auf
+der Anmeldeseite; ein Produktname ist nirgends fest eingebaut.
+
+## Integrationen
+
+*Einstellungen → Integrationen → Wazuh* – Integration ein-/ausschalten, Dashboard-Adresse eintragen, falls es
+unter einer anderen Adresse veröffentlicht ist, und **Zugangsdaten anzeigen** für das Wazuh-Dashboard (wird im
+Audit-Log protokolliert). Wazuh-Agenten werden zusammen mit dem Ironwatch-Agenten installiert, sofern nicht abgeschaltet;
+das dafür nötige Registrierungspasswort setzen die Installationsbefehle auf Knopfdruck ein (ebenfalls im Audit-Log,
+siehe [Systeme anbinden](connecting.md#registrierungspasswort-security-modul)).
+
+*Einstellungen → Integrationen → Threat Intelligence* (Standard: an) – Ironwatch lädt kurz nach dem Start und dann
+täglich den [KEV-Katalog der CISA](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) und die
+[EPSS-Werte von FIRST](https://www.first.org/epss/), um die Schwachstellen zu ordnen, sowie die Daten des
+[Debian Security Trackers](https://security-tracker.debian.org/tracker/) für die genaueren Fix-Angaben bei Debian und die
+Lebenszyklusdaten von [endoflife.date](https://endoflife.date) für das Support-Ende. Heruntergeladen werden
+immer die vollständigen öffentlichen Listen; welche CVEs Ihre Systeme haben, verlässt Ironwatch nicht. Die Seite zeigt
+Stand, Anzahl und den letzten Fehler; nach Fehlern wird stündlich neu versucht.
+
+Ohne Internetzugang: Spiegeln Sie die Dateien intern und tragen Sie die Adressen in die `.env` ein –
+`IRONWATCH_KEV_URL` (JSON, Standard
+`https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json`) und `IRONWATCH_EPSS_URL`
+(CSV, gzip, Standard `https://epss.empiricalsecurity.com/epss_scores-current.csv.gz`) sowie
+`IRONWATCH_DEBIAN_TRACKER_URL` (JSON, Standard `https://security-tracker.debian.org/tracker/data/json`) und
+`IRONWATCH_EOL_URL` (JSON, Standard `https://endoflife.date/api/v1/products/full`).
+
+## Audit-Log
+
+*Einstellungen → Audit-Log* – die letzten 200 Anmeldungen und Konfigurationsänderungen mit Benutzer, Objekt und IP-Adresse.
+
+## Weiter
+
+[Betrieb →](operations.md)

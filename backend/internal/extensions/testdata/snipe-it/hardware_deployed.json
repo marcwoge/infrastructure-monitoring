@@ -1,0 +1,143 @@
+{
+  "total": 400,
+  "rows": [
+    {
+      "id": 2597,
+      "name": "",
+      "asset_tag": "2295943331",
+      "serial": "db12ce80-2476-34f0-bd43-48be211bc7fb",
+      "model": {
+        "id": 18,
+        "name": "Ultrasharp U2415"
+      },
+      "byod": false,
+      "requestable": true,
+      "model_number": "5183585415497732",
+      "eol": null,
+      "asset_eol_date": {
+        "date": "2027-01-01",
+        "formatted": "Fri Jan 01, 2027"
+      },
+      "status_label": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployed",
+        "tag_color": null
+      },
+      "status": {
+        "id": 1,
+        "name": "Ready to Deploy",
+        "status_type": "deployable",
+        "status_meta": "deployed",
+        "tag_color": null
+      },
+      "category": {
+        "id": 5,
+        "name": "Displays",
+        "tag_color": "#ca75f9"
+      },
+      "manufacturer": {
+        "id": 3,
+        "name": "Dell",
+        "tag_color": "#7ab1f9"
+      },
+      "depreciation": {
+        "id": 2,
+        "name": "Display Depreciation",
+        "months": 12,
+        "type": "amount",
+        "minimum": null
+      },
+      "supplier": {
+        "id": 2,
+        "name": "Lind-Kunde",
+        "tag_color": "#9d7deb"
+      },
+      "notes": "Created by DB seeder",
+      "order_number": "20195891",
+      "company": null,
+      "location": {
+        "id": 9,
+        "name": "Ninafurt",
+        "tag_color": "#81ef9f"
+      },
+      "rtd_location": {
+        "id": 6,
+        "name": "Ikehaven",
+        "tag_color": "#241429"
+      },
+      "image": "http://localhost:18053/uploads/models/ultrasharp.jpg",
+      "qr_code_url": "http://localhost:18053/hardware/2597/qr_code",
+      "qr": null,
+      "alt_barcode": "http://localhost:18053/uploads/barcodes/-2295943331.png",
+      "assigned_to": {
+        "id": 9,
+        "name": "Ninafurt",
+        "type": "location"
+      },
+      "warranty_months": null,
+      "warranty_expires": null,
+      "created_by": {
+        "id": 1,
+        "name": "Admin User"
+      },
+      "created_at": {
+        "datetime": "2026-11-25 17:40:42",
+        "formatted": "Wed Nov 25, 2026 5:40PM"
+      },
+      "updated_at": {
+        "datetime": "2026-11-25 17:43:01",
+        "formatted": "Wed Nov 25, 2026 5:43PM"
+      },
+      "last_audit_date": null,
+      "next_audit_date": null,
+      "deleted_at": null,
+      "purchase_date": null,
+      "age": "",
+      "last_checkout": null,
+      "last_checkin": null,
+      "expected_checkin": null,
+      "purchase_cost": "508.21",
+      "checkin_counter": 0,
+      "checkout_counter": 0,
+      "requests_counter": 0,
+      "licenses_count": 0,
+      "components_count": 0,
+      "maintenances_count": 0,
+      "assigned_assets_count": 0,
+      "user_can_checkout": false,
+      "book_value": null,
+      "primary_mac": null,
+      "primary_ip": null,
+      "external_os": null,
+      "external_os_version": null,
+      "last_seen": null,
+      "custom_fields": {},
+      "available_actions": {
+        "checkout": false,
+        "checkin": false,
+        "clone": false,
+        "restore": false,
+        "update": false,
+        "audit": false,
+        "delete": false,
+        "bulk_selectable": {
+          "edit": false,
+          "maintenance": false,
+          "checkout": false,
+          "checkin": false,
+          "audit": false,
+          "delete": false,
+          "labels": true,
+          "restore": false
+        }
+      }
+    }
+  ],
+  "current_page": 1,
+  "per_page": 1,
+  "total_pages": 400,
+  "prev_page_url": null,
+  "next_page_url": "http://localhost:18053/api/v1/hardware?status=Deployed&limit=1&page=2"
+}

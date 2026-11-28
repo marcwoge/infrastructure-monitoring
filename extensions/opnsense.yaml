@@ -1,0 +1,385 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: OPNsense firewall via the REST API (API key and secret as basic auth).
+# Create a user with only the privileges listed below, then an API key for it:
+# System → Access → Users → (user) → API keys.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: opnsense
+version: 1.0.0
+name: OPNsense
+description:
+  en: Operation of OPNsense firewalls over the REST API – gateways (down, latency, packet loss), services, firmware updates, CPU, memory, disk, state table, CARP, VPN tunnels and interface errors.
+  de: Betrieb von OPNsense-Firewalls über die REST-API – Gateways (ausgefallen, Latenz, Paketverlust), Dienste, Firmware-Updates, CPU, Arbeitsspeicher, Platte, State-Tabelle, CARP, VPN-Tunnel und Interface-Fehler.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: network
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8 10h8M8 14h8M12 10v4"/></svg>
+
+device:
+  class: network
+  settings:
+    - key: url
+      type: text
+      label: {en: Address, de: Adresse}
+      help: {en: "Web interface of the firewall, e.g. https://fw01.example.local (add the port if the GUI does not use 443)", de: "Weboberfläche der Firewall, z. B. https://fw01.example.local (mit Port, wenn die Oberfläche nicht 443 nutzt)"}
+      default: https://192.168.1.1
+      required: true
+    - key: api_key
+      type: text
+      label: {en: API key, de: API-Key}
+      help:
+        en: "Key of an API user with as few privileges as possible – at least Lobby: Dashboard and System: Gateways; the list is in the Ironwatch documentation (Extensions → OPNsense)"
+        de: "Key eines API-Benutzers mit möglichst wenigen Rechten – mindestens Lobby: Dashboard und System: Gateways; die Liste steht in der Ironwatch-Doku (Erweiterungen → OPNsense)"
+      required: true
+    - key: api_secret
+      type: password
+      label: {en: API secret, de: API-Secret}
+      required: true
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      help: {en: OPNsense uses a self-signed certificate unless you installed your own, de: OPNsense nutzt ein selbstsigniertes Zertifikat, solange kein eigenes eingerichtet ist}
+      default: "true"
+
+  collect:
+    interval: 60s
+    timeout: 20s
+    requests:
+      # privilege "Lobby: Dashboard"
+      - id: system
+        url: "{{url}}/api/diagnostics/system/system_information"
+        auth: {type: basic, username: "{{api_key}}", password: "{{api_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: opnsense_info, const: 1, labels: {version: "versions[0]", hostname: name}}
+          # result of the last update check (or a newer release in the changelog); the text is in the API user's
+          # language – unknown texts give a warning, so keep the user's language on English (default)
+          - name: opnsense_update_available
+            value: updates
+            map: {"Click to view pending updates.": 1, "Click to check for updates.": 0}
+      - id: resources
+        url: "{{url}}/api/diagnostics/system/system_resources"
+        auth: {type: basic, username: "{{api_key}}", password: "{{api_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: opnsense_memory_total_bytes, value: memory.total}
+          # includes the ZFS ARC, which the kernel gives back when needed (see zfs_arc)
+          - {name: opnsense_memory_used_bytes, value: memory.used}
+      - id: disk
+        url: "{{url}}/api/diagnostics/system/system_disk"
+        auth: {type: basic, username: "{{api_key}}", password: "{{api_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: opnsense_filesystem_used_percent, each: devices, value: used_pct, labels: {mountpoint: mountpoint, type: type}}
+      - id: states
+        url: "{{url}}/api/diagnostics/firewall/pf_states"
+        auth: {type: basic, username: "{{api_key}}", password: "{{api_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: opnsense_pf_states, value: current}
+          - {name: opnsense_pf_states_limit, value: limit}
+      # only on ZFS installations; on UFS this request reports that "memory.arc" is missing
+      - id: zfs_arc
+        url: "{{url}}/api/diagnostics/system/system_resources"
+        auth: {type: basic, username: "{{api_key}}", password: "{{api_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: opnsense_memory_arc_bytes, value: memory.arc}
+
+      # privilege "System: Gateways"; status: none (online), down, force_down, delay, loss, delay+loss
+      - id: gateways
+        url: "{{url}}/api/routes/gateway/status"
+        auth: {type: basic, username: "{{api_key}}", password: "{{api_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: opnsense_gateway_info, each: items, const: 1, labels: {gateway: name, address: address, status: status}}
+          # force_down is switched off on purpose by an administrator and does not count as a failure
+          - {name: opnsense_gateway_up, each: items, value: status, map: {down: 0, "*": 1}, labels: {gateway: name}}
+          # latency or loss above the thresholds configured for the gateway
+          - {name: opnsense_gateway_degraded, each: items, value: status, map: {delay: 1, loss: 1, "delay+loss": 1, "*": 0}, labels: {gateway: name}}
+      # the same answer once more: latency and loss come as text ("1.2 ms", "0.0 %"); gateways without
+      # monitoring report "~" and are skipped
+      - id: gateway_quality
+        url: "{{url}}/api/routes/gateway/status"
+        auth: {type: basic, username: "{{api_key}}", password: "{{api_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: text
+        optional: true
+        metrics:
+          - name: opnsense_gateway_delay_ms
+            regex: '"name"\s*:\s*"(?P<gateway>[^"]+)"[^{}]*?"delay"\s*:\s*"(?P<value>[0-9.]+) ms"'
+          - name: opnsense_gateway_loss_percent
+            regex: '"name"\s*:\s*"(?P<gateway>[^"]+)"[^{}]*?"loss"\s*:\s*"(?P<value>[0-9.]+) %"'
+
+      # privilege "Status: Services"; lists the enabled services
+      - id: services
+        url: "{{url}}/api/core/service/search"
+        auth: {type: basic, username: "{{api_key}}", password: "{{api_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: opnsense_service_running, each: rows, value: running, labels: {service: id, description: description}}
+
+      # privilege "Reporting: Traffic"; one entry per enabled interface (wan, lan, opt1 …)
+      - id: interfaces
+        url: "{{url}}/api/diagnostics/traffic/interface"
+        auth: {type: basic, username: "{{api_key}}", password: "{{api_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: opnsense_interface_receive_bytes_total, each: interfaces, value: bytes received, labels: {interface: name, device: device}}
+          - {name: opnsense_interface_transmit_bytes_total, each: interfaces, value: bytes transmitted, labels: {interface: name, device: device}}
+          - {name: opnsense_interface_receive_errors_total, each: interfaces, value: input errors, labels: {interface: name, device: device}}
+          - {name: opnsense_interface_transmit_errors_total, each: interfaces, value: output errors, labels: {interface: name, device: device}}
+          # link state 2 = up, 1 = down, 0 = unknown
+          - {name: opnsense_interface_link_up, each: interfaces, value: link state, map: {"2": 1, "*": 0}, labels: {interface: name, device: device}}
+
+      # privilege "Interfaces: Virtual IPs: Status"; empty without virtual IPs
+      - id: carp
+        url: "{{url}}/api/diagnostics/interface/get_vip_status"
+        auth: {type: basic, username: "{{api_key}}", password: "{{api_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          # 3 MASTER, 2 BACKUP, 1 INIT, 0 DISABLED
+          - name: opnsense_carp_vip_status
+            each: rows
+            value: status
+            map: {MASTER: 3, BACKUP: 2, INIT: 1, "*": 0}
+            labels: {interface: interface, vhid: vhid, address: subnet, mode: mode}
+          # > 0: this node demoted itself (e.g. a CARP interface lost its link) or is in maintenance mode
+          - {name: opnsense_carp_demotion, value: carp.demotion}
+          - {name: opnsense_carp_maintenance, value: carp.maintenancemode}
+
+      # VPN tunnels; each needs its own privilege and stays empty when the VPN is not used
+      # privilege "Status: IPsec"; one row per connection (phase 1)
+      - id: ipsec
+        url: "{{url}}/api/ipsec/sessions/search_phase1"
+        auth: {type: basic, username: "{{api_key}}", password: "{{api_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: opnsense_ipsec_connected, each: rows, value: connected, labels: {tunnel: name, description: phase1desc}}
+      # privilege "VPN: WireGuard: Status"; a peer is online when its last handshake is at most 5 minutes old
+      - id: wireguard
+        url: "{{url}}/api/wireguard/service/show"
+        auth: {type: basic, username: "{{api_key}}", password: "{{api_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: opnsense_wireguard_peer_online, each: rows, value: peer-status, map: {online: 1, "*": 0}, labels: {peer: name, server: ifname, type: type}}
+      # privilege "Status: OpenVPN"; client instances report their connection state, servers "ok" and one row
+      # per connected user (is_client = true); enabled servers that do not run appear as stopped services
+      - id: openvpn
+        url: "{{url}}/api/openvpn/service/search_sessions"
+        auth: {type: basic, username: "{{api_key}}", password: "{{api_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - name: opnsense_openvpn_connected
+            each: rows
+            value: status
+            map: {connected: 1, ok: 1, "*": 0}
+            labels: {connection: description, role: type, user: common_name, is_client: is_client}
+
+      # privilege "Diagnostics: System Activity"; CPU from the header of top
+      - id: cpu
+        url: "{{url}}/api/diagnostics/activity/get_activity"
+        auth: {type: basic, username: "{{api_key}}", password: "{{api_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: text
+        optional: true
+        metrics:
+          - {name: opnsense_cpu_idle_percent, regex: '(?P<value>[0-9.]+)% idle'}
+
+  views:
+    facts:
+      - {label: {en: Version, de: Version}, query: opnsense_info, field: version}
+      - label: {en: Updates, de: Updates}
+        query: opnsense_update_available
+        unit: "map:1=available,0=none"
+      - {label: {en: Gateways online, de: Gateways online}, query: sum(opnsense_gateway_up), unit: count}
+      - {label: {en: Services stopped, de: Dienste gestoppt}, query: count(opnsense_service_running == 0) or vector(0), unit: count}
+      - {label: {en: State table, de: State-Tabelle}, query: 100 * opnsense_pf_states / opnsense_pf_states_limit, unit: "%"}
+      - label: {en: CARP, de: CARP}
+        query: 'min(opnsense_carp_vip_status{mode="carp"})'
+        unit: "map:3=master,2=backup,1=init,0=disabled"
+    charts:
+      - id: gateway_delay
+        title: {en: Gateway latency, de: Gateway-Latenz}
+        unit: ms
+        series: [{query: opnsense_gateway_delay_ms, label: gateway}]
+      - id: gateway_loss
+        title: {en: Gateway packet loss, de: Gateway-Paketverlust}
+        unit: "%"
+        series: [{query: opnsense_gateway_loss_percent, label: gateway}]
+      - id: load
+        title: {en: CPU, memory and state table, de: CPU, Arbeitsspeicher und State-Tabelle}
+        unit: "%"
+        series:
+          - {name: {en: CPU, de: CPU}, query: 100 - opnsense_cpu_idle_percent}
+          - name: {en: Memory (without ZFS cache), de: Arbeitsspeicher (ohne ZFS-Cache)}
+            query: 100 * (opnsense_memory_used_bytes - (opnsense_memory_arc_bytes or 0 * opnsense_memory_used_bytes)) / opnsense_memory_total_bytes
+          - {name: {en: State table, de: State-Tabelle}, query: 100 * opnsense_pf_states / opnsense_pf_states_limit}
+      - id: traffic
+        title: {en: Traffic per interface (in + out), de: Datenverkehr je Interface (ein + aus)}
+        unit: bps
+        series:
+          - query: 8 * (rate(opnsense_interface_receive_bytes_total[$window]) + rate(opnsense_interface_transmit_bytes_total[$window]))
+            label: interface
+
+  alerts:
+    - id: gateway_down
+      name: {en: OPNsense gateway down, de: OPNsense-Gateway ausgefallen}
+      message: {en: "{host}: gateway {subject} is down", de: "{host}: Gateway {subject} ist ausgefallen"}
+      query: min by (tenant, site, host, gateway) (opnsense_gateway_up)
+      subject: gateway
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 2m
+    - id: gateway_degraded
+      name: {en: OPNsense gateway latency or packet loss, de: OPNsense-Gateway mit Latenz oder Paketverlust}
+      message: {en: "{host}: gateway {subject} exceeds its latency or packet loss thresholds", de: "{host}: Gateway {subject} überschreitet seine Schwellen für Latenz oder Paketverlust"}
+      query: max by (tenant, site, host, gateway) (opnsense_gateway_degraded)
+      subject: gateway
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 5m
+    - id: service_stopped
+      name: {en: OPNsense service stopped, de: OPNsense-Dienst gestoppt}
+      message: {en: "{host}: service {subject} is not running", de: "{host}: Dienst {subject} läuft nicht"}
+      query: min by (tenant, site, host, service) (opnsense_service_running)
+      subject: service
+      condition: below
+      threshold: 1
+      severity: warning
+      for: 5m
+    - id: update_available
+      name: {en: OPNsense update available, de: OPNsense-Update verfügbar}
+      message: {en: "{host}: firmware updates are available", de: "{host}: Firmware-Updates sind verfügbar"}
+      query: max by (tenant, site, host) (opnsense_update_available)
+      condition: above
+      threshold: 0
+      severity: info
+      for: 1h
+    - id: states_high
+      name: {en: OPNsense state table almost full, de: OPNsense-State-Tabelle fast voll}
+      message: {en: "{host}: state table at {value}", de: "{host}: State-Tabelle bei {value}"}
+      query: max by (tenant, site, host) (100 * opnsense_pf_states / opnsense_pf_states_limit)
+      condition: above
+      threshold: 80
+      unit: "%"
+      severity: warning
+      for: 10m
+    - id: disk_full
+      name: {en: OPNsense disk almost full, de: OPNsense-Platte fast voll}
+      message: {en: "{host}: {subject} {value} used", de: "{host}: {subject} zu {value} belegt"}
+      query: 'max by (tenant, site, host, mountpoint) (opnsense_filesystem_used_percent{type=~"ufs|zfs"})'
+      subject: mountpoint
+      condition: above
+      threshold: 85
+      unit: "%"
+      severity: warning
+      for: 15m
+    - id: memory_high
+      name: {en: OPNsense memory high, de: OPNsense-Arbeitsspeicher hoch}
+      message: {en: "{host}: memory at {value} (without ZFS cache)", de: "{host}: Arbeitsspeicher bei {value} (ohne ZFS-Cache)"}
+      query: max by (tenant, site, host) (100 * (opnsense_memory_used_bytes - (opnsense_memory_arc_bytes or 0 * opnsense_memory_used_bytes)) / opnsense_memory_total_bytes)
+      condition: above
+      threshold: 90
+      unit: "%"
+      severity: warning
+      for: 15m
+    - id: cpu_high
+      name: {en: OPNsense CPU high, de: OPNsense-CPU hoch}
+      message: {en: "{host}: CPU at {value}", de: "{host}: CPU bei {value}"}
+      query: max by (tenant, site, host) (100 - opnsense_cpu_idle_percent)
+      condition: above
+      threshold: 90
+      unit: "%"
+      severity: warning
+      for: 15m
+    - id: carp_failover
+      name: {en: OPNsense CARP role changed, de: OPNsense-CARP-Rolle gewechselt}
+      message: {en: "{host}: CARP address {subject} changed its role (failover)", de: "{host}: CARP-Adresse {subject} hat die Rolle gewechselt (Failover)"}
+      query: 'max by (tenant, site, host, address) (changes(opnsense_carp_vip_status{mode="carp"}[10m]))'
+      subject: address
+      condition: above
+      threshold: 0
+      severity: warning
+    - id: carp_demoted
+      name: {en: OPNsense CARP demoted, de: OPNsense-CARP herabgestuft}
+      message: {en: "{host}: CARP detected a problem and demoted this node", de: "{host}: CARP hat ein Problem erkannt und diesen Knoten herabgestuft"}
+      # maintenance mode demotes on purpose
+      query: max by (tenant, site, host) (opnsense_carp_demotion) unless on (tenant, site, host) max by (tenant, site, host) (opnsense_carp_maintenance == 1)
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 5m
+    - id: ipsec_down
+      name: {en: OPNsense IPsec tunnel down, de: OPNsense-IPsec-Tunnel getrennt}
+      message: {en: "{host}: IPsec tunnel {subject} is no longer connected", de: "{host}: IPsec-Tunnel {subject} ist nicht mehr verbunden"}
+      # connected within the last 24 hours and down now; tunnels that are never up do not count
+      query: max by (tenant, site, host, tunnel) (max_over_time(opnsense_ipsec_connected[24h]) - opnsense_ipsec_connected)
+      subject: tunnel
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 5m
+    - id: openvpn_down
+      name: {en: OpenVPN client connection down, de: OpenVPN-Client-Verbindung getrennt}
+      message: {en: "{host}: OpenVPN connection {subject} is no longer connected", de: "{host}: OpenVPN-Verbindung {subject} ist nicht mehr verbunden"}
+      query: 'max by (tenant, site, host, connection) (max_over_time(opnsense_openvpn_connected{role="client"}[24h]) - opnsense_openvpn_connected{role="client"})'
+      subject: connection
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 5m
+    - id: wireguard_peer_down
+      name: {en: OPNsense WireGuard peer offline, de: OPNsense-WireGuard-Peer offline}
+      message: {en: "{host}: WireGuard peer {subject} has had no handshake for 5 minutes", de: "{host}: WireGuard-Peer {subject} hat seit 5 Minuten keinen Handshake mehr"}
+      # switched off by default: road-warrior peers (laptops, phones) go offline all the time; switch it on
+      # for site-to-site peers with a keepalive
+      query: 'max by (tenant, site, host, peer) (max_over_time(opnsense_wireguard_peer_online{type="peer"}[24h]) - opnsense_wireguard_peer_online{type="peer"})'
+      subject: peer
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 5m
+      disabled: true
+    - id: link_down
+      name: {en: OPNsense interface link down, de: OPNsense-Interface ohne Link}
+      message: {en: "{host}: interface {subject} lost its link", de: "{host}: Interface {subject} hat keinen Link mehr"}
+      # had a link within the last 24 hours and has none now; interfaces that are always down do not count
+      query: max by (tenant, site, host, interface) (max_over_time(opnsense_interface_link_up[24h]) - opnsense_interface_link_up)
+      subject: interface
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 2m
+    - id: interface_errors
+      name: {en: OPNsense interface errors, de: OPNsense-Interface-Fehler}
+      message: {en: "{host}: {value} errors on interface {subject} in 15 minutes", de: "{host}: {value} Fehler auf Interface {subject} in 15 Minuten"}
+      query: sum by (tenant, site, host, interface) (increase(opnsense_interface_receive_errors_total[15m]) + increase(opnsense_interface_transmit_errors_total[15m]))
+      subject: interface
+      condition: above
+      threshold: 10
+      severity: warning
+      for: 10m

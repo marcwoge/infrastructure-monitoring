@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch gateway: web UI, core API and agent ingestion on one port.
+# Agent pushes are authenticated by the core (agent tokens managed in the web UI);
+# the tenant of the token is enforced server-side as label/field.
+{
+	admin off
+	# Behind a reverse proxy (TLS termination) in a private network: keep its
+	# X-Forwarded-Proto/-Host so installers and links use the public https:// address.
+	# IRONWATCH_TRUSTED_PROXIES narrows this to the proxy's own address(es), e.g. "10.1.2.3/32".
+	# Strict: the client address is the right-most X-Forwarded-For entry that is not a trusted proxy,
+	# never the left-most one, which the client chooses itself.
+	servers {
+		trusted_proxies static {$IRONWATCH_TRUSTED_PROXIES:private_ranges}
+		trusted_proxies_strict
+	}
+}
+
+:80 {
+	encode zstd gzip
+
+	# Optional path prefix (IRONWATCH_BASE_PATH, e.g. /ironwatch) for a reverse proxy that forwards
+	# https://example.com/ironwatch/… unchanged. Requests below the prefix are served with it removed and
+	# the core learns it from X-Forwarded-Prefix (cookies, redirects, installers). Requests without the
+	# prefix keep working, e.g. direct access to the port.
+	@base expression `{env.IRONWATCH_BASE_PATH} != "" && {path} == {env.IRONWATCH_BASE_PATH}`
+	redir @base {env.IRONWATCH_BASE_PATH}/ 308
+	@prefixed expression `{env.IRONWATCH_BASE_PATH} != "" && {path}.startsWith({env.IRONWATCH_BASE_PATH} + "/")`
+	vars @prefixed iw_prefix {env.IRONWATCH_BASE_PATH}
+	uri @prefixed strip_prefix {env.IRONWATCH_BASE_PATH}
+	# always set, so clients cannot send their own (empty unless the request had the prefix)
+	request_header X-Forwarded-Prefix "{vars.iw_prefix}"
+	# client address for login throttling and the audit log (the core trusts only this header)
+	request_header X-Ironwatch-Client-IP "{client_ip}"
+	# immediate peer (the reverse proxy, or the client itself): the core limits failed logins per peer as a
+	# backstop that a forged X-Forwarded-For cannot rotate
+	request_header X-Ironwatch-Peer-IP "{remote_host}"
+	# only forward_auth may set the tenant of agent data and the engines' credentials
+	request_header -X-Ironwatch-Tenant
+	request_header -X-Ironwatch-Metrics-Auth
+	request_header -X-Ironwatch-Logs-Auth
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		# default for the web UI; responses of the core with their own, stricter policy keep it (?)
+		?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	# Metrics from agents (Prometheus remote write) -> VictoriaMetrics
+	handle /ingest/metrics {
+		route {
+			forward_auth core:8080 {
+				uri /internal/ingest-auth
+				copy_headers X-Ironwatch-Tenant X-Ironwatch-Metrics-Auth
+			}
+			# the agent's token stays here; VictoriaMetrics gets the stack's credentials from the core
+			request_header Authorization "{http.request.header.X-Ironwatch-Metrics-Auth}"
+			request_header -X-Ironwatch-Metrics-Auth
+			rewrite * /api/v1/write?extra_label=tenant={http.request.header.X-Ironwatch-Tenant}
+			reverse_proxy victoriametrics:8428
+		}
+	}
+
+	# Logs from agents (Loki push protocol) -> VictoriaLogs
+	handle /ingest/logs {
+		route {
+			forward_auth core:8080 {
+				uri /internal/ingest-auth
+				copy_headers X-Ironwatch-Tenant X-Ironwatch-Logs-Auth
+			}
+			# the agent's token stays here; VictoriaLogs gets the stack's credentials from the core
+			request_header Authorization "{http.request.header.X-Ironwatch-Logs-Auth}"
+			request_header -X-Ironwatch-Logs-Auth
+			# VictoriaLogs also reads settings from headers (extra/ignored/stream fields, tenant IDs):
+			# agents must not be able to change how their data is stored
+			request_header -VL-*
+			request_header -AccountID
+			request_header -ProjectID
+			# _msg_field: message of JSON log lines (same list as upstream.MsgFields in the core)
+			rewrite * /insert/loki/api/v1/push?extra_fields=tenant={http.request.header.X-Ironwatch-Tenant}&_msg_field=msg,message,log
+			reverse_proxy victorialogs:9428
+		}
+	}
+
+	handle /api/* {
+		reverse_proxy core:8080
+	}
+
+	# Agent configuration (alloy-remote-config API) and installers
+	handle /agent/* {
+		reverse_proxy core:8080
+	}
+	handle /install/* {
+		reverse_proxy core:8080
+	}
+	# External watchdog (own token)
+	handle /watchdog/* {
+		reverse_proxy core:8080
+	}
+
+	# Build output with a content hash in the file name: never changes, cache for good. A missing file is a
+	# 404 rather than index.html, so a page from before an update notices the missing chunk and reloads.
+	handle /assets/* {
+		root * /srv
+		# only existing files: a 404 must not be cached
+		@hashed file
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		root * /srv
+		# index.html (and the logo/favicon): always revalidate, so an update reaches open browsers on the next load
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -1,0 +1,74 @@
+{
+  "status": "Valid",
+  "type": "Subscription",
+  "edition": "EnterprisePlus",
+  "cloudConnect": "Enterprise",
+  "expirationDate": "2024-12-31T00:00:00Z",
+  "licensedTo": "Veeam Software Group GmbH",
+  "socketLicenseSummary": {
+    "licensedSocketsNumber": 0,
+    "remainingSocketsNumber": 0,
+    "usedSocketsNumber": 0
+  },
+  "instanceLicenseSummary": {
+    "package": "Suite",
+    "licensedInstancesNumber": 100,
+    "usedInstancesNumber": 2,
+    "newInstancesNumber": 0,
+    "rentalInstancesNumber": 0,
+    "objects": [
+      {
+        "type": "VM",
+        "count": 1,
+        "multiplier": 1,
+        "usedInstancesNumber": 1
+      },
+      {
+        "type": "FileShare",
+        "count": 0,
+        "multiplier": 1,
+        "usedInstancesNumber": 0
+      },
+      {
+        "type": "Application",
+        "count": 1,
+        "multiplier": 1,
+        "usedInstancesNumber": 1
+      }
+    ],
+    "workload": [
+      {
+        "name": "linbase01",
+        "hostName": "vcenter01.tech.local",
+        "usedInstancesNumber": 1,
+        "type": "VM",
+        "instanceId": "d8175a8b-942c-4ddb-a36d-0690f1b875d7"
+      },
+      {
+        "name": "WINORCL01",
+        "hostName": "WINORCL01",
+        "usedInstancesNumber": 1,
+        "type": "Application",
+        "instanceId": "71c41142-888b-bc72-c46d-74322c9b32eb"
+      },
+      {
+        "name": "winsrv88:/C:\\Shares\\nfs_share",
+        "hostName": "winsrv88",
+        "usedInstancesNumber": 0,
+        "type": "FileShare",
+        "instanceId": "0405a174-dc1a-473a-a2cf-b5b1c8b1b620"
+      }
+    ],
+    "promoInstancesNumber": null,
+    "licensedInstancesPromoIncludedNumber": null,
+    "promoExpiresOn": null
+  },
+  "capacityLicenseSummary": {
+    "licensedCapacityTb": 0,
+    "usedCapacityTb": 0
+  },
+  "supportId": "02067762",
+  "supportExpirationDate": null,
+  "autoUpdateEnabled": true,
+  "freeAgentInstanceConsumptionEnabled": true
+}

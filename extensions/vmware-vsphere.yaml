@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: VMware vSphere (vCenter or standalone ESXi) via the Prometheus exporter
+# govc_exporter (https://github.com/Intrinsec/govc_exporter, image intrinsec/govc-exporter:1.2.0).
+# The exporter logs in to vCenter/ESXi with a read-only user; this package only reads its /metrics page.
+# Setup: docs/en/extensions.md#setting-up-vmware-vsphere – reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: vmware-vsphere
+version: 1.0.0
+name: VMware vSphere
+description:
+  en: ESXi hosts, virtual machines and datastores of a vCenter or a standalone ESXi host – connection and power state, CPU, memory and datastore usage (via govc_exporter).
+  de: ESXi-Hosts, virtuelle Maschinen und Datastores eines vCenters oder eines einzelnen ESXi-Hosts – Verbindungs- und Betriebszustand, CPU, Arbeitsspeicher und Datastore-Belegung (über govc_exporter).
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: virtualization
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="12" rx="1.5"/><rect x="6" y="6" width="5" height="6" rx=".5"/><rect x="13" y="6" width="5" height="6" rx=".5"/><path d="M8 19h8M12 15v4"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Exporter address, de: Adresse des Exporters}
+      help:
+        en: "govc_exporter, e.g. http://vsphere-exporter:9752 (container in the Ironwatch stack) or http://127.0.0.1:9752 (on the site collector)"
+        de: "govc_exporter, z. B. http://vsphere-exporter:9752 (Container im Ironwatch-Stack) oder http://127.0.0.1:9752 (auf dem Standort-Collector)"
+      default: http://vsphere-exporter:9752
+      required: true
+
+  collect:
+    interval: 60s
+    timeout: 50s
+    requests:
+      - id: metrics
+        url: "{{url}}/metrics"
+        format: prometheus
+        # only what the package uses: hosts, VMs, datastores and the exporter's own login/scrape result
+        include: '^govc_(esx_(uptime_seconds|cpu_cores_total|avail_cpu_mhz|used_cpu_mhz|avail_mem_bytes|used_mem_bytes|reboot_required)|vm_(cpu_number_total|memory_bytes|overall_cpu_usage_mhz|host_memory_usage_bytes|guest_memory_usage_bytes|uptime_seconds|snapshot_number_total)|ds_(capacity_bytes|free_space_bytes|accessible)|scrape_collector_success)$'
+
+  views:
+    facts:
+      - {label: {en: ESXi version, de: ESXi-Version}, query: 'max by (version) (govc_esx_uptime_seconds{connection_state="connected"})', field: version}
+      - {label: {en: Hosts connected, de: Hosts verbunden}, query: 'count(govc_esx_uptime_seconds{connection_state="connected"}) or vector(0)', unit: count}
+      - {label: {en: Hosts total, de: Hosts gesamt}, query: 'count(count by (dc, name) (govc_esx_uptime_seconds))', unit: count}
+      - {label: {en: VMs powered on, de: VMs eingeschaltet}, query: 'count(govc_vm_memory_bytes{power_state="poweredOn"}) or vector(0)', unit: count}
+      - {label: {en: VMs total, de: VMs gesamt}, query: 'count(count by (dc, name) (govc_vm_memory_bytes))', unit: count}
+      - {label: {en: Fullest datastore, de: Vollster Datastore}, query: max(100 * (1 - govc_ds_free_space_bytes / (govc_ds_capacity_bytes > 0))), unit: "%"}
+      - {label: {en: Exporter login, de: Anmeldung des Exporters}, query: min(govc_scrape_collector_success), unit: "map:0=failed,1=ok"}
+    charts:
+      - id: host_cpu
+        title: {en: CPU per host, de: CPU je Host}
+        unit: "%"
+        series: [{query: 100 * govc_esx_used_cpu_mhz / (govc_esx_avail_cpu_mhz > 0), label: name}]
+      - id: host_memory
+        title: {en: Memory per host, de: Arbeitsspeicher je Host}
+        unit: "%"
+        series: [{query: 100 * govc_esx_used_mem_bytes / (govc_esx_avail_mem_bytes > 0), label: name}]
+      - id: vm_cpu
+        title: {en: CPU per VM, de: CPU je VM}
+        unit: MHz
+        series: [{query: 'govc_vm_overall_cpu_usage_mhz{power_state="poweredOn"}', label: name}]
+      - id: vm_memory
+        title: {en: Memory per VM (consumed on the host), de: Arbeitsspeicher je VM (auf dem Host belegt)}
+        unit: bytes
+        series: [{query: 'govc_vm_host_memory_usage_bytes{power_state="poweredOn"}', label: name}]
+      - id: datastore
+        title: {en: Datastore used, de: Datastore belegt}
+        unit: "%"
+        series: [{query: 100 * (1 - govc_ds_free_space_bytes / (govc_ds_capacity_bytes > 0)), label: name}]
+
+  alerts:
+    - id: exporter_failed
+      name: {en: vSphere exporter cannot read vCenter, de: vSphere-Exporter kann vCenter nicht lesen}
+      message: {en: "{host}: govc_exporter cannot read vCenter/ESXi (login or permissions)", de: "{host}: govc_exporter kann vCenter/ESXi nicht lesen (Anmeldung oder Berechtigungen)"}
+      query: min by (tenant, site, host) (govc_scrape_collector_success)
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 5m
+    - id: host_disconnected
+      name: {en: ESXi host disconnected, de: ESXi-Host nicht verbunden}
+      message: {en: "{host}: ESXi host {subject} is not connected", de: "{host}: ESXi-Host {subject} ist nicht verbunden"}
+      # 1 = connected, 0 = disconnected or not responding; the state is a label, so only the last 2 polls count
+      # (otherwise the old "connected" series would hide the change for the staleness window)
+      query: 'max by (tenant, site, host, name) (last_over_time(govc_esx_uptime_seconds{connection_state="connected"}[2m]) >= bool 0) or max by (tenant, site, host, name) (last_over_time(govc_esx_uptime_seconds[2m]) * 0)'
+      subject: name
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 2m
+    - id: vm_powered_off
+      name: {en: vSphere VM powered off, de: vSphere-VM ausgeschaltet}
+      message: {en: "{host}: VM {subject} is no longer powered on", de: "{host}: VM {subject} ist nicht mehr eingeschaltet"}
+      # was powered on within the last 24 hours, still exists and is off/suspended now; VMs that are always off do not count
+      query: 'max by (tenant, site, host, name) (last_over_time(govc_vm_memory_bytes{power_state!="poweredOn"}[2m]) >= bool 0) and on (tenant, site, host, name) max by (tenant, site, host, name) (last_over_time(govc_vm_memory_bytes{power_state="poweredOn"}[24h])) unless on (tenant, site, host, name) last_over_time(govc_vm_memory_bytes{power_state="poweredOn"}[2m])'
+      subject: name
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 5m
+    - id: datastore_full
+      name: {en: vSphere datastore almost full, de: vSphere-Datastore fast voll}
+      message: {en: "{host}: datastore {subject} {value} full", de: "{host}: Datastore {subject} zu {value} belegt"}
+      query: max by (tenant, site, host, name) (100 * (1 - govc_ds_free_space_bytes / (govc_ds_capacity_bytes > 0)))
+      subject: name
+      condition: above
+      threshold: 85
+      unit: "%"
+      severity: warning
+      for: 10m
+    - id: datastore_inaccessible
+      name: {en: vSphere datastore inaccessible, de: vSphere-Datastore nicht erreichbar}
+      message: {en: "{host}: datastore {subject} is not accessible", de: "{host}: Datastore {subject} ist nicht erreichbar"}
+      query: min by (tenant, site, host, name) (govc_ds_accessible)
+      subject: name
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 5m
+    - id: host_memory
+      name: {en: ESXi host memory high, de: ESXi-Host Arbeitsspeicher hoch}
+      message: {en: "{host}: memory of host {subject} at {value}", de: "{host}: Arbeitsspeicher von Host {subject} bei {value}"}
+      query: max by (tenant, site, host, name) (100 * govc_esx_used_mem_bytes / (govc_esx_avail_mem_bytes > 0))
+      subject: name
+      condition: above
+      threshold: 90
+      unit: "%"
+      severity: warning
+      for: 15m
+
+dashboards:
+  - id: vms
+    title: {en: vSphere VMs, de: vSphere-VMs}
+    panels:
+      - title: {en: Powered on, de: Eingeschaltet}
+        type: stat
+        unit: count
+        query: 'count(govc_vm_memory_bytes{power_state="poweredOn"}) or vector(0)'
+      - title: {en: Powered off, de: Ausgeschaltet}
+        type: stat
+        unit: count
+        query: 'count(govc_vm_memory_bytes{power_state!="poweredOn"}) or vector(0)'
+      - title: {en: Virtual machines, de: Virtuelle Maschinen}
+        type: table
+        width: 2
+        query: max by (tenant, host, cluster, esx, name, guestfullname, power_state) (govc_vm_memory_bytes)
+        columns:
+          - {label: {en: vCenter, de: vCenter}, field: host}
+          - {label: {en: Cluster, de: Cluster}, field: cluster, map: {NONE: "–"}}
+          - {label: {en: ESXi host, de: ESXi-Host}, field: esx}
+          - {label: {en: Name, de: Name}, field: name}
+          - {label: {en: Guest OS, de: Gastbetriebssystem}, field: guestfullname}
+          - {label: {en: Power, de: Betrieb}, field: power_state, map: {poweredOn: "on", poweredOff: "off", suspended: suspended}}
+      - title: {en: Memory per VM, de: Arbeitsspeicher je VM}
+        type: chart
+        unit: bytes
+        width: 2
+        series:
+          - query: 'max by (name) (govc_vm_host_memory_usage_bytes{power_state="poweredOn"})'
+            label: name

@@ -1,0 +1,2 @@
+{"offset":0,"limit":1,"count":1,"totalCount":42,"data":[
+{"type":"WIRELESS","id":"c0738c91-a4b5-4ac1-a2d3-6e7f8091a2b3","name":"laptop-01","connectedAt":"2026-11-28T07:12:44Z","ipAddress":"192.168.1.120","macAddress":"00:00:5e:00:53:01","uplinkDeviceId":"8c3f4e5d-6071-4c8d-ae9f-2a3b4c5d6e7f","access":{"type":"DEFAULT"}}]}

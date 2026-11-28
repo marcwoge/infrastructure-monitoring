@@ -1,0 +1,4 @@
+[
+  {"id": 1, "name": "tank/data - offsite", "direction": "PUSH", "transport": "SSH", "source_datasets": ["tank/data"], "target_dataset": "offsite/nas01/data", "recursive": true, "auto": true, "enabled": true, "retention_policy": "SOURCE", "state": {"state": "FINISHED", "datetime": {"$date": 1763928300000}, "last_snapshot": "tank/data@auto-2025-11-23_20-00"}, "job": null},
+  {"id": 2, "name": "tank/vm - offsite", "direction": "PUSH", "transport": "SSH", "source_datasets": ["tank/vm"], "target_dataset": "offsite/nas01/vm", "recursive": false, "auto": true, "enabled": true, "retention_policy": "SOURCE", "state": {"state": "ERROR", "datetime": {"$date": 1763856300000}, "error": "No incremental base on dataset 'tank/vm' and replication from scratch is not allowed", "last_snapshot": null}, "job": null}
+]

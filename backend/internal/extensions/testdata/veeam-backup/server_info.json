@@ -1,0 +1,17 @@
+{
+  "platform": "Linux",
+  "vbrId": "f2ef2bfd-e8e6-418a-8725-472e2e2d1efc",
+  "name": "srv88.tech.local",
+  "buildVersion": "13.0.0.4883",
+  "patches": [],
+  "databaseVendor": "PostgreSQL",
+  "sqlServerEdition": "",
+  "sqlServerVersion": "PostgreSQL 17.5 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 11.5.0 20240719 (Red Hat 11.5.0-5), 64-bit",
+  "databaseSchemaVersion": "9688",
+  "databaseContentVersion": "9688",
+  "veeamRegistration": {
+    "isRegistered": true,
+    "expirationDate": "2026-08-17T13:07:16Z",
+    "thumprint": "BC7F6108B16884C70E6F6C2CC714463777FE65C0"
+  }
+}

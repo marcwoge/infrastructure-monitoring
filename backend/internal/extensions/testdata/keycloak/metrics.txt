@@ -1,0 +1,18 @@
+# HELP keycloak_user_events_total Keycloak user events
+# TYPE keycloak_user_events_total counter
+keycloak_user_events_total{client_id="security-admin-console",error="invalid_user_credentials",event="login",idp="",realm="example",} 7.0
+keycloak_user_events_total{client_id="account-console",error="",event="login",idp="",realm="example",} 120.0
+keycloak_user_events_total{client_id="account-console",error="",event="code_to_token",idp="",realm="example",} 118.0
+# HELP agroal_active_count Number of active connections. These connections are in use and not available to be acquired.
+# TYPE agroal_active_count gauge
+agroal_active_count{datasource="default",} 3.0
+# HELP agroal_awaiting_count Approximate number of threads blocked, waiting to acquire a connection.
+# TYPE agroal_awaiting_count gauge
+agroal_awaiting_count{datasource="default",} 0.0
+# HELP jvm_memory_used_bytes The amount of used memory
+# TYPE jvm_memory_used_bytes gauge
+jvm_memory_used_bytes{area="heap",id="G1 Eden Space",} 4.194304E7
+jvm_memory_used_bytes{area="heap",id="G1 Old Gen",} 1.2582912E8
+# HELP http_server_requests_seconds_count
+# TYPE http_server_requests_seconds_count counter
+http_server_requests_seconds_count{method="GET",outcome="SUCCESS",status="200",uri="/realms/{realm}/protocol/{protocol}/auth"} 42.0

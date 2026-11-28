@@ -1,0 +1,3 @@
+{"data":[
+ {"id":"default-backup01","store":"backup01","schedule":"daily","keep-daily":7,"keep-weekly":4,"keep-monthly":6,"next-run":1795906800,"last-run-state":"OK","last-run-upid":"UPID:pbs01:0000D4E5:00C3D4E5:00000020:69279000:prunejob:backup01:root@pam:","last-run-endtime":1795824210}
+]}

@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: Mantis Bug Tracker (MantisBT 2.x) – operation: web interface, REST API, response times.
+# Reference for the format: docs/en/extensions.md
+#
+# The package watches whether MantisBT works, not what is in it: the login page must show its login form (an
+# error page or a broken database connection does not), the REST API must accept the token, and the response
+# time must not leave its usual range. It reads no issues.
+ironwatch: 1
+id: mantisbt
+version: 2.0.0
+name: Mantis Bug Tracker
+description:
+  en: "Operation of a Mantis Bug Tracker: web interface and REST API reachable, token accepted, response time and unusual slowdowns."
+  de: "Betrieb eines Mantis Bug Trackers: Weboberfläche und REST-API erreichbar, Token gültig, Antwortzeit und ungewöhnliche Verlangsamung."
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: service
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7.5V6a3 3 0 0 1 6 0v1.5"/><rect x="7" y="7.5" width="10" height="12" rx="5"/><path d="M12 11v8.5M7 12H3.5M20.5 12H17M7.5 16.5l-3 2M16.5 16.5l3 2M7.5 9l-3-2M16.5 9l3-2"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Address, de: Adresse}
+      help:
+        en: "Address of the MantisBT installation (the directory with index.php), e.g. https://bugs.example.com or https://www.example.com/mantisbt"
+        de: "Adresse der MantisBT-Installation (das Verzeichnis mit index.php), z. B. https://bugs.example.com oder https://www.example.com/mantisbt"
+      required: true
+    - key: api_token
+      type: password
+      label: {en: API token, de: API-Token}
+      help:
+        en: "Token of a dedicated account with access level viewer: My Account → API Tokens"
+        de: "Token eines eigenen Kontos mit Zugriffsrecht Betrachter: Mein Konto → API-Token"
+      required: true
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      default: "false"
+
+  collect:
+    interval: 60s
+    timeout: 20s
+    requests:
+      # the web interface: the login page must contain the login form (PHP or database errors show an error page)
+      - id: web
+        url: "{{url}}/login_page.php"
+        insecureTLS: "{{skip_tls_verify}}"
+        format: text
+        metrics:
+          - {name: mantis_web_login_form, regex: 'name="(?P<field>username)"', const: 1}
+      # the REST API with the token (fails with 401 for a wrong or revoked token); reads the account from the database
+      - id: api
+        url: "{{url}}/api/rest/users/me"
+        headers: {Authorization: "{{api_token}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: mantis_account_info, const: 1, labels: {user: name, access_level: access_level.name}}
+
+  views:
+    facts:
+      - {label: {en: Status, de: Status}, query: up, unit: "map:0=down,1=ok"}
+      - {label: {en: Response time, de: Antwortzeit}, query: ironwatch_extension_duration_seconds, unit: s}
+      - {label: {en: Usual response time (median 24 h), de: Übliche Antwortzeit (Median 24 h)}, query: "quantile_over_time(0.5, ironwatch_extension_duration_seconds[1d])", unit: s}
+      - {label: {en: Account, de: Konto}, query: mantis_account_info, field: user}
+    charts:
+      - id: response
+        title: {en: Response time (web interface and API), de: Antwortzeit (Weboberfläche und API)}
+        unit: s
+        series:
+          - {name: {en: Response time, de: Antwortzeit}, query: ironwatch_extension_duration_seconds}
+          - {name: {en: Usual (median 24 h), de: Üblich (Median 24 h)}, query: "quantile_over_time(0.5, ironwatch_extension_duration_seconds[1d])"}
+      - id: availability
+        title: {en: Availability, de: Verfügbarkeit}
+        unit: "%"
+        series: [{name: {en: Available, de: Verfügbar}, query: "100 * avg_over_time(up[$window])"}]
+
+  alerts:
+    - id: down
+      name: {en: Mantis not working, de: Mantis funktioniert nicht}
+      message: {en: "{host}: the web interface shows no login form or the REST API does not answer or refuses the token", de: "{host}: die Weboberfläche zeigt kein Anmeldeformular oder die REST-API antwortet nicht oder lehnt das Token ab"}
+      query: 'min by (tenant, site, host) (up{extension="mantisbt"})'
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 3m
+    - id: flapping
+      name: {en: Mantis fails intermittently, de: Mantis fällt zeitweise aus}
+      message: {en: "{host}: {value} failed checks within the last hour", de: "{host}: {value} fehlgeschlagene Prüfungen in der letzten Stunde"}
+      # single failures that do not last long enough for "not working"
+      query: 'sum by (tenant, site, host) (count_over_time(up{extension="mantisbt"}[1h]) - sum_over_time(up{extension="mantisbt"}[1h]))'
+      condition: above
+      threshold: 2
+      severity: warning
+    - id: slow
+      name: {en: Mantis slow, de: Mantis langsam}
+      message: {en: "{host}: web interface and API need {value} s", de: "{host}: Weboberfläche und API brauchen {value} s"}
+      query: 'max by (tenant, site, host) (ironwatch_extension_duration_seconds{extension="mantisbt"})'
+      condition: above
+      threshold: 5
+      severity: warning
+      for: 5m
+    - id: anomaly
+      name: {en: Mantis unusually slow, de: Mantis ungewöhnlich langsam}
+      message: {en: "{host}: responds {value} times slower than usual (median of 24 hours)", de: "{host}: antwortet {value}-mal langsamer als üblich (Median der letzten 24 Stunden)"}
+      # three times the usual time and at least half a second, for 10 minutes: catches slowdowns long before "slow"
+      query: 'max by (tenant, site, host) (ironwatch_extension_duration_seconds{extension="mantisbt"} / quantile_over_time(0.5, ironwatch_extension_duration_seconds{extension="mantisbt"}[1d]) and ironwatch_extension_duration_seconds{extension="mantisbt"} > 0.5)'
+      condition: above
+      threshold: 3
+      severity: warning
+      for: 10m

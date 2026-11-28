@@ -1,0 +1,257 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: Proxmox Backup Server via the REST API with an API token.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: proxmox-backup-server
+version: 1.0.0
+name: Proxmox Backup Server
+description:
+  en: Operation of a Proxmox Backup Server – datastore usage and forecast, failed backups, age of the last backup per group, garbage collection, verify, sync and prune jobs, certificate.
+  de: Betrieb eines Proxmox Backup Servers – Belegung und Prognose der Datastores, fehlgeschlagene Backups, Alter des letzten Backups je Gruppe, Garbage Collection, Verify-, Sync- und Prune-Jobs, Zertifikat.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: storage
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v6c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-6"/><path d="M4.5 11.5v6c0 1.4 3.4 2.5 7.5 2.5"/><path d="M15 17.5l2 2 4-4"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Address, de: Adresse}
+      help: {en: "e.g. https://pbs.example.local:8007", de: "z. B. https://pbs.example.local:8007"}
+      default: https://localhost:8007
+      required: true
+    - key: token_id
+      type: text
+      label: {en: API token ID, de: API-Token-ID}
+      help:
+        en: "user@realm!token, e.g. ironwatch@pbs!monitoring – the user needs the role Audit on /"
+        de: "benutzer@realm!token, z. B. ironwatch@pbs!monitoring – der Benutzer braucht die Rolle Audit auf /"
+      required: true
+    - key: token_secret
+      type: password
+      label: {en: API token secret, de: API-Token-Secret}
+      required: true
+    - key: datastore
+      type: text
+      label: {en: Datastore for backup ages, de: Datastore für das Backup-Alter}
+      help:
+        en: "Name of the datastore whose backup groups (root namespace) are checked for the age of their last backup"
+        de: "Name des Datastores, dessen Backup-Gruppen (Root-Namespace) auf das Alter ihres letzten Backups geprüft werden"
+      required: true
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      help: {en: Proxmox uses a self-signed certificate unless you installed your own, de: Proxmox nutzt ein selbstsigniertes Zertifikat, solange kein eigenes eingerichtet ist}
+      default: "true"
+
+  collect:
+    interval: 5m
+    timeout: 30s
+    requests:
+      - id: version
+        url: "{{url}}/api2/json/version"
+        headers: {Authorization: "PBSAPIToken={{token_id}}:{{token_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: pbs_info, const: 1, labels: {version: data.version, release: data.release}}
+      - id: datastores
+        url: "{{url}}/api2/json/status/datastore-usage"
+        headers: {Authorization: "PBSAPIToken={{token_id}}:{{token_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          # error is empty unless PBS cannot open the datastore; mount is the state of removable datastores
+          - {name: pbs_datastore_info, each: data, const: 1, labels: {datastore: store, mount: mount-status, error: error}}
+          - {name: pbs_datastore_total_bytes, each: data, value: total, labels: {datastore: store}}
+          - {name: pbs_datastore_used_bytes, each: data, value: used, labels: {datastore: store}}
+          - {name: pbs_datastore_available_bytes, each: data, value: avail, labels: {datastore: store}}
+          # linear forecast of PBS from the usage history: Unix time, 0 = not growing
+          - {name: pbs_datastore_estimated_full_timestamp_seconds, each: data, value: estimated-full-date, labels: {datastore: store}}
+      - id: backup_groups
+        url: "{{url}}/api2/json/admin/datastore/{{datastore|url}}/groups"
+        headers: {Authorization: "PBSAPIToken={{token_id}}:{{token_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: pbs_backup_group_last_timestamp_seconds, each: data, value: last-backup, labels: {type: backup-type, id: backup-id}}
+          - {name: pbs_backup_group_snapshots, each: data, value: backup-count, labels: {type: backup-type, id: backup-id}}
+      - id: failed_backups
+        # the last 100 backup tasks that ended with an error or warnings
+        url: "{{url}}/api2/json/nodes/localhost/tasks?typefilter=backup&errors=1&limit=100"
+        headers: {Authorization: "PBSAPIToken={{token_id}}:{{token_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          # worker_id is datastore:type/id of the backup group
+          - {name: pbs_backup_task_failed_timestamp_seconds, each: data, value: endtime, labels: {group: worker_id, status: status, upid: upid}}
+      - id: gc
+        # garbage collection status of all datastores (PBS 3.3 and later)
+        url: "{{url}}/api2/json/admin/gc"
+        headers: {Authorization: "PBSAPIToken={{token_id}}:{{token_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: pbs_gc_info, each: data, const: 1, labels: {datastore: store, state: last-run-state}}
+          - {name: pbs_gc_next_run_timestamp_seconds, each: data, value: next-run, labels: {datastore: store}}
+      - id: verify_jobs
+        url: "{{url}}/api2/json/admin/verify"
+        headers: {Authorization: "PBSAPIToken={{token_id}}:{{token_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: pbs_verify_job_info, each: data, const: 1, labels: {job_id: id, datastore: store, state: last-run-state}}
+          - {name: pbs_verify_job_next_run_timestamp_seconds, each: data, value: next-run, labels: {job_id: id, datastore: store}}
+      - id: sync_jobs
+        url: "{{url}}/api2/json/admin/sync"
+        headers: {Authorization: "PBSAPIToken={{token_id}}:{{token_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: pbs_sync_job_info, each: data, const: 1, labels: {job_id: id, datastore: store, remote: remote, state: last-run-state}}
+          - {name: pbs_sync_job_next_run_timestamp_seconds, each: data, value: next-run, labels: {job_id: id, datastore: store}}
+      - id: prune_jobs
+        url: "{{url}}/api2/json/admin/prune"
+        headers: {Authorization: "PBSAPIToken={{token_id}}:{{token_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: pbs_prune_job_info, each: data, const: 1, labels: {job_id: id, datastore: store, state: last-run-state}}
+          - {name: pbs_prune_job_next_run_timestamp_seconds, each: data, value: next-run, labels: {job_id: id, datastore: store}}
+      - id: certificate
+        url: "{{url}}/api2/json/nodes/localhost/certificates/info"
+        headers: {Authorization: "PBSAPIToken={{token_id}}:{{token_secret}}"}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: pbs_certificate_expires_timestamp_seconds, each: data, value: notafter, labels: {file: filename}}
+
+  views:
+    facts:
+      - {label: {en: Version, de: Version}, query: pbs_info, field: version}
+      - {label: {en: Fullest datastore, de: Vollster Datastore}, query: max(100 * pbs_datastore_used_bytes / (pbs_datastore_total_bytes > 0)), unit: "%"}
+      - {label: {en: Full in (forecast), de: Voll in (Prognose)}, query: min(pbs_datastore_estimated_full_timestamp_seconds > time()) - time(), unit: duration}
+      - {label: {en: Backup groups, de: Backup-Gruppen}, query: count(pbs_backup_group_last_timestamp_seconds), unit: count}
+      - {label: {en: Oldest last backup, de: Ältestes letztes Backup}, query: max(time() - pbs_backup_group_last_timestamp_seconds < 30 * 86400), unit: duration}
+      - {label: {en: Failed backups (24 h), de: Fehlgeschlagene Backups (24 h)}, query: count(pbs_backup_task_failed_timestamp_seconds > time() - 86400) or vector(0), unit: count}
+      - label: {en: Failed jobs, de: Fehlgeschlagene Jobs}
+        query: count(pbs_gc_info{state!~"OK|"} or pbs_verify_job_info{state!~"OK|"} or pbs_sync_job_info{state!~"OK|"} or pbs_prune_job_info{state!~"OK|"}) or vector(0)
+        unit: count
+    charts:
+      - id: datastore_usage
+        title: {en: Datastore usage, de: Datastore-Belegung}
+        unit: "%"
+        series: [{query: 100 * pbs_datastore_used_bytes / (pbs_datastore_total_bytes > 0), label: datastore}]
+
+  alerts:
+    - id: down
+      name: {en: Proxmox Backup Server unreachable, de: Proxmox Backup Server nicht erreichbar}
+      message: {en: "{host}: the API does not answer or refuses the token", de: "{host}: die API antwortet nicht oder lehnt das Token ab"}
+      query: 'min by (tenant, site, host) (up{extension="proxmox-backup-server"})'
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 10m
+    - id: datastore_error
+      name: {en: PBS datastore unavailable, de: PBS-Datastore nicht verfügbar}
+      message: {en: "{host}: datastore {subject} cannot be opened", de: "{host}: Datastore {subject} lässt sich nicht öffnen"}
+      query: 'max by (tenant, site, host, datastore) (pbs_datastore_info{error!=""})'
+      subject: datastore
+      condition: above
+      threshold: 0
+      severity: critical
+      for: 10m
+    - id: datastore_full
+      name: {en: PBS datastore almost full, de: PBS-Datastore fast voll}
+      message: {en: "{host}: datastore {subject} {value} full", de: "{host}: Datastore {subject} zu {value} belegt"}
+      query: max by (tenant, site, host, datastore) (100 * pbs_datastore_used_bytes / (pbs_datastore_total_bytes > 0))
+      subject: datastore
+      condition: above
+      threshold: 85
+      unit: "%"
+      severity: warning
+      for: 15m
+    - id: datastore_full_soon
+      name: {en: PBS datastore full soon, de: PBS-Datastore bald voll}
+      message: {en: "{host}: datastore {subject} will be full in {value} at the current growth", de: "{host}: Datastore {subject} ist beim jetzigen Wachstum in {value} voll"}
+      # forecast of PBS itself; 0 or a date in the past means "not growing"
+      query: min by (tenant, site, host, datastore) ((pbs_datastore_estimated_full_timestamp_seconds > time()) - time()) / 86400
+      subject: datastore
+      condition: below
+      threshold: 14
+      unit: d
+      severity: warning
+      for: 1h
+    - id: backup_failed
+      name: {en: PBS backup failed, de: PBS-Backup fehlgeschlagen}
+      message: {en: "{host}: backup {subject} failed", de: "{host}: Backup {subject} fehlgeschlagen"}
+      # failed within the last 24 hours (threshold: number of failed tasks)
+      query: count by (tenant, site, host, group) (pbs_backup_task_failed_timestamp_seconds > time() - 86400)
+      subject: group
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 1m
+    - id: backup_too_old
+      name: {en: PBS backup too old, de: PBS-Backup zu alt}
+      message: {en: "{host}: last backup of {subject} is {value} old", de: "{host}: letztes Backup von {subject} ist {value} alt"}
+      # hours since the last backup per group; groups without a backup for 30 days count as retired
+      query: max by (tenant, site, host, group) (label_join((time() - pbs_backup_group_last_timestamp_seconds < 30 * 86400) / 3600, "group", "/", "type", "id"))
+      subject: group
+      condition: above
+      threshold: 26
+      unit: h
+      severity: warning
+      for: 15m
+    - id: job_failed
+      name: {en: PBS job failed, de: PBS-Job fehlgeschlagen}
+      message: {en: "{host}: {subject} – last run failed", de: "{host}: {subject} – letzter Lauf fehlgeschlagen"}
+      # last run of garbage collection, verify, sync or prune job not OK (errors or warnings) until the next good run
+      query: >-
+        max by (tenant, site, host, pbs_job) (
+        label_replace(pbs_gc_info{state!~"OK|"}, "pbs_job", "GC $1", "datastore", "(.*)")
+        or label_replace(pbs_verify_job_info{state!~"OK|"}, "pbs_job", "Verify $1", "job_id", "(.*)")
+        or label_replace(pbs_sync_job_info{state!~"OK|"}, "pbs_job", "Sync $1", "job_id", "(.*)")
+        or label_replace(pbs_prune_job_info{state!~"OK|"}, "pbs_job", "Prune $1", "job_id", "(.*)"))
+      subject: pbs_job
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 5m
+    - id: job_overdue
+      name: {en: PBS job overdue, de: PBS-Job überfällig}
+      message: {en: "{host}: {subject} should have started {value} ago", de: "{host}: {subject} hätte vor {value} starten sollen"}
+      # hours since the scheduled start of a job that did not start (scheduler not running jobs)
+      query: >-
+        max by (tenant, site, host, pbs_job) (time() - (
+        label_replace(pbs_gc_next_run_timestamp_seconds, "pbs_job", "GC $1", "datastore", "(.*)")
+        or label_replace(pbs_verify_job_next_run_timestamp_seconds, "pbs_job", "Verify $1", "job_id", "(.*)")
+        or label_replace(pbs_sync_job_next_run_timestamp_seconds, "pbs_job", "Sync $1", "job_id", "(.*)")
+        or label_replace(pbs_prune_job_next_run_timestamp_seconds, "pbs_job", "Prune $1", "job_id", "(.*)"))) / 3600
+      subject: pbs_job
+      condition: above
+      threshold: 2
+      unit: h
+      severity: warning
+      for: 30m
+    - id: certificate_expiring
+      name: {en: PBS certificate expiring, de: PBS-Zertifikat läuft ab}
+      message: {en: "{host}: certificate {subject} expires in {value}", de: "{host}: Zertifikat {subject} läuft in {value} ab"}
+      query: min by (tenant, site, host, file) (pbs_certificate_expires_timestamp_seconds - time()) / 86400
+      subject: file
+      condition: below
+      threshold: 14
+      unit: d
+      severity: warning
+      for: 1h

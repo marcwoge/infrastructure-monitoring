@@ -1,0 +1,224 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: GitLab (self-managed, CE or EE) – readiness check, version and available patch releases,
+# CI/CD runners and Sidekiq background jobs, read with a personal access token (scope read_api).
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: gitlab
+version: 1.0.0
+name: GitLab
+description:
+  en: Operation of a self-managed GitLab – readiness of database, Redis and Gitaly, version and available patch releases, offline CI/CD runners, Sidekiq queue latency and dead jobs.
+  de: Betrieb eines selbst betriebenen GitLab – Bereitschaft von Datenbank, Redis und Gitaly, Version und verfügbare Patch-Releases, CI/CD-Runner offline, Wartezeit der Sidekiq-Queues und tote Jobs.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: service
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21 3.5 14.3a1 1 0 0 1-.36-1.1L6.3 3.6a.5.5 0 0 1 .95 0L9.4 10h5.2l2.15-6.4a.5.5 0 0 1 .95 0l3.16 9.6a1 1 0 0 1-.36 1.1Z"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Address, de: Adresse}
+      help:
+        en: "external_url of GitLab, e.g. https://gitlab.example.com. The address Ironwatch polls from must be in the monitoring allowlist (gitlab_rails['monitoring_whitelist']) for the readiness check"
+        de: "external_url von GitLab, z. B. https://gitlab.example.com. Die Adresse, von der Ironwatch abfragt, muss für den Bereitschafts-Check in der Monitoring-Allowlist stehen (gitlab_rails['monitoring_whitelist'])"
+      default: https://gitlab.example.com
+      required: true
+    - key: token
+      type: password
+      label: {en: Access token, de: Zugriffstoken}
+      help:
+        en: "Personal access token with only the scope read_api. Runners need an auditor or administrator, Sidekiq an administrator (with Admin Mode switched on also the scope admin_mode); with a token of a normal user only version and readiness are read"
+        de: "Persönliches Zugriffstoken nur mit dem Scope read_api. Runner brauchen einen Auditor oder Administrator, Sidekiq einen Administrator (bei eingeschaltetem Admin-Modus zusätzlich den Scope admin_mode); mit dem Token eines normalen Benutzers werden nur Version und Bereitschaft gelesen"
+      required: true
+    - key: releases_url
+      type: text
+      label: {en: Release list for update checks, de: Release-Liste für die Update-Prüfung}
+      help:
+        en: "Tags of gitlab-org/gitlab on gitlab.com (public, without token). Empty: no update check – the request then fails as optional"
+        de: "Tags von gitlab-org/gitlab auf gitlab.com (öffentlich, ohne Token). Leer: keine Update-Prüfung – die Abfrage schlägt dann als optional fehl"
+      default: "https://gitlab.com/api/v4/projects/gitlab-org%2Fgitlab/repository/tags?order_by=version&sort=desc&per_page=50"
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      default: "false"
+
+  collect:
+    interval: 2m
+    timeout: 45s
+    requests:
+      # readiness of Rails with all checks (database, Redis, Gitaly …). HTTP 503 if one fails, HTTP 404 if the
+      # address of Ironwatch is not in the monitoring allowlist – both make the instance count as down.
+      - id: readiness
+        url: "{{url}}/-/readiness?all=1"
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: gitlab_ready, value: status, map: {ok: 1, "*": 0}}
+      - id: version
+        url: "{{url}}/api/v4/version"
+        headers: {PRIVATE-TOKEN: "{{token}}", Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: gitlab_version_info, const: 1, labels: {version: version, revision: revision, enterprise: enterprise, kas_version: kas.version}}
+      # the same answer as numbers, for the comparison with the release list; "revision" follows only the version
+      # of GitLab itself (not that of the agent server KAS)
+      - id: version_number
+        url: "{{url}}/api/v4/version"
+        headers: {PRIVATE-TOKEN: "{{token}}", Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: text
+        metrics:
+          - {name: gitlab_version_major, regex: '"version"\s*:\s*"(?P<major>(?P<value>\d+))\.(?P<minor>\d+)\.\d+[^"]*"\s*,\s*"revision"'}
+          - {name: gitlab_version_minor, regex: '"version"\s*:\s*"(?P<major>\d+)\.(?P<minor>(?P<value>\d+))\.\d+[^"]*"\s*,\s*"revision"'}
+          - {name: gitlab_version_patch, regex: '"version"\s*:\s*"(?P<major>\d+)\.(?P<minor>\d+)\.(?P<value>\d+)[^"]*"\s*,\s*"revision"'}
+      # released versions (tags vX.Y.Z-ee, without release candidates), newest first; the version numbers are the
+      # same for CE and EE
+      - id: releases
+        url: "{{releases_url}}"
+        headers: {Accept: application/json}
+        format: text
+        optional: true
+        metrics:
+          - {name: gitlab_release_major, regex: '"name"\s*:\s*"(?P<tag>v(?P<major>(?P<value>\d+))\.(?P<minor>\d+)\.\d+-ee)"'}
+          - {name: gitlab_release_minor, regex: '"name"\s*:\s*"(?P<tag>v(?P<major>\d+)\.(?P<minor>(?P<value>\d+))\.\d+-ee)"'}
+          - {name: gitlab_release_patch, regex: '"name"\s*:\s*"(?P<tag>v(?P<major>\d+)\.(?P<minor>\d+)\.(?P<value>\d+)-ee)"'}
+      # all runners of the instance (administrator only); status online, offline, stale or never_contacted
+      - id: runners
+        url: "{{url}}/api/v4/runners/all?per_page=100"
+        headers: {PRIVATE-TOKEN: "{{token}}", Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - name: gitlab_runner_info
+            each: $
+            const: 1
+            labels: {runner_id: id, description: description, runner_type: runner_type, status: status, paused: paused, ip_address: ip_address}
+          - {name: gitlab_runner_online, each: $, value: status, map: {online: 1, "*": 0}, labels: {runner_id: id, description: description, paused: paused}}
+          - {name: gitlab_runner_offline, each: $, value: status, map: {offline: 1, "*": 0}, labels: {runner_id: id, description: description, paused: paused}}
+          # not contacted for a long time (GitLab: 7 days, 3 months from 17.x) or never
+          - {name: gitlab_runner_stale, each: $, value: status, map: {stale: 1, never_contacted: 1, "*": 0}, labels: {runner_id: id, description: description, paused: paused}}
+      # queues, processes and job counters of Sidekiq (administrator only)
+      - id: sidekiq
+        url: "{{url}}/api/v4/sidekiq/compound_metrics"
+        headers: {PRIVATE-TOKEN: "{{token}}", Accept: application/json}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: gitlab_sidekiq_queue_backlog, each: queues, value: backlog, labels: {queue: $key}}
+          - {name: gitlab_sidekiq_queue_latency_seconds, each: queues, value: latency, labels: {queue: $key}}
+          - {name: gitlab_sidekiq_process_busy, each: processes, value: busy, labels: {hostname: hostname, pid: pid}}
+          - {name: gitlab_sidekiq_process_concurrency, each: processes, value: concurrency, labels: {hostname: hostname, pid: pid}}
+          - {name: gitlab_sidekiq_jobs_processed, value: jobs.processed}
+          - {name: gitlab_sidekiq_jobs_failed, value: jobs.failed}
+          - {name: gitlab_sidekiq_jobs_enqueued, value: jobs.enqueued}
+          - {name: gitlab_sidekiq_jobs_dead, value: jobs.dead}
+
+  views:
+    facts:
+      - {label: {en: Version, de: Version}, query: gitlab_version_info, field: version}
+      - {label: {en: Newest release, de: Neuestes Release}, query: 'topk(1, gitlab_release_major * 1000000 + gitlab_release_minor * 1000 + gitlab_release_patch)', field: tag}
+      - label: {en: Newer patch releases, de: Neuere Patch-Releases}
+        query: 'max(max by (major, minor) (gitlab_release_patch) - on (major, minor) max by (major, minor) (gitlab_version_patch))'
+        unit: count
+      - {label: {en: Ready, de: Bereit}, query: gitlab_ready, unit: "map:1=yes,0=no"}
+      - {label: {en: Runners online, de: Runner online}, query: sum(gitlab_runner_online), unit: count}
+      - {label: {en: Runners offline, de: Runner offline}, query: 'sum(gitlab_runner_offline{paused!="true"})', unit: count}
+      - {label: {en: Sidekiq latency, de: Sidekiq-Wartezeit}, query: max(gitlab_sidekiq_queue_latency_seconds), unit: s}
+      - {label: {en: Sidekiq jobs enqueued, de: Sidekiq-Jobs in der Warteschlange}, query: gitlab_sidekiq_jobs_enqueued, unit: count}
+      - {label: {en: Sidekiq dead jobs, de: Tote Sidekiq-Jobs}, query: gitlab_sidekiq_jobs_dead, unit: count}
+    charts:
+      - id: sidekiq_latency
+        title: {en: Sidekiq queue latency, de: Wartezeit der Sidekiq-Queues}
+        unit: s
+        series: [{query: gitlab_sidekiq_queue_latency_seconds, label: queue}]
+      - id: sidekiq_jobs
+        title: {en: Sidekiq jobs, de: Sidekiq-Jobs}
+        unit: count
+        series:
+          - {name: {en: Enqueued, de: Wartend}, query: gitlab_sidekiq_jobs_enqueued}
+          - {name: {en: Busy, de: In Arbeit}, query: sum(gitlab_sidekiq_process_busy)}
+          - {name: {en: Dead, de: Tot}, query: gitlab_sidekiq_jobs_dead}
+      - id: runners
+        title: {en: Runners, de: Runner}
+        unit: count
+        series:
+          - {name: {en: Online, de: Online}, query: sum(gitlab_runner_online)}
+          - {name: {en: Offline, de: Offline}, query: 'sum(gitlab_runner_offline{paused!="true"})'}
+
+  alerts:
+    - id: down
+      name: {en: GitLab not ready, de: GitLab nicht bereit}
+      message: {en: "{host}: GitLab does not answer, a readiness check fails or the token is refused", de: "{host}: GitLab antwortet nicht, ein Bereitschafts-Check schlägt fehl oder das Token wird abgelehnt"}
+      query: 'min by (tenant, site, host) (up{extension="gitlab"})'
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 5m
+    - id: patch_available
+      name: {en: GitLab patch release available, de: GitLab-Patch-Release verfügbar}
+      message: {en: "{host}: {value} newer patch releases of the installed GitLab version are available", de: "{host}: {value} neuere Patch-Releases der installierten GitLab-Version sind verfügbar"}
+      # patch releases are often security releases; compares within the installed minor version
+      query: 'max by (tenant, site, host) (max by (tenant, site, host, major, minor) (gitlab_release_patch) - on (tenant, site, host, major, minor) max by (tenant, site, host, major, minor) (gitlab_version_patch))'
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 1h
+    - id: unmaintained
+      name: {en: GitLab version no longer maintained, de: GitLab-Version nicht mehr gepflegt}
+      message: {en: "{host}: {value} newer minor versions exist – GitLab backports security fixes only to the last three", de: "{host}: Es gibt {value} neuere Minor-Versionen – GitLab liefert Sicherheitskorrekturen nur für die letzten drei"}
+      query: 'count by (tenant, site, host) (max by (tenant, site, host, major, minor) (gitlab_release_major * 1000 + gitlab_release_minor) > on (tenant, site, host) group_left max by (tenant, site, host) (gitlab_version_major * 1000 + gitlab_version_minor))'
+      condition: above
+      threshold: 2
+      severity: warning
+      for: 6h
+    - id: minor_available
+      name: {en: GitLab update available, de: GitLab-Update verfügbar}
+      message: {en: "{host}: {value} newer minor versions of GitLab are available", de: "{host}: {value} neuere Minor-Versionen von GitLab sind verfügbar"}
+      # GitLab releases a minor version every month, so this is off by default
+      query: 'count by (tenant, site, host) (max by (tenant, site, host, major, minor) (gitlab_release_major * 1000 + gitlab_release_minor) > on (tenant, site, host) group_left max by (tenant, site, host) (gitlab_version_major * 1000 + gitlab_version_minor))'
+      condition: above
+      threshold: 0
+      severity: info
+      for: 24h
+      disabled: true
+    - id: runner_offline
+      name: {en: GitLab runner offline, de: GitLab-Runner offline}
+      message: {en: "{host}: runner {subject} is offline", de: "{host}: Runner {subject} ist offline"}
+      query: 'max by (tenant, site, host, runner_id, description) (gitlab_runner_offline{paused!="true"})'
+      subject: description
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 15m
+    - id: sidekiq_latency
+      name: {en: GitLab Sidekiq queue delayed, de: GitLab-Sidekiq-Queue verzögert}
+      message: {en: "{host}: jobs in queue {subject} wait {value}", de: "{host}: Jobs in der Queue {subject} warten {value}"}
+      query: max by (tenant, site, host, queue) (gitlab_sidekiq_queue_latency_seconds)
+      subject: queue
+      condition: above
+      threshold: 300
+      unit: s
+      severity: warning
+      for: 10m
+    - id: sidekiq_down
+      name: {en: GitLab Sidekiq not running, de: GitLab-Sidekiq läuft nicht}
+      message: {en: "{host}: no Sidekiq process is running – background jobs (mails, pipelines, webhooks) stand still", de: "{host}: Kein Sidekiq-Prozess läuft – Hintergrundjobs (Mails, Pipelines, Webhooks) stehen still"}
+      query: 'max by (tenant, site, host) (gitlab_sidekiq_jobs_enqueued * 0 + 1 unless on (tenant, site, host) gitlab_sidekiq_process_busy)'
+      condition: above
+      threshold: 0
+      severity: critical
+      for: 5m
+    - id: sidekiq_dead
+      name: {en: GitLab Sidekiq jobs failing, de: GitLab-Sidekiq-Jobs scheitern}
+      message: {en: "{host}: {value} jobs died within an hour (retries exhausted)", de: "{host}: {value} Jobs sind innerhalb einer Stunde gestorben (Wiederholungen erschöpft)"}
+      query: max by (tenant, site, host) (delta(gitlab_sidekiq_jobs_dead[1h]))
+      condition: above
+      threshold: 10
+      severity: warning

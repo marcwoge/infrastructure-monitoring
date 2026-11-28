@@ -1,0 +1,186 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: Keycloak (Quarkus distribution, 25 and later) – readiness on the management port, failed
+# logins from the user event metrics, brute-force protection and version over the admin API with a service
+# account (client credentials, role view-realm).
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: keycloak
+version: 1.0.0
+name: Keycloak
+description:
+  en: Operation of a Keycloak server – readiness of database and cluster on the management port, failed logins per realm, brute-force protection switched off, waiting database connections, version.
+  de: Betrieb eines Keycloak-Servers – Bereitschaft von Datenbank und Cluster am Management-Port, fehlgeschlagene Logins je Realm, abgeschalteter Brute-Force-Schutz, wartende Datenbankverbindungen, Version.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: service
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7"/><path d="m16 7 2.5 2.5"/><path d="m18.5 4.5 2 2"/></svg>
+
+device:
+  class: service
+  settings:
+    - key: url
+      type: text
+      label: {en: Address, de: Adresse}
+      help: {en: "Public address of Keycloak (hostname), e.g. https://sso.example.com", de: "Öffentliche Adresse von Keycloak (hostname), z. B. https://sso.example.com"}
+      default: https://sso.example.com
+      required: true
+    - key: management_url
+      type: text
+      label: {en: Management interface, de: Management-Schnittstelle}
+      help:
+        en: "Health and metrics, by default port 9000 of the same server, e.g. https://sso.example.com:9000 (health-enabled=true, for the failed logins also metrics-enabled=true)"
+        de: "Health und Metriken, standardmäßig Port 9000 desselben Servers, z. B. https://sso.example.com:9000 (health-enabled=true, für die fehlgeschlagenen Logins zusätzlich metrics-enabled=true)"
+      default: https://sso.example.com:9000
+      required: true
+    - key: realm
+      type: text
+      label: {en: Realm, de: Realm}
+      help: {en: "Realm of the service account client; it is also the realm whose settings are checked", de: "Realm des Service-Account-Clients; dessen Einstellungen werden auch geprüft"}
+      default: master
+      required: true
+    - key: client_id
+      type: text
+      label: {en: Client ID, de: Client-ID}
+      help:
+        en: "Confidential client with only Service accounts roles switched on; service account role realm-management → view-realm"
+        de: "Vertraulicher Client, bei dem nur Service-Accounts-Rollen eingeschaltet ist; Service-Account-Rolle realm-management → view-realm"
+      default: ironwatch
+      required: true
+    - key: client_secret
+      type: password
+      label: {en: Client secret, de: Client-Secret}
+      required: true
+    - key: skip_tls_verify
+      type: bool
+      label: {en: Accept self-signed certificate, de: Selbstsigniertes Zertifikat akzeptieren}
+      default: "false"
+
+  collect:
+    interval: 60s
+    timeout: 20s
+    login:
+      # OAuth2 client credentials grant of the service account; such tokens have no session to end
+      url: "{{url}}/realms/{{realm}}/protocol/openid-connect/token"
+      headers: {Content-Type: application/x-www-form-urlencoded, Accept: application/json}
+      body: "grant_type=client_credentials&client_id={{client_id|url}}&client_secret={{client_secret|url}}"
+      insecureTLS: "{{skip_tls_verify}}"
+      token: access_token
+    requests:
+      # UP, or HTTP 503 with DOWN (database, cluster, shutdown): the instance then counts as down
+      - id: ready
+        url: "{{management_url}}/health/ready"
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: keycloak_ready, value: status, map: {UP: 1, "*": 0}}
+          - {name: keycloak_health_check_up, each: checks, value: status, map: {UP: 1, "*": 0}, labels: {check: name}}
+      # metrics-enabled=true; failed logins need the user event metrics (Keycloak 26.2 and later, 26.1 as
+      # preview): event-metrics-user-enabled=true
+      - id: metrics
+        url: "{{management_url}}/metrics"
+        insecureTLS: "{{skip_tls_verify}}"
+        format: prometheus
+        include: '^(keycloak_user_events_total|agroal_active_count|agroal_available_count|agroal_awaiting_count|agroal_max_used_count|jvm_memory_used_bytes|process_cpu_usage)$'
+        optional: true
+      # realm settings (realm-management → view-realm); bruteForceProtected is returned even without the role
+      - id: realm
+        url: "{{url}}/admin/realms/{{realm|url}}"
+        headers: {Accept: application/json}
+        auth: {type: login}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        metrics:
+          - {name: keycloak_realm_brute_force_protected, value: bruteForceProtected, labels: {realm: realm}}
+          - {name: keycloak_realm_events_enabled, value: eventsEnabled, optional: true, labels: {realm: realm}}
+          - {name: keycloak_realm_enabled, value: enabled, optional: true, labels: {realm: realm}}
+      # version: up to 26.3 for every admin role, 26.4 only for the master realm, from 26.5 the version alone
+      # with manage-realm – with view-realm in another realm the request works but has no systemInfo
+      - id: serverinfo
+        url: "{{url}}/admin/serverinfo"
+        headers: {Accept: application/json}
+        auth: {type: login}
+        insecureTLS: "{{skip_tls_verify}}"
+        format: json
+        optional: true
+        metrics:
+          - {name: keycloak_version, value: systemInfo.version, optional: true, map: {"*": 1}, labels: {version: systemInfo.version}}
+          - {name: keycloak_uptime_seconds, value: systemInfo.uptimeMillis, optional: true, scale: 0.001}
+
+  views:
+    facts:
+      - {label: {en: Version, de: Version}, query: keycloak_version, field: version}
+      - {label: {en: Ready, de: Bereit}, query: keycloak_ready, unit: "map:1=yes,0=no"}
+      - label: {en: Failed logins (1 h), de: Fehlgeschlagene Logins (1 h)}
+        query: 'sum(increase(keycloak_user_events_total{event="login", error!=""}[1h]))'
+        unit: count
+      - {label: {en: Brute-force protection, de: Brute-Force-Schutz}, query: keycloak_realm_brute_force_protected, unit: "map:1=on,0=off"}
+      - {label: {en: Events stored, de: Events gespeichert}, query: keycloak_realm_events_enabled, unit: "map:1=yes,0=no"}
+      - {label: {en: Uptime, de: Laufzeit}, query: keycloak_uptime_seconds, unit: duration}
+    charts:
+      - id: logins
+        title: {en: Logins, de: Logins}
+        unit: count
+        series:
+          - {name: {en: Successful, de: Erfolgreich}, query: 'sum(increase(keycloak_user_events_total{event="login", error=""}[$window]))'}
+          - {name: {en: Failed, de: Fehlgeschlagen}, query: 'sum(increase(keycloak_user_events_total{event="login", error!=""}[$window]))'}
+      - id: login_errors
+        title: {en: Failed logins by reason, de: Fehlgeschlagene Logins nach Grund}
+        unit: count
+        series: [{query: 'sum by (error) (increase(keycloak_user_events_total{event="login", error!=""}[$window]))', label: error}]
+      - id: db_pool
+        title: {en: Database connections, de: Datenbankverbindungen}
+        unit: count
+        series:
+          - {name: {en: Active, de: Aktiv}, query: sum(agroal_active_count)}
+          - {name: {en: Waiting, de: Wartend}, query: sum(agroal_awaiting_count)}
+      - id: heap
+        title: {en: Java heap, de: Java-Heap}
+        unit: bytes
+        series: [{name: {en: Used, de: Belegt}, query: 'sum(jvm_memory_used_bytes{area="heap"})'}]
+
+  alerts:
+    - id: down
+      name: {en: Keycloak not ready, de: Keycloak nicht bereit}
+      message: {en: "{host}: Keycloak is not ready (database, cluster) or refuses the service account", de: "{host}: Keycloak ist nicht bereit (Datenbank, Cluster) oder lehnt den Service-Account ab"}
+      query: 'min by (tenant, site, host) (up{extension="keycloak"})'
+      condition: below
+      threshold: 1
+      severity: critical
+      for: 3m
+    - id: failed_logins
+      name: {en: Keycloak many failed logins, de: Keycloak viele fehlgeschlagene Logins}
+      message: {en: "{host}: {value} failed logins in realm {subject} within 15 minutes", de: "{host}: {value} fehlgeschlagene Logins im Realm {subject} innerhalb von 15 Minuten"}
+      # needs the user event metrics; a password-guessing attack or a broken client with old credentials
+      query: 'sum by (tenant, site, host, realm) (increase(keycloak_user_events_total{event="login", error!=""}[15m]))'
+      subject: realm
+      condition: above
+      threshold: 50
+      unit: count
+      severity: warning
+    - id: brute_force_off
+      name: {en: Keycloak brute-force protection off, de: Keycloak-Brute-Force-Schutz aus}
+      message: {en: "{host}: brute-force detection is switched off in realm {subject}", de: "{host}: Die Brute-Force-Erkennung ist im Realm {subject} ausgeschaltet"}
+      query: min by (tenant, site, host, realm) (keycloak_realm_brute_force_protected)
+      subject: realm
+      condition: below
+      threshold: 1
+      severity: warning
+      for: 1h
+    - id: db_waiting
+      name: {en: Keycloak waiting for database connections, de: Keycloak wartet auf Datenbankverbindungen}
+      message: {en: "{host}: {value} requests wait for a free database connection", de: "{host}: {value} Anfragen warten auf eine freie Datenbankverbindung"}
+      query: max by (tenant, site, host) (agroal_awaiting_count)
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 5m
+    - id: restarted
+      name: {en: Keycloak restarted, de: Keycloak neu gestartet}
+      message: {en: "{host}: Keycloak restarted ({value} ago)", de: "{host}: Keycloak wurde neu gestartet (vor {value})"}
+      query: max by (tenant, site, host) (keycloak_uptime_seconds)
+      condition: below
+      threshold: 600
+      unit: s
+      severity: info
