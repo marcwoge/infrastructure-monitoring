@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: the dashboard "Power & room" – room temperature, contacts (water, smoke, door),
+# PDU load, power, energy per tenant and site, and UPS devices on battery, across the facility packages.
+# It has no devices of its own; it shows what these packages collect:
+#   entity-sensor, apc-environment, apc-rpdu, eaton-epdu, apc-ups, ups-mib, nut-ups
+# Panels of packages that are not installed simply stay empty.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: power-room
+version: 1.0.0
+name: {en: Power & room dashboard, de: Dashboard Strom & Raum}
+description:
+  en: Dashboard "Power & room" for server rooms and racks – temperature per site, contact alarms, PDU load and breaker headroom, power, energy per tenant and UPS devices on battery, from the sensor, PDU and UPS packages.
+  de: Dashboard „Strom & Raum“ für Serverräume und Racks – Temperatur je Standort, Kontaktalarme, PDU-Last und Reserve bis zur Absicherung, Leistung, Energie je Mandant und USV im Batteriebetrieb, aus den Sensor-, PDU- und USV-Paketen.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: facility
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12.5 7 10 12h4l-2.5 5"/></svg>
+
+dashboards:
+  - id: overview
+    title: {en: Power & room, de: Strom & Raum}
+    panels:
+      - title: {en: Sensors above 30 °C, de: Sensoren über 30 °C}
+        type: stat
+        unit: count
+        query: count((apc_env_temperature_celsius and on (tenant, site, host, port, sensor) apc_env_sensor_comm_lost == 0) > 30 or (apc_rpdu_sensor_temperature_celsius and on (tenant, site, host, pdu, sensor) apc_rpdu_sensor_comm_lost == 0) > 30 or (entity_sensor_raw{sensor_type="8"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision)) > 30) or vector(0)
+      - title: {en: Contacts in alarm, de: Kontakte im Alarm}
+        type: stat
+        unit: count
+        query: count(apc_env_contact_alarm == 1 or apc_rpdu_contact_alarm == 1 or entity_sensor_raw{sensor_type="12"} == 1) or vector(0)
+      - title: {en: UPS on battery, de: USV im Batteriebetrieb}
+        type: stat
+        unit: count
+        query: count(apc_ups_on_battery == 1 or ups_on_battery == 1 or nut_ups_on_battery == 1) or vector(0)
+      - title: {en: Breakers off, de: Ausgelöste Sicherungen}
+        type: stat
+        unit: count
+        query: count(eaton_epdu_group_breaker_status == 2) or vector(0)
+      - title: {en: Highest temperature per site, de: Höchste Temperatur je Standort}
+        type: chart
+        unit: "°C"
+        width: 2
+        series:
+          - query: max by (site) ((apc_env_temperature_celsius and on (tenant, site, host, port, sensor) apc_env_sensor_comm_lost == 0) or (apc_rpdu_sensor_temperature_celsius and on (tenant, site, host, pdu, sensor) apc_rpdu_sensor_comm_lost == 0) or (entity_sensor_raw{sensor_type="8"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision)))
+            label: site
+      - title: {en: Contacts, de: Kontakte}
+        type: table
+        width: 2
+        query: max by (tenant, site, host, name) (apc_env_contact_alarm or apc_rpdu_contact_alarm or (entity_sensor_raw{sensor_type="12"} == bool 1))
+        columns:
+          - {label: {en: Site, de: Standort}, field: site}
+          - {label: {en: Device, de: Gerät}, field: host}
+          - {label: {en: Contact, de: Kontakt}, field: name}
+          - {label: {en: State, de: Zustand}, field: value, map: {"0": ok, "1": alarm}}
+      - title: {en: Highest phase load per PDU (% of rated current), de: Höchste Phasenlast je PDU (% des Nennstroms)}
+        type: chart
+        unit: "%"
+        width: 2
+        series:
+          - query: max by (host) (100 * apc_rpdu_phase_current_amperes / on (tenant, site, host, pdu) group_left () (apc_rpdu_phase_rating_amperes > 0) or eaton_epdu_input_load_percent >= 0)
+            label: host
+      - title: {en: Power per site, de: Leistung je Standort}
+        type: chart
+        unit: W
+        width: 2
+        series:
+          - query: sum by (site) (apc_rpdu_power_watts >= 0 or eaton_epdu_power_watts >= 0)
+            label: site
+      - title: {en: PDU energy in the last 30 days (kWh), de: PDU-Energie der letzten 30 Tage (kWh)}
+        type: table
+        width: 2
+        query: sum by (tenant, site) (increase({__name__=~"apc_rpdu_energy_wh|eaton_epdu_energy_wh"}[30d])) / 1000
+        columns:
+          - {label: {en: Tenant, de: Mandant}, field: tenant}
+          - {label: {en: Site, de: Standort}, field: site}
+          - {label: kWh, field: value}

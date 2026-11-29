@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: Eaton ePDU G3/G4 rack PDUs (basic, metered, switched and managed models, also
+# daisy-chained units) – EATON-EPDU-MIB over SNMP. Strictly read-only: the package only reads
+# measurement and status tables, it never switches outlets or breakers.
+# Enable SNMP on the PDU's network module (Settings → Network → SNMP).
+# Reference for the format: docs/en/extensions.md
+#
+# OIDs (EATON-EPDU-MIB, eatonEpdu = 1.3.6.1.4.1.534.6.6.7). Every table is indexed by strappingIndex
+# (the unit in a daisy chain, 0 for the first) and the row in that unit; the full index becomes the
+# label row (e.g. "0.1.3" = unit 0, input 1, measurement 3).
+#   unitTable          .1.2.1   .2 productName  .3 partNumber  .4 serialNumber  .5 firmwareVersion  .6 unitName
+#                               .30 communicationStatus (0 good, 1 communicationLost)
+#   inputTable         .3.1.1   .3 inputFrequency (0.1 Hz)
+#   inputVoltageTable  .3.2.1   .2 inputVoltageMeasType (1 singlePhase, 2–4 phase1toN…phase3toN, 5–7 phase1to2…phase3to1)
+#                               .3 inputVoltage (mV)
+#   inputCurrentTable  .3.3.1   .2 inputCurrentMeasType (1 singlePhase, 2 neutral, 3 phase1, 4 phase2, 5 phase3)
+#                               .3 inputCurrentCapacity (mA, rated; negative = unknown)  .4 inputCurrent (mA)
+#                               .11 inputCurrentPercentLoad (% of the rated capacity, negative = not available)
+#                               .12 inputPhaseDesignator (e.g. L1)
+#   inputTotalPowerTable .3.5.1 .3 inputTotalVA (VA)  .4 inputTotalWatts (W)  .5 inputTotalWh (Wh, resettable)
+#                               .7 inputTotalPowerFactor (thousandths); negative = not available
+#   groupTable         .5.1.1   .2 groupID  .3 groupName  .4 groupType (1–3 breaker1pole…3pole, 4 outletSection, 5 userDefined)
+#                               .5 groupBreakerStatus (0 notApplicable, 1 breakerOn, 2 breakerOff)
+#   groupCurrentTable  .5.4.1   .2 groupCurrentCapacity (mA)  .3 groupCurrent (mA)  .10 groupCurrentPercentLoad (%)
+#   groupPowerTable    .5.5.1   .4 groupWh (Wh)
+#   outletTable        .6.1.1   .2 outletID  .3 outletName
+#   outletCurrentTable .6.4.1   .3 outletCurrent (mA)
+#   outletPowerTable   .6.5.1   .3 outletWatts (W)  .4 outletWh (Wh)
+#   outletControlTable .6.6.1   .2 outletControlStatus (0 off, 1 on, 2 pendingOff, 3 pendingOn)
+ironwatch: 1
+id: eaton-epdu
+version: 1.0.0
+name: {en: Eaton ePDU, de: Eaton ePDU}
+description:
+  en: Power, energy, voltage and current per input phase, breaker group and outlet, breaker headroom and state, outlet states of Eaton ePDU rack PDUs (EATON-EPDU-MIB over SNMP, read-only).
+  de: Leistung, Energie, Spannung und Strom je Eingangsphase, Sicherungsgruppe und Steckdose, Reserve bis zur Absicherung und Sicherungszustand, Steckdosenzustände von Eaton-ePDU-Rack-PDUs (EATON-EPDU-MIB über SNMP, nur lesend).
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: power
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="20" rx="1.5"/><circle cx="12" cy="7" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="17" r="1.2"/></svg>
+
+device:
+  class: network
+  # Address, SNMP version, community and SNMPv3 credentials are added automatically.
+  collect:
+    interval: 60s
+    timeout: 20s
+    requests:
+      - id: pdu
+        snmp: {}
+        metrics:
+          - name: eaton_epdu_info
+            walk: 1.3.6.1.4.1.534.6.6.7.1.2.1.2
+            const: 1
+            labels:
+              unit: index
+              model: 1.3.6.1.4.1.534.6.6.7.1.2.1.2
+              part: 1.3.6.1.4.1.534.6.6.7.1.2.1.3
+              serial: 1.3.6.1.4.1.534.6.6.7.1.2.1.4
+              firmware: 1.3.6.1.4.1.534.6.6.7.1.2.1.5
+              name: 1.3.6.1.4.1.534.6.6.7.1.2.1.6
+          - {name: eaton_epdu_comm_lost, walk: 1.3.6.1.4.1.534.6.6.7.1.2.1.30, map: {"1": 1, "*": 0}, labels: {unit: index}}
+          - name: eaton_epdu_input_current_amperes
+            walk: 1.3.6.1.4.1.534.6.6.7.3.3.1.4
+            scale: 0.001
+            labels: &current
+              row: index
+              phase: 1.3.6.1.4.1.534.6.6.7.3.3.1.12
+              meas: 1.3.6.1.4.1.534.6.6.7.3.3.1.2
+          - {name: eaton_epdu_input_current_rating_amperes, walk: 1.3.6.1.4.1.534.6.6.7.3.3.1.3, scale: 0.001, labels: *current}
+          - {name: eaton_epdu_input_load_percent, walk: 1.3.6.1.4.1.534.6.6.7.3.3.1.11, labels: *current}
+          - name: eaton_epdu_input_voltage_volts
+            walk: 1.3.6.1.4.1.534.6.6.7.3.2.1.3
+            scale: 0.001
+            labels: {row: index, meas: 1.3.6.1.4.1.534.6.6.7.3.2.1.2}
+          - {name: eaton_epdu_input_frequency_hertz, walk: 1.3.6.1.4.1.534.6.6.7.3.1.1.3, scale: 0.1, labels: {row: index}}
+
+      # totals per input; basic models without metering have no rows here
+      - id: power
+        snmp: {}
+        optional: true
+        metrics:
+          - {name: eaton_epdu_power_watts, walk: 1.3.6.1.4.1.534.6.6.7.3.5.1.4, labels: {row: index}}
+          - {name: eaton_epdu_apparent_power_voltamperes, walk: 1.3.6.1.4.1.534.6.6.7.3.5.1.3, labels: {row: index}}
+          - {name: eaton_epdu_power_factor, walk: 1.3.6.1.4.1.534.6.6.7.3.5.1.7, scale: 0.001, labels: {row: index}}
+          - {name: eaton_epdu_energy_wh, walk: 1.3.6.1.4.1.534.6.6.7.3.5.1.5, labels: {row: index}}
+
+      # breaker groups and outlet sections
+      - id: groups
+        snmp: {}
+        optional: true
+        metrics:
+          - name: eaton_epdu_group_current_amperes
+            walk: 1.3.6.1.4.1.534.6.6.7.5.4.1.3
+            scale: 0.001
+            labels: &group
+              row: index
+              group: 1.3.6.1.4.1.534.6.6.7.5.1.1.2
+              name: 1.3.6.1.4.1.534.6.6.7.5.1.1.3
+              group_type: 1.3.6.1.4.1.534.6.6.7.5.1.1.4
+          - {name: eaton_epdu_group_current_rating_amperes, walk: 1.3.6.1.4.1.534.6.6.7.5.4.1.2, scale: 0.001, labels: *group}
+          - {name: eaton_epdu_group_load_percent, walk: 1.3.6.1.4.1.534.6.6.7.5.4.1.10, labels: *group}
+          - {name: eaton_epdu_group_breaker_status, walk: 1.3.6.1.4.1.534.6.6.7.5.1.1.5, labels: *group}
+          - {name: eaton_epdu_group_energy_wh, walk: 1.3.6.1.4.1.534.6.6.7.5.5.1.4, labels: *group}
+
+      # only models with metering per outlet
+      - id: outlets_metered
+        snmp: {}
+        optional: true
+        metrics:
+          - name: eaton_epdu_outlet_current_amperes
+            walk: 1.3.6.1.4.1.534.6.6.7.6.4.1.3
+            scale: 0.001
+            labels: &outlet
+              row: index
+              outlet: 1.3.6.1.4.1.534.6.6.7.6.1.1.2
+              name: 1.3.6.1.4.1.534.6.6.7.6.1.1.3
+          - {name: eaton_epdu_outlet_power_watts, walk: 1.3.6.1.4.1.534.6.6.7.6.5.1.3, labels: *outlet}
+          - {name: eaton_epdu_outlet_energy_wh, walk: 1.3.6.1.4.1.534.6.6.7.6.5.1.4, labels: *outlet}
+
+      # only switched and managed models; pendingOff (2) is still on, pendingOn (3) still off
+      - id: outlets_switched
+        snmp: {}
+        optional: true
+        metrics:
+          - {name: eaton_epdu_outlet_on, walk: 1.3.6.1.4.1.534.6.6.7.6.6.1.2, map: {"1": 1, "2": 1, "*": 0}, labels: *outlet}
+
+  views:
+    facts:
+      - {label: {en: Model, de: Modell}, query: eaton_epdu_info, field: model}
+      - {label: {en: Part number, de: Artikelnummer}, query: eaton_epdu_info, field: part}
+      - {label: {en: Serial number, de: Seriennummer}, query: eaton_epdu_info, field: serial}
+      - {label: {en: Firmware, de: Firmware}, query: eaton_epdu_info, field: firmware}
+      - {label: {en: Power, de: Leistung}, query: sum(eaton_epdu_power_watts >= 0), unit: W}
+      - {label: {en: Energy, de: Energie}, query: sum(eaton_epdu_energy_wh) / 1000, unit: kWh}
+      - {label: {en: Highest phase load, de: Höchste Phasenlast}, query: max(eaton_epdu_input_load_percent), unit: "%"}
+      - {label: {en: Highest breaker load, de: Höchste Sicherungslast}, query: max(eaton_epdu_group_load_percent), unit: "%"}
+      - {label: {en: Breakers off, de: Sicherungen aus}, query: count(eaton_epdu_group_breaker_status == 2) or vector(0), unit: count}
+      - {label: {en: Outlets off, de: Steckdosen aus}, query: count(eaton_epdu_outlet_on == 0) or vector(0), unit: count}
+    charts:
+      - id: power
+        title: {en: Power, de: Leistung}
+        unit: W
+        series:
+          - {query: eaton_epdu_power_watts >= 0, label: row}
+      - id: current
+        title: {en: Current per phase, de: Strom je Phase}
+        unit: A
+        series:
+          - {query: "label_join(eaton_epdu_input_current_amperes, \"where\", \" #\", \"phase\", \"row\")", label: where}
+      - id: load
+        title: {en: Load of the rated current, de: Last bezogen auf den Nennstrom}
+        unit: "%"
+        series:
+          - {query: "label_join(eaton_epdu_input_load_percent >= 0, \"where\", \" #\", \"phase\", \"row\")", label: where}
+          - {query: "label_join(eaton_epdu_group_load_percent >= 0, \"where\", \" #\", \"group\", \"row\")", label: where}
+      - id: voltage
+        title: {en: Voltage, de: Spannung}
+        unit: V
+        series:
+          - {query: eaton_epdu_input_voltage_volts, label: row}
+      - id: energy
+        title: {en: Energy per hour, de: Energie je Stunde}
+        unit: Wh
+        series:
+          - {query: "increase(eaton_epdu_energy_wh[1h])", label: row}
+      - id: outlet_power
+        title: {en: Power per outlet, de: Leistung je Steckdose}
+        unit: W
+        series:
+          - {query: eaton_epdu_outlet_power_watts >= 0, label: name}
+
+  # Subjects combine the designator with the row, e.g. "L2 #0.1.4" (unit 0, input 1, row 4).
+  # PDU not answering: the built-in rule "Network device not responding" covers it.
+  alerts:
+    - id: phase_load_high
+      name: {en: PDU phase near breaker rating, de: PDU-Phase nahe der Absicherung}
+      message: {en: "{host}: input {subject} at {value} of the rated current", de: "{host}: Eingang {subject} bei {value} des Nennstroms"}
+      query: 'max by (tenant, site, host, where) (label_join(eaton_epdu_input_load_percent, "where", " #", "phase", "row"))'
+      subject: where
+      condition: above
+      threshold: 80
+      unit: "%"
+      severity: warning
+      for: 5m
+    - id: breaker_load_high
+      name: {en: PDU breaker near its rating, de: PDU-Sicherung nahe ihrem Nennstrom}
+      message: {en: "{host}: breaker group {subject} at {value} of its rating", de: "{host}: Sicherungsgruppe {subject} bei {value} des Nennstroms"}
+      query: 'max by (tenant, site, host, where) (label_join(eaton_epdu_group_load_percent{group_type=~"1|2|3"}, "where", " #", "group", "row"))'
+      subject: where
+      condition: above
+      threshold: 80
+      unit: "%"
+      severity: warning
+      for: 5m
+    - id: breaker_off
+      name: {en: PDU breaker off, de: PDU-Sicherung ausgelöst}
+      message: {en: "{host}: breaker {subject} is off", de: "{host}: Sicherung {subject} ist aus"}
+      query: 'max by (tenant, site, host, where) (label_join(eaton_epdu_group_breaker_status == bool 2, "where", " #", "group", "row"))'
+      subject: where
+      condition: above
+      threshold: 0
+      severity: critical
+    - id: phase_imbalance
+      name: {en: PDU phases unbalanced, de: PDU-Phasen ungleich belastet}
+      message: {en: "{host}: input {subject} phase currents differ by {value} of the average", de: "{host}: Phasenströme von Eingang {subject} weichen um {value} vom Mittel ab"}
+      # phases 1–3 per input (row "unit.input.n" → input "unit.input"):
+      # (highest − lowest phase current) / average, only from 2 A average load on
+      query: (max by (tenant, site, host, input) (label_replace(eaton_epdu_input_current_amperes{meas=~"3|4|5"}, "input", "$1", "row", "^([0-9]+\\.[0-9]+)\\..*")) - min by (tenant, site, host, input) (label_replace(eaton_epdu_input_current_amperes{meas=~"3|4|5"}, "input", "$1", "row", "^([0-9]+\\.[0-9]+)\\..*"))) / (avg by (tenant, site, host, input) (label_replace(eaton_epdu_input_current_amperes{meas=~"3|4|5"}, "input", "$1", "row", "^([0-9]+\\.[0-9]+)\\..*")) > 2) * 100
+      subject: input
+      condition: above
+      threshold: 50
+      unit: "%"
+      severity: warning
+      for: 15m
+    - id: outlet_off
+      name: {en: PDU outlet switched off, de: PDU-Steckdose abgeschaltet}
+      message: {en: "{host}: outlet {subject} is off (it was on during the last 7 days)", de: "{host}: Steckdose {subject} ist aus (war in den letzten 7 Tagen an)"}
+      # off now, but on at some point during the last 7 days – outlets that are never used stay quiet
+      query: 'max by (tenant, site, host, where) (label_join((1 - eaton_epdu_outlet_on) * max_over_time(eaton_epdu_outlet_on[7d]), "where", " #", "outlet", "row"))'
+      subject: where
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 2m
+    - id: comm_lost
+      name: {en: PDU unit not answering, de: PDU-Einheit antwortet nicht}
+      message: {en: "{host}: the network module lost the connection to unit {subject}", de: "{host}: Das Netzwerkmodul hat die Verbindung zu Einheit {subject} verloren"}
+      query: max by (tenant, site, host, unit) (eaton_epdu_comm_lost)
+      subject: unit
+      condition: above
+      threshold: 0
+      severity: critical
+      for: 2m
