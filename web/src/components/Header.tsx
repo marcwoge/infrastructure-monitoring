@@ -44,6 +44,11 @@ export function Header({ user, route, onLogout }: { user: User; route: string; o
       .status()
       .then((s) => setSecurity(s.components.some((c) => c.id === "wazuh" && c.state !== "disabled")))
       .catch(() => setSecurity(false));
+    // container image scanning (Trivy on the agents) also works without the security module
+    api
+      .images()
+      .then((r) => r.hosts.length > 0 && setSecurity(true))
+      .catch(() => undefined);
   }, []);
   const logo = url(theme === "dark" && b.logoDarkUrl ? b.logoDarkUrl : b.logoUrl);
   const nav = [

@@ -109,6 +109,11 @@ func (s *Store) AgentByID(ctx context.Context, id int64) (Agent, error) {
 	return scanAgent(s.pool.QueryRow(ctx, `SELECT `+agentCols+` FROM agents WHERE id = $1`, id))
 }
 
+// AgentByName returns the agent with the given agent ID (host name) of a tenant.
+func (s *Store) AgentByName(ctx context.Context, tenant, agentID string) (Agent, error) {
+	return scanAgent(s.pool.QueryRow(ctx, `SELECT `+agentCols+` FROM agents WHERE tenant = $1 AND agent_id = $2`, tenant, agentID))
+}
+
 // AgentConfigServed records the config hash sent and the status the agent reported.
 func (s *Store) AgentConfigServed(ctx context.Context, id int64, hash, status string, errMsg *string) error {
 	return affected(s.pool.Exec(ctx, `

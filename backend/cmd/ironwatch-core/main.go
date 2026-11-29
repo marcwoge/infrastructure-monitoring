@@ -168,7 +168,7 @@ func run(log *slog.Logger) error {
 		intel.EOLURL = u
 	}
 	refreshIntel := make(chan struct{}, 1)
-	engines := &platform{Client: upstream.New(cfg), security: sec, intel: intel}
+	engines := &platform{Client: upstream.New(cfg), security: sec, intel: intel, st: st}
 	notifier := alerting.NewNotifier(st, v, notify.Options{
 		Bundled: notify.Bundled{NtfyURL: cfg.NtfyURL, NtfyToken: cfg.NtfyToken},
 		Dial:    guard.DialContext,
@@ -216,7 +216,7 @@ func run(log *slog.Logger) error {
 	}
 
 	go purgeSessions(ctx, st, log)
-	go runThreatIntel(ctx, intel, sec, refreshIntel, log)
+	go runThreatIntel(ctx, intel, sec, st, refreshIntel, log)
 	go extMgr.Run(ctx)
 	go engine.Run(ctx, 30*time.Second)
 	go (&reports.Mailer{St: st, Notifier: notifier, Log: log}).Run(ctx, 10*time.Minute)
@@ -272,10 +272,11 @@ type platform struct {
 	extra    func(context.Context) (upstream.ComponentStatus, bool)
 	security *security.Client
 	intel    *threatintel.Store
+	st       *store.Store
 }
 
 // runThreatIntel loads CISA KEV, FIRST EPSS and the Debian security tracker shortly after start and then daily (hourly retries after errors).
-func runThreatIntel(ctx context.Context, intel *threatintel.Store, sec *security.Client, now <-chan struct{}, log *slog.Logger) {
+func runThreatIntel(ctx context.Context, intel *threatintel.Store, sec *security.Client, st *store.Store, now <-chan struct{}, log *slog.Logger) {
 	wait := 30 * time.Second
 	for {
 		select {
@@ -285,10 +286,24 @@ func runThreatIntel(ctx context.Context, intel *threatintel.Store, sec *security
 		case <-now:
 		}
 		wait = 24 * time.Hour
-		if !intel.Status().Enabled || !sec.Available() {
+		if !intel.Status().Enabled {
 			continue
 		}
-		cves, err := sec.CVEs(ctx)
+		// CVEs of the security module (Wazuh) and of the container images (Trivy on the agents)
+		var cves []string
+		var err error
+		if sec.Available() {
+			cves, err = sec.CVEs(ctx)
+		}
+		if err == nil {
+			var images []string
+			if images, err = st.ImageCVEs(ctx); err == nil {
+				cves = append(cves, images...)
+			}
+		}
+		if err == nil && len(cves) == 0 && !sec.Available() {
+			continue // nothing to look up
+		}
 		if err == nil {
 			err = intel.Refresh(ctx, cves)
 		}
@@ -297,8 +312,8 @@ func runThreatIntel(ctx context.Context, intel *threatintel.Store, sec *security
 			wait = time.Hour
 			continue
 		}
-		st := intel.Status()
-		log.Info("threat intelligence updated", "kev", st.KEVCount, "epss", st.EPSSCount)
+		status := intel.Status()
+		log.Info("threat intelligence updated", "kev", status.KEVCount, "epss", status.EPSSCount)
 	}
 }
 
@@ -346,6 +361,27 @@ func (p *platform) ExploitedVulns(ctx context.Context) ([]security.AgentCVE, err
 		}
 	}
 	return out, nil
+}
+
+// ImageVulns feeds the alert rule "container image vulnerability": images of running containers with exploited
+// (KEV) or critical, fixable vulnerabilities.
+func (p *platform) ImageVulns(ctx context.Context) ([]alerting.ImageHit, error) {
+	all, err := p.st.ImageCVEs(ctx)
+	if err != nil || len(all) == 0 {
+		return nil, err
+	}
+	var kev map[string]bool
+	if p.intel.Status().Enabled {
+		kev = map[string]bool{}
+		for _, c := range p.intel.Exploited(all) {
+			kev[c] = true
+		}
+	}
+	findings, err := p.st.ImageFindings(ctx, store.ImageFindingQuery{RunningOnly: true, Limit: 100000})
+	if err != nil {
+		return nil, err
+	}
+	return alerting.GroupImageFindings(findings, kev), nil
 }
 
 // WazuhAgents ties security findings to tenants (alerting.AgentDirectory).

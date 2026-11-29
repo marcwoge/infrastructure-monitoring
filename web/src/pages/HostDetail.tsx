@@ -15,7 +15,7 @@ import { usePoll } from "../usePoll";
 import { DependencyLine } from "../components/Dependency";
 import { SeverityBadge } from "./Alerts";
 import { LogExplorer } from "./Logs";
-import { HostSecurityCard } from "./Security";
+import { HostImagesCard, HostSecurityCard } from "./Security";
 import { WebServerView, WebSummaryCard } from "./WebServer";
 
 const POLL_MS = 30_000;
@@ -277,6 +277,7 @@ function Overview({ d, canIgnore }: { d: Detail; canIgnore: boolean }) {
       )}
 
       {!network && <HostSecurityCard hostId={d.host.id} host={d.host.host} />}
+      {!network && <HostImagesCard hostId={d.host.id} />}
 
       {d.interfaces.length > 0 && (
         <section className="card section">

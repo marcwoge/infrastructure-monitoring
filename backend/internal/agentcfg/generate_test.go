@@ -52,6 +52,7 @@ func samples() map[string]Target {
 				{Key: "t", Type: ModTraefik, Label: "edge", Secret: map[string]string{"dsn": "https://mon:pw@127.0.0.1:8082/metrics"}},
 				{Key: "y", Type: ModCaddy},
 				{Key: "z", Type: ModDiskHealth},
+				{Key: "i", Type: ModImageScan, ScanHours: 12},
 			},
 		},
 		"linux-container": {

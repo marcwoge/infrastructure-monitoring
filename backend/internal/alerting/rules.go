@@ -120,7 +120,7 @@ const inventoryResolveDelay = 30 * time.Minute
 
 // ResolveDelay is how long a condition must be gone before its alert is resolved.
 func ResolveDelay(kind string) time.Duration {
-	if kind == KindVulnExploited || kind == KindSoftwareEOL {
+	if kind == KindVulnExploited || kind == KindSoftwareEOL || kind == KindImageVuln {
 		return inventoryResolveDelay
 	}
 	return 0
@@ -148,7 +148,7 @@ func Unit(kind string) string {
 		return UnitCelsius
 	case KindADReplication:
 		return UnitCount
-	case KindPlatformComponent, KindDeviceDown, KindCheckFailed, KindDatabaseDown, KindContainerDown, KindVulnExploited, KindServiceDown,
+	case KindPlatformComponent, KindDeviceDown, KindCheckFailed, KindDatabaseDown, KindContainerDown, KindVulnExploited, KindImageVuln, KindServiceDown,
 		KindRedisPersist, KindProxyBackendDown, KindProxyServerDown, KindDiskSMART, KindDiskSectors, KindRAIDDegraded, KindRAIDRebuild,
 		KindADSysvol, KindDHCPFailover, KindHyperVReplication, KindVMHeartbeat, KindRoleQuery:
 		return ""
@@ -347,6 +347,9 @@ func violations(ctx context.Context, src Source, r store.Rule, hosts []store.Hos
 			out = append(out, v)
 		}
 		return out, nil
+
+	case KindImageVuln:
+		return imageViolations(ctx, src, hosts)
 
 	case KindWebErrors:
 		return webErrorViolations(ctx, src, r, hosts, now)

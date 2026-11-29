@@ -60,6 +60,8 @@ type Options struct {
 	AgentAuth interface {
 		Identify(r *http.Request) (tenant string, central bool, err error)
 		AuthorizeCollector(r *http.Request, id string) (tenant string, err error)
+		AuthorizeServer(r *http.Request, id string) (tenant string, err error)
+		ImageScanHours(ctx context.Context, tenant, id string) (hours int, ok bool, err error)
 	}
 	// Data serves metrics and logs for the dashboard views (nil = views unavailable).
 	Data DataSource
@@ -219,6 +221,11 @@ func (s *Server) Handler() http.Handler {
 	r("GET /api/v1/security/events", viewer, s.securityEvents)
 	r("GET /api/v1/security/vulnerabilities", viewer, s.securityVulnerabilities)
 	r("GET /api/v1/security/lifecycle", viewer, s.securityLifecycle)
+	// container image scanning (Trivy on the agents; independent of the Wazuh module)
+	r("GET /api/v1/security/images", viewer, s.listImages)
+	r("GET /api/v1/security/images/vulnerabilities", viewer, s.imageVulnerabilities)
+	r("GET /api/v1/security/images/{id}/sbom", viewer, s.imageSBOM)
+	r("GET /api/v1/hosts/{id}/images", viewer, s.hostImages)
 	r("GET /api/v1/overview", viewer, s.overview)
 	r("GET /api/v1/checks/status", viewer, s.checksStatus)
 	r("GET /api/v1/reports/availability", viewer, s.availabilityReport)
@@ -357,6 +364,10 @@ func (s *Server) Handler() http.Handler {
 		r("GET /install/runner/{arch}", public, s.runnerBinary)
 		// installers: Wazuh agent group of the token's tenant (token checked in the handler)
 		r("GET /agent/wazuh", public, s.agentWazuh)
+		// image scan helper of Linux agents (token and agent key checked in the handlers)
+		r("POST /agent/images", public, s.agentImages)
+		r("POST /agent/images/report", public, s.agentImageReport)
+		r("POST /agent/images/sbom", public, s.agentImageSBOM)
 	}
 
 	// GET only, so other methods on known routes still get 405 from the mux

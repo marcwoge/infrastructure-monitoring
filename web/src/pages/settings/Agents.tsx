@@ -6,9 +6,9 @@ import { DiscoveryCard } from "../../components/Discovery";
 import { InstallCommands } from "../../components/InstallCommands";
 import { ErrorBanner, Field, formatDateTime, useAction } from "../../ui";
 
-const MODULES: ModuleType[] = ["logfiles", "iis", "mssql", "mysql", "postgres", "redis", "mongodb", "apache", "nginx", "haproxy", "traefik", "caddy", "diskhealth", "adds", "windns", "windhcp", "hyperv"];
+const MODULES: ModuleType[] = ["logfiles", "iis", "mssql", "mysql", "postgres", "redis", "mongodb", "apache", "nginx", "haproxy", "traefik", "caddy", "diskhealth", "imagescan", "adds", "windns", "windhcp", "hyperv"];
 /** modules of the whole system, without an instance to name */
-const NO_LABEL: ModuleType[] = ["diskhealth", "adds", "windns", "windhcp", "hyperv"];
+const NO_LABEL: ModuleType[] = ["diskhealth", "imagescan", "adds", "windns", "windhcp", "hyperv"];
 const NEEDS_DSN: ModuleType[] = ["mssql", "mysql", "postgres", "redis", "mongodb", "prometheus"];
 /** web servers: log files with access statistics, an optional status URL */
 const WEB: ModuleType[] = ["apache", "nginx"];
@@ -328,6 +328,18 @@ function ProfileForm({ initial, tenants, onDone }: { initial?: Profile; tenants:
               {m.type !== "iis" && !NO_LABEL.includes(m.type) && (
                 <Field label={t("settings.profiles.label")} hint={t("settings.profiles.labelHint")} error={err(`modules.${i}.label`)}>
                   <input value={m.label ?? ""} onChange={(e) => setModule(i, { label: e.target.value })} />
+                </Field>
+              )}
+              {m.type === "imagescan" && (
+                <Field label={t("modules.imagescan.hoursLabel")} hint={t("modules.imagescan.hoursHint")} error={err(`modules.${i}.scanHours`)}>
+                  <input
+                    type="number"
+                    min={1}
+                    max={168}
+                    value={m.scanHours || ""}
+                    placeholder="24"
+                    onChange={(e) => setModule(i, { scanHours: e.target.value ? Number(e.target.value) : 0 })}
+                  />
                 </Field>
               )}
               {(m.type === "logfiles" || WEB.includes(m.type)) && (

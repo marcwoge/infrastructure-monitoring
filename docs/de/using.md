@@ -182,6 +182,14 @@ aktiv ausgenutzte CVEs und letzte Ereignisse. Die Alarmregeln **Sicherheitsereig
 ausgenutzte Schwachstelle** und **Ohne Herstellersupport** benachrichtigen über die eingerichteten Kanäle. Alle weiteren Details –
 Härtungsprüfung, Dateiintegrität, Inventar – bleiben im Wazuh-Dashboard.
 
+**Container-Images:** Mit dem Agent-Modul *Container-Image-Prüfung* (Trivy auf den Servern, siehe
+[Anbinden → Container-Images prüfen](connecting.md#container-images-prüfen-trivy)) listet die Karte
+**Container-Images** die geprüften Images mit ihren Schwachstellen, den nutzenden Containern und einem SBOM-Download
+– Funde mit denselben Schweregraden, KEV/EPSS und derselben Priorität wie oben, dazu Image, Tag, Digest und
+korrigierte Version. Karte und Menüpunkt *Sicherheit* erscheinen, sobald ein System Images meldet, auch ohne
+Sicherheitsmodul. Die Alarmregel **Verwundbares Container-Image** meldet laufende Container mit aktiv ausgenutzten
+oder behebbaren kritischen Schwachstellen.
+
 ## Dashboards
 
 ![Dashboard der FRITZ!Box-Erweiterung](../images/de/dashboard.png)

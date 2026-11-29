@@ -174,6 +174,13 @@ actively exploited CVEs and recent events as well. The alert rules **Security ev
 vulnerability** and **Out of vendor support** notify through your channels. The full detail – configuration assessment, file
 integrity, inventory – stays in the Wazuh dashboard.
 
+**Container images:** with the agent module *Container image scanning* (Trivy on the servers, see
+[Connecting → Container image scanning](connecting.md#container-image-scanning-trivy)) the card **Container images**
+lists the scanned images with their vulnerabilities, the containers using them and an SBOM download – findings with
+the same severity, KEV/EPSS and priority as above, plus image, tag, digest and fixed version. The card and the
+*Security* menu appear as soon as a system reports images, also without the security module. The alert rule
+**Vulnerable container image** fires for running containers with exploited or fixable critical vulnerabilities.
+
 ## Dashboards
 
 ![Dashboard of the FRITZ!Box extension](../images/en/dashboard.png)
