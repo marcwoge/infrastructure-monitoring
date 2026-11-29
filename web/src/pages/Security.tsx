@@ -2,7 +2,7 @@
 // Security module (Wazuh): events, systems and vulnerabilities, filtered to the user's tenants by the API.
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, ApiError, type Lifecycle, type LifecycleItem, type DebianFix, type Remedy, type SecEvent, type SecLevel, type ThreatIntelInfo, type VulnSeverity } from "../api";
+import { api, ApiError, imageSbomURL, type ContainerImage, type ImageHost, type Lifecycle, type LifecycleItem, type DebianFix, type Remedy, type SecEvent, type SecLevel, type ThreatIntelInfo, type VulnSeverity } from "../api";
 import { Chart } from "../components/Chart";
 import { Empty, RangePicker, RANGES, Tile, useStoredState, type Range } from "../components/widgets";
 import { formatDateTime, useErrorText } from "../ui";
@@ -180,10 +180,13 @@ export function SecurityPage() {
   if (ov.error && !data) {
     const unavailable = ov.error instanceof ApiError && ov.error.status === 404;
     return (
-      <section className="card section">
-        <h2>{t("security.title")}</h2>
-        <Empty>{unavailable ? t("security.unavailable") : errorText(ov.error)}</Empty>
-      </section>
+      <>
+        <section className="card section">
+          <h2>{t("security.title")}</h2>
+          <Empty>{unavailable ? t("security.unavailable") : errorText(ov.error)}</Empty>
+        </section>
+        <ContainerImagesCard />
+      </>
     );
   }
 
@@ -334,6 +337,7 @@ export function SecurityPage() {
 
       {data?.lifecycle && <LifecycleCard />}
       <VulnerabilitiesCard systems={data?.agents.map((a) => a.name) ?? []} />
+      <ContainerImagesCard />
       <EventsCard range={range} systems={data?.agents.map((a) => a.name) ?? []} />
     </>
   );
@@ -768,6 +772,300 @@ export function HostSecurityCard({ hostId, host }: { hostId: number; host: strin
           </ul>
         </div>
       )}
+    </section>
+  );
+}
+
+/** Short name of an image: its first tag, or the start of its ID. */
+export function imageName(im: Pick<ContainerImage, "tags" | "imageId">): string {
+  return im.tags[0] ?? im.imageId.replace(/^sha256:/, "").slice(0, 12);
+}
+
+/** Tags, digest and containers of an image, as one compact cell. */
+function ImageCell({ im, withHost }: { im: ContainerImage; withHost?: boolean }) {
+  const { t } = useTranslation();
+  const digest = im.digests[0]?.split("@")[1];
+  return (
+    <div className="small">
+      <span className="strong">{imageName(im)}</span>
+      {im.tags.length > 1 && <span className="muted"> +{im.tags.slice(1).join(", ")}</span>}
+      {withHost && (
+        <span className="muted">
+          {" · "}
+          {im.hostId ? <a href={`#/hosts/${im.hostId}`}>{im.host}</a> : im.host}
+        </span>
+      )}
+      <div className="muted" title={im.imageId}>
+        {digest ? `${digest.slice(0, 19)}…` : `${t("security.images.id")} ${im.imageId.replace(/^sha256:/, "").slice(0, 12)}`}
+      </div>
+      {im.containers.length > 0 && (
+        <div>
+          {im.containers.map((c, i) => (
+            <span key={c.name}>
+              {i > 0 && ", "}
+              <span className={c.running ? "" : "muted"} title={c.running ? t("security.images.running") : t("security.images.stopped")}>
+                {c.name}
+                {c.running ? " ●" : ""}
+              </span>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Scan state of an image: when, errors, SBOM download. */
+function ScanState({ im }: { im: ContainerImage }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <div className="small">
+      {im.scannedAt ? <span className="muted">{formatDateTime(i18n.resolvedLanguage, im.scannedAt)}</span> : <span className="muted">{t("security.images.notScanned")}</span>}
+      {im.scanError && <div className="field-error">{t(`security.images.error.${im.scanError}`)}</div>}
+      {im.hasSbom && (
+        <div>
+          <a href={imageSbomURL(im.id)} download>
+            {t("security.images.sbom", { count: im.sbomComponents })}
+          </a>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function HostStatus({ h }: { h: Pick<ImageHost, "status" | "trivyVersion"> }) {
+  const { t } = useTranslation();
+  if (h.status === "ok") return <span className="badge badge-up">Trivy {h.trivyVersion ?? ""}</span>;
+  return (
+    <span className={`badge ${h.status === "trivy_missing" ? "badge-warn" : "badge-down"}`} title={t(`security.images.status.${h.status}Hint`)}>
+      {t(`security.images.status.${h.status}`)}
+    </span>
+  );
+}
+
+/** Container image scanning (Trivy on the agents): images and their vulnerabilities, independent of Wazuh. */
+function ContainerImagesCard() {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.resolvedLanguage;
+  const errorText = useErrorText();
+  const fetchImages = useCallback(() => api.images(), []);
+  const images = usePoll(fetchImages, 300_000);
+  const [system, setSystem] = useState("");
+  const [exploited, setExploited] = useState(false);
+  const [running, setRunning] = useState(true);
+  const [sev, setSev] = useState<VulnSeverity[]>(["critical", "high"]);
+  const [text, setText] = useState("");
+  const [tenant, host] = system ? system.split("|") : [undefined, undefined];
+  const fetchVulns = useCallback(
+    () =>
+      api.imageVulns({
+        tenant,
+        host,
+        severity: exploited ? undefined : sev.join(",") || undefined,
+        q: text || undefined,
+        exploited: exploited ? "1" : undefined,
+        running: running ? "1" : undefined,
+      }),
+    [tenant, host, sev, text, exploited, running],
+  );
+  const vulns = usePoll(fetchVulns, 300_000);
+  const d = images.data;
+  if (!d || d.hosts.length === 0) return null; // no system has the module "Container image scanning"
+  const toggle = (s: VulnSeverity) => setSev(sev.includes(s) ? sev.filter((x) => x !== s) : [...sev, s]);
+  const shown = d.images.filter((im) => !system || `${im.tenant}|${im.host}` === system);
+
+  return (
+    <section className="card section" id="images">
+      <div className="card-head">
+        <h2>{t("security.images.title")}</h2>
+        <div className="filters">
+          <select value={system} onChange={(e) => setSystem(e.target.value)} aria-label={t("security.col.system")}>
+            <option value="">{t("security.allSystems")}</option>
+            {d.hosts.map((h) => (
+              <option key={`${h.tenant}|${h.host}`} value={`${h.tenant}|${h.host}`}>
+                {h.host}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <p className="muted small">{t("security.images.hint")}</p>
+      {images.error && <div className="banner-error">{errorText(images.error)}</div>}
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>{t("security.col.system")}</th>
+              <th>{t("security.images.scanner")}</th>
+              <th className="num">{t("security.images.count")}</th>
+              <th>{t("security.images.reported")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {d.hosts
+              .filter((h) => !system || `${h.tenant}|${h.host}` === system)
+              .map((h) => (
+                <tr key={`${h.tenant}|${h.host}`}>
+                  <td className="strong">{h.hostId ? <a href={`#/hosts/${h.hostId}`}>{h.host}</a> : h.host}</td>
+                  <td>
+                    <HostStatus h={h} />
+                  </td>
+                  <td className="num">{h.images}</td>
+                  <td className="muted small">{formatDateTime(lang, h.reportedAt)}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+      {shown.length > 0 && (
+        <div className="subsection">
+          <h3>{t("security.images.images")}</h3>
+          <ImageTable images={shown} withHost={!system} />
+        </div>
+      )}
+      <div className="subsection">
+        <div className="card-head">
+          <h3>{t("security.images.vulns")}</h3>
+          <div className="filters">
+            <label className="check small">
+              <input type="checkbox" checked={running} onChange={(e) => setRunning(e.target.checked)} />
+              {t("security.images.onlyRunning")}
+            </label>
+            <label className="check small">
+              <input type="checkbox" checked={exploited} onChange={(e) => setExploited(e.target.checked)} />
+              {t("security.intel.onlyExploited")}
+            </label>
+            <div className="segmented" role="group" aria-label={t("security.col.severity")}>
+              {VULN_SEVERITIES.map((s) => (
+                <button key={s} type="button" disabled={exploited} className={sev.includes(s) && !exploited ? "active" : ""} aria-pressed={sev.includes(s) && !exploited} onClick={() => toggle(s)}>
+                  {t(`security.vuln.${s}`)}
+                </button>
+              ))}
+            </div>
+            <input type="search" placeholder={t("security.images.search")} defaultValue={text} onKeyDown={(e) => e.key === "Enter" && setText((e.target as HTMLInputElement).value)} onBlur={(e) => setText(e.target.value)} />
+          </div>
+        </div>
+        {vulns.error && <div className="banner-error">{errorText(vulns.error)}</div>}
+        {vulns.data && vulns.data.vulnerabilities.length === 0 ? (
+          <Empty>{exploited ? t("security.intel.noneExploited") : t("security.noVulns")}</Empty>
+        ) : (
+          vulns.data && (
+            <>
+              <p className="muted small">{t("security.images.vulnsShown", { shown: vulns.data.vulnerabilities.length, total: vulns.data.total })}</p>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>CVE</th>
+                      <th>{t("security.col.severity")}</th>
+                      <th className="num">CVSS</th>
+                      <th title={t("security.intel.exploitHint")}>{t("security.intel.col")}</th>
+                      <th className="num" title={t("security.intel.epssHint")}>
+                        EPSS
+                      </th>
+                      <th>{t("security.images.package")}</th>
+                      <th>{t("security.images.fixedIn")}</th>
+                      <th>{t("security.images.image")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {vulns.data.vulnerabilities.map((v) => (
+                      <tr key={`${v.image.id}|${v.id}|${v.package}|${v.installed}`}>
+                        <td className="strong nowrap" title={v.title}>
+                          {v.reference ? (
+                            <a href={v.reference} target="_blank" rel="noreferrer">
+                              {v.id}
+                            </a>
+                          ) : (
+                            v.id
+                          )}
+                        </td>
+                        <td>
+                          <VulnBadge severity={v.severity} />
+                        </td>
+                        <td className="num">{v.score ? v.score.toFixed(1) : "–"}</td>
+                        <td>
+                          <ExploitBadges intel={v.intel} />
+                        </td>
+                        <td className="num nowrap" title={v.intel?.epssScored ? t("security.intel.percentile", { p: Math.round((v.intel.epssPercentile ?? 0) * 100) }) : undefined}>
+                          {v.intel?.epssScored ? formatEPSS(lang, v.intel.epss) : "–"}
+                        </td>
+                        <td className="small">
+                          {v.package} <span className="muted">{v.installed}</span>
+                        </td>
+                        <td className="small">{v.fixed ? <span className="badge badge-up">{v.fixed}</span> : <span className="muted">{t("security.images.noFix")}</span>}</td>
+                        <td>
+                          <ImageCell im={v.image} withHost />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )
+        )}
+      </div>
+    </section>
+  );
+}
+
+function ImageTable({ images, withHost }: { images: ContainerImage[]; withHost?: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>{t("security.images.image")}</th>
+            <th>{t("security.images.os")}</th>
+            <th title={t("security.vulnLegend")}>{t("security.col.vulns")}</th>
+            <th className="num" title={t("security.images.fixableHint")}>
+              {t("security.images.fixable")}
+            </th>
+            <th>{t("security.images.scanned")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {images.map((im) => (
+            <tr key={im.id}>
+              <td>
+                <ImageCell im={im} withHost={withHost} />
+              </td>
+              <td className="small muted">{im.os || "–"}</td>
+              <td>{im.scannedAt ? <VulnCounts counts={im.vulns} /> : "–"}</td>
+              <td className="num">{im.scannedAt ? im.fixable : "–"}</td>
+              <td>
+                <ScanState im={im} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Container images of a system (module "Container image scanning"). */
+export function HostImagesCard({ hostId }: { hostId: number }) {
+  const { t, i18n } = useTranslation();
+  const fetchImages = useCallback(() => api.hostImages(hostId), [hostId]);
+  const res = usePoll(fetchImages, 300_000);
+  const d = res.data;
+  if (!d?.status) return null;
+  return (
+    <section className="card section">
+      <div className="card-head">
+        <h2>{t("security.images.title")}</h2>
+        <span className="small">
+          <HostStatus h={d.status} /> <span className="muted">{formatDateTime(i18n.resolvedLanguage, d.status.reportedAt)}</span>
+        </span>
+      </div>
+      {d.status.status !== "ok" && <p className="muted small">{t(`security.images.status.${d.status.status}Hint`)}</p>}
+      {d.images.length === 0 ? <Empty>{t("security.images.none")}</Empty> : <ImageTable images={d.images} />}
+      <p className="small">
+        <a href="#/security">{t("security.images.allFindings")}</a>
+      </p>
     </section>
   );
 }

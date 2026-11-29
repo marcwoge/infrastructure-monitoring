@@ -252,6 +252,44 @@
         "open": "{{package}}: der Hersteller bietet noch keinen Fix an",
         "unknown": "{{package}}: keine korrigierte Version bekannt"
       }
+    },
+    "images": {
+      "title": "Container-Images",
+      "hint": "Trivy auf den Systemen prüft die lokalen Docker-Images (Modul „Container-Image-Prüfung“): neue oder geänderte Images innerhalb einer Stunde, die übrigen erneut nach dem eingestellten Abstand. Ironwatch installiert Trivy nicht.",
+      "scanner": "Scanner",
+      "count": "Images",
+      "reported": "Letzte Meldung",
+      "images": "Images",
+      "image": "Image",
+      "os": "Basis",
+      "vulns": "Schwachstellen in Images",
+      "vulnsShown": "{{shown}} von {{total}} Funden",
+      "onlyRunning": "nur laufende Container",
+      "search": "CVE, Paket oder Image – Enter",
+      "package": "Paket",
+      "fixedIn": "Behoben in",
+      "noFix": "noch kein Fix",
+      "fixable": "Behebbar",
+      "fixableHint": "Schwachstellen mit korrigierter Version: Neubauen oder Aktualisieren des Images hilft",
+      "scanned": "Geprüft",
+      "notScanned": "noch nicht geprüft",
+      "id": "ID",
+      "running": "läuft",
+      "stopped": "gestoppt",
+      "none": "Keine Images auf diesem System.",
+      "allFindings": "Alle Funde auf der Sicherheitsseite",
+      "sbom_one": "SBOM ({{count}} Komponente)",
+      "sbom_other": "SBOM ({{count}} Komponenten)",
+      "error": {
+        "timeout": "letzte Prüfung abgebrochen (Zeitlimit)",
+        "failed": "letzte Prüfung fehlgeschlagen"
+      },
+      "status": {
+        "trivy_missing": "Trivy nicht installiert",
+        "trivy_missingHint": "Auf diesem System ist Trivy nicht installiert: Seine Images werden aufgelistet, aber nicht geprüft. Installieren Sie es aus dem Paket-Repository von Trivy (siehe Handbuch); der nächste stündliche Lauf nutzt es.",
+        "docker_missing": "Docker nicht erreichbar",
+        "docker_missingHint": "Docker ist auf diesem System nicht installiert oder läuft nicht; gezeigt werden die Images der letzten Meldung."
+      }
     }
   },
   "components": {
@@ -639,6 +677,10 @@
         "vuln_exploited": {
           "name": "Aktiv ausgenutzte Schwachstelle",
           "desc": "Ein System hat eine Schwachstelle aus dem CISA-Katalog aktiv ausgenutzter Lücken (KEV) – braucht Threat Intelligence unter Integrationen"
+        },
+        "image_vuln": {
+          "name": "Verwundbares Container-Image",
+          "desc": "Ein laufender Container nutzt ein Image mit einer aktiv ausgenutzten (CISA KEV) oder einer kritischen Schwachstelle, die in einer neueren Version behoben ist (Modul „Container-Image-Prüfung“)"
         },
         "software_eol": {
           "name": "Ohne Herstellersupport",
@@ -1305,6 +1347,7 @@
     "container_down": "{{host}}: Container {{subject}} läuft nicht mehr",
     "security_event": "{{host}}: Sicherheitsereignis „{{subject}}“ (Stufe {{value}})",
     "vuln_exploited": "{{host}}: aktiv ausgenutzte Schwachstelle {{subject}} (CISA KEV)",
+    "image_vuln": "{{host}}: Container-Image {{subject}} hat {{value}} kritische oder aktiv ausgenutzte Schwachstelle(n)",
     "software_eol": "{{host}}: Herstellersupport für {{subject}} endet in {{value}}",
     "log_one": "{{host}}: {{count}} Treffer für Logregel „{{subject}}“",
     "log_other": "{{host}}: {{count}} Treffer für Logregel „{{subject}}“",
@@ -1441,6 +1484,12 @@
     "diskhealth": {
       "name": "Festplatten und RAID",
       "desc": "Zustand der Festplatten (SMART, Sektoren, Verschleiß, Temperatur) und der RAIDs: mdadm und ZFS unter Linux, Storage Spaces unter Windows. Linux: smartmontools installieren, siehe Handbuch"
+    },
+    "imagescan": {
+      "name": "Container-Image-Prüfung",
+      "desc": "Schwachstellen und SBOM der lokalen Docker-Images mit Trivy (Linux; trivy muss installiert sein, siehe Handbuch)",
+      "hoursLabel": "Prüfabstand (Stunden)",
+      "hoursHint": "Unveränderte Images werden nach dieser Zeit erneut geprüft (Standard 24); neue oder geänderte innerhalb einer Stunde"
     },
     "adds": {
       "name": "Active Directory",
@@ -1910,6 +1959,7 @@
       "traefik": "Reverse Proxy: Anfragen, Dienste, Server (Metriken im Handbuch einschalten)",
       "caddy": "Reverse Proxy: Anfragen, Upstreams (Option „metrics“ im Handbuch)",
       "diskhealth": "Festplatten: SMART, Verschleiß, Temperatur; RAID/ZFS/Storage Spaces",
+      "imagescan": "Docker-Images: Schwachstellen und SBOM (Trivy)",
       "adds": "Domänencontroller: Replikation, Zeit zum PDC, SYSVOL",
       "windns": "DNS-Server: Zonen antworten, Abfragen und Fehler",
       "windhcp": "DHCP: Belegung der Bereiche, Failover",

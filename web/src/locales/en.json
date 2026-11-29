@@ -252,6 +252,44 @@
         "open": "{{package}}: the vendor has no fix yet",
         "unknown": "{{package}}: no fixed version known"
       }
+    },
+    "images": {
+      "title": "Container images",
+      "hint": "Trivy on the systems scans the local Docker images (module “Container image scanning”): new or changed images within the hour, the others again after the set interval. Ironwatch does not install Trivy.",
+      "scanner": "Scanner",
+      "count": "Images",
+      "reported": "Last report",
+      "images": "Images",
+      "image": "Image",
+      "os": "Base",
+      "vulns": "Vulnerabilities in images",
+      "vulnsShown": "{{shown}} of {{total}} findings",
+      "onlyRunning": "running containers only",
+      "search": "CVE, package or image – Enter",
+      "package": "Package",
+      "fixedIn": "Fixed in",
+      "noFix": "no fix yet",
+      "fixable": "Fixable",
+      "fixableHint": "Vulnerabilities with a fixed version: rebuilding or updating the image helps",
+      "scanned": "Scanned",
+      "notScanned": "not scanned yet",
+      "id": "ID",
+      "running": "running",
+      "stopped": "stopped",
+      "none": "No images on this system.",
+      "allFindings": "All findings on the security page",
+      "sbom_one": "SBOM ({{count}} component)",
+      "sbom_other": "SBOM ({{count}} components)",
+      "error": {
+        "timeout": "last scan timed out",
+        "failed": "last scan failed"
+      },
+      "status": {
+        "trivy_missing": "Trivy not installed",
+        "trivy_missingHint": "Trivy is not installed on this system, so its images are listed but not scanned. Install it from the Trivy package repository (see manual); the next hourly run picks it up.",
+        "docker_missing": "Docker unreachable",
+        "docker_missingHint": "Docker is not installed or not running on this system; the images of the last report are shown."
+      }
     }
   },
   "components": {
@@ -639,6 +677,10 @@
         "vuln_exploited": {
           "name": "Exploited vulnerability",
           "desc": "A system has a vulnerability from CISA's catalogue of known exploited vulnerabilities (KEV) – needs threat intelligence under Integrations"
+        },
+        "image_vuln": {
+          "name": "Vulnerable container image",
+          "desc": "A running container uses an image with an actively exploited (CISA KEV) or a critical vulnerability that is fixed in a newer version (module “Container image scanning”)"
         },
         "software_eol": {
           "name": "Out of vendor support",
@@ -1305,6 +1347,7 @@
     "container_down": "{{host}}: container {{subject}} is no longer running",
     "security_event": "{{host}}: security event “{{subject}}” (level {{value}})",
     "vuln_exploited": "{{host}}: actively exploited vulnerability {{subject}} (CISA KEV)",
+    "image_vuln": "{{host}}: container image {{subject}} has {{value}} critical or actively exploited vulnerabilities",
     "software_eol": "{{host}}: vendor support for {{subject}} ends in {{value}}",
     "log_one": "{{host}}: {{count}} match for log rule “{{subject}}”",
     "log_other": "{{host}}: {{count}} matches for log rule “{{subject}}”",
@@ -1441,6 +1484,12 @@
     "diskhealth": {
       "name": "Disks and RAID",
       "desc": "Health of the disks (SMART, sectors, wear, temperature) and of RAID: mdadm and ZFS on Linux, Storage Spaces on Windows. Linux: install smartmontools, see manual"
+    },
+    "imagescan": {
+      "name": "Container image scanning",
+      "desc": "Vulnerabilities and SBOM of the local Docker images with Trivy (Linux; trivy must be installed, see manual)",
+      "hoursLabel": "Rescan interval (hours)",
+      "hoursHint": "Unchanged images are scanned again after this time (default 24); new or changed images within the hour"
     },
     "adds": {
       "name": "Active Directory",
@@ -1910,6 +1959,7 @@
       "traefik": "Reverse proxy: requests, services, servers (enable metrics, see manual)",
       "caddy": "Reverse proxy: requests, upstreams (option “metrics”, see manual)",
       "diskhealth": "Disks: SMART, wear, temperature; RAID/ZFS/Storage Spaces",
+      "imagescan": "Docker images: vulnerabilities and SBOM (Trivy)",
       "adds": "Domain controller: replication, time to the PDC, SYSVOL",
       "windns": "DNS server: zones answer, queries and errors",
       "windhcp": "DHCP: scope use, failover",

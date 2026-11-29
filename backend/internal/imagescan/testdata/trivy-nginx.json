@@ -1,0 +1,152 @@
+{
+  "SchemaVersion": 2,
+  "CreatedAt": "2026-11-20T03:14:07.512339871Z",
+  "ArtifactName": "nginx:1.25.3",
+  "ArtifactType": "container_image",
+  "Metadata": {
+    "Size": 191848448,
+    "OS": {
+      "Family": "debian",
+      "Name": "12.4"
+    },
+    "ImageID": "sha256:a8758716bb6aa4d90071160d27028fe4eaee7ce8166221a97d30440c8eac2be6",
+    "DiffIDs": [
+      "sha256:7292cf786aa89399bba5f0b6f6ec8e3dd0c8d3e6a6a6ea4c3b7b2b9b11f0f8f4"
+    ],
+    "RepoTags": [
+      "nginx:1.25.3"
+    ],
+    "RepoDigests": [
+      "nginx@sha256:4c0fdaa8b6341bfdeca5f18f7837462c80cff90527ee35ef185571e1c327beac"
+    ],
+    "ImageConfig": {
+      "architecture": "amd64",
+      "os": "linux"
+    }
+  },
+  "Results": [
+    {
+      "Target": "nginx:1.25.3 (debian 12.4)",
+      "Class": "os-pkgs",
+      "Type": "debian",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2024-6387",
+          "PkgID": "openssh-client@1:9.2p1-2+deb12u1",
+          "PkgName": "openssh-client",
+          "PkgIdentifier": {
+            "PURL": "pkg:deb/debian/openssh-client@9.2p1-2%2Bdeb12u1?arch=amd64&distro=debian-12.4&epoch=1"
+          },
+          "InstalledVersion": "1:9.2p1-2+deb12u1",
+          "FixedVersion": "1:9.2p1-2+deb12u3",
+          "Status": "fixed",
+          "Layer": {
+            "DiffID": "sha256:7292cf786aa89399bba5f0b6f6ec8e3dd0c8d3e6a6a6ea4c3b7b2b9b11f0f8f4"
+          },
+          "SeveritySource": "debian",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2024-6387",
+          "DataSource": {
+            "ID": "debian",
+            "Name": "Debian Security Tracker",
+            "URL": "https://salsa.debian.org/security-tracker-team/security-tracker"
+          },
+          "Title": "openssh: regreSSHion - race condition in SSH allows RCE/DoS",
+          "Severity": "HIGH",
+          "CweIDs": [
+            "CWE-364"
+          ],
+          "VendorSeverity": {
+            "debian": 3,
+            "nvd": 3
+          },
+          "CVSS": {
+            "nvd": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+              "V3Score": 8.1
+            }
+          },
+          "PublishedDate": "2024-07-01T13:15:06.467Z",
+          "LastModifiedDate": "2024-09-30T15:15:09.307Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2023-45853",
+          "PkgID": "zlib1g@1:1.2.13.dfsg-1",
+          "PkgName": "zlib1g",
+          "InstalledVersion": "1:1.2.13.dfsg-1",
+          "Status": "will_not_fix",
+          "SeveritySource": "debian",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2023-45853",
+          "Title": "zlib: integer overflow and resultant heap-based buffer overflow in zipOpenNewFileInZip4_6",
+          "Severity": "CRITICAL",
+          "CVSS": {
+            "nvd": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+              "V3Score": 9.8
+            },
+            "redhat": {
+              "V3Vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:L",
+              "V3Score": 5.3
+            }
+          },
+          "PublishedDate": "2023-10-14T02:15:09.323Z",
+          "LastModifiedDate": "2024-08-01T13:44:58.99Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2024-2511",
+          "PkgID": "libssl3@3.0.11-1~deb12u2",
+          "PkgName": "libssl3",
+          "InstalledVersion": "3.0.11-1~deb12u2",
+          "FixedVersion": "3.0.13-1~deb12u1",
+          "Status": "fixed",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2024-2511",
+          "Title": "openssl: Unbounded memory growth with session handling in TLSv1.3",
+          "Severity": "LOW",
+          "CVSS": {
+            "redhat": {
+              "V3Score": 3.7
+            }
+          },
+          "PublishedDate": "2024-04-08T14:15:07.66Z"
+        },
+        {
+          "VulnerabilityID": "TEMP-0841856-B18BAF",
+          "PkgID": "bash@5.2.15-2+b2",
+          "PkgName": "bash",
+          "InstalledVersion": "5.2.15-2+b2",
+          "Status": "affected",
+          "SeveritySource": "debian",
+          "PrimaryURL": "https://security-tracker.debian.org/tracker/TEMP-0841856-B18BAF",
+          "Title": "[Privilege escalation possible to other user than root]",
+          "Severity": "UNKNOWN"
+        }
+      ]
+    },
+    {
+      "Target": "usr/local/bin/healthcheck",
+      "Class": "lang-pkgs",
+      "Type": "gobinary",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "GHSA-qppj-fm5r-hxr3",
+          "PkgID": "golang.org/x/net@v0.17.0",
+          "PkgName": "golang.org/x/net",
+          "PkgPath": "usr/local/bin/healthcheck",
+          "InstalledVersion": "v0.17.0",
+          "FixedVersion": "0.23.0",
+          "Status": "fixed",
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://github.com/advisories/GHSA-qppj-fm5r-hxr3",
+          "Title": "HTTP/2 CONTINUATION flood in net/http",
+          "Severity": "MEDIUM",
+          "CVSS": {
+            "ghsa": {
+              "V3Vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L",
+              "V3Score": 5.3
+            }
+          },
+          "PublishedDate": "2024-04-03T21:30:39Z"
+        }
+      ]
+    }
+  ]
+}

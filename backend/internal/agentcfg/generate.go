@@ -66,7 +66,31 @@ const (
 	ModWinDNS  = "windns"
 	ModWinDHCP = "windhcp"
 	ModHyperV  = "hyperv"
+	// ModImageScan scans the local Docker images with Trivy for known vulnerabilities and records their software
+	// bill of materials (Linux only). The root helper "image-scan" of the installer runs only while the configuration
+	// names the module (ImageScanMarker) and only if trivy is installed on the system; Ironwatch never installs it.
+	ModImageScan = "imagescan"
 )
+
+// ImageScanMarker starts the comment line of the configuration that switches on the image scan helper
+// ("// ironwatch-imagescan: 24h" – unchanged images are scanned again after this many hours).
+const ImageScanMarker = "// ironwatch-imagescan:"
+
+// Rescan interval of unchanged images (Module.ScanHours): default and bounds. New or changed images (another
+// image ID) are scanned within the hour regardless.
+const (
+	DefaultScanHours = 24
+	MinScanHours     = 1
+	MaxScanHours     = 24 * 7
+)
+
+// ScanHoursOrDefault returns the rescan interval of an image scan module (the default if unset or out of bounds).
+func (m Module) ScanHoursOrDefault() int {
+	if m.ScanHours < MinScanHours || m.ScanHours > MaxScanHours {
+		return DefaultScanHours
+	}
+	return m.ScanHours
+}
 
 // ServerRolesDir is where the scheduled task "Ironwatch server roles" writes its values (Windows).
 const ServerRolesDir = "C:/ProgramData/Ironwatch/roles"
@@ -89,7 +113,7 @@ var DiskHealthDir = map[string]string{
 
 // ModuleTypes lists all module types (UI order).
 var ModuleTypes = []string{ModLogFiles, ModIIS, ModMSSQL, ModMySQL, ModPostgres, ModRedis, ModMongoDB, ModPrometheus, ModDocker, ModApache, ModNginx,
-	ModHAProxy, ModTraefik, ModCaddy, ModDiskHealth, ModADDS, ModWinDNS, ModWinDHCP, ModHyperV}
+	ModHAProxy, ModTraefik, ModCaddy, ModDiskHealth, ModImageScan, ModADDS, ModWinDNS, ModWinDHCP, ModHyperV}
 
 // DefaultProxyMetricsURL is where each reverse proxy serves its metrics when set up as in the manual:
 // HAProxy on its own stats frontend, Traefik on its "traefik" entry point, Caddy on its admin endpoint.
@@ -125,11 +149,13 @@ func OptionalSecret(typ string) bool { return IsWebServer(typ) || IsProxy(typ) }
 
 // Module is one monitoring module; Secret holds its decrypted credentials.
 type Module struct {
-	Key    string            `json:"key"`
-	Type   string            `json:"type"`
-	Label  string            `json:"label,omitempty"`
-	Paths  []string          `json:"paths,omitempty"`
-	Secret map[string]string `json:"-"`
+	Key   string   `json:"key"`
+	Type  string   `json:"type"`
+	Label string   `json:"label,omitempty"`
+	Paths []string `json:"paths,omitempty"`
+	// ScanHours: rescan interval of unchanged images (ModImageScan; 0 = DefaultScanHours)
+	ScanHours int               `json:"scanHours,omitempty"`
+	Secret    map[string]string `json:"-"`
 }
 
 // NeedsSecret reports whether a module type requires a connection string.
@@ -400,6 +426,7 @@ func writeServer(b *strings.Builder, t Target) {
 	var logPaths []string
 	webPaths := map[string]string{} // path → web server (its lines carry the webserver label)
 	hasIIS, hasDocker, hasDisks := false, false, false
+	scanHours := 0     // image scan module: rescan interval (0 = not assigned)
 	var roles []string // Windows server roles, in the order of ModuleTypes
 	for _, typ := range ModuleTypes {
 		if IsServerRole(typ) && slices.ContainsFunc(t.Modules, func(m Module) bool { return m.Type == typ }) {
@@ -416,6 +443,8 @@ func writeServer(b *strings.Builder, t Target) {
 			hasDocker = true
 		case ModDiskHealth:
 			hasDisks = true
+		case ModImageScan:
+			scanHours = m.ScanHoursOrDefault()
 		case ModApache, ModNginx:
 			for _, p := range m.Paths {
 				if _, dup := webPaths[p]; !dup {
@@ -529,6 +558,10 @@ loki.source.journal "journal" {
 		logPaths = append([]string{"/var/log/*.log"}, logPaths...)
 		if hasDocker {
 			b.WriteString(dockerConfig)
+		}
+		if scanHours > 0 {
+			// read by the root helper ironwatch-image-scan.timer (Trivy), which reports to Ironwatch directly
+			fmt.Fprintf(b, "%s %dh\n\n", ImageScanMarker, scanHours)
 		}
 		if t.Container {
 			b.WriteString(containerCPUConfig)

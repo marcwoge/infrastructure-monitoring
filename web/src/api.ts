@@ -133,6 +133,45 @@ export type SecVuln = {
   /** fixed version per package from Wazuh's vulnerability feed (all platforms) */
   remedy?: Remedy[];
 };
+/** Container image scanning (Trivy on the agents): state of a system's helper. */
+export type ImageScanStatus = "ok" | "trivy_missing" | "docker_missing";
+export type ImageHost = { tenant: string; host: string; hostId?: number; status: ImageScanStatus; trivyVersion?: string; reportedAt: string; images: number };
+export type ContainerImage = {
+  id: number;
+  tenant: string;
+  host: string;
+  hostId?: number;
+  imageId: string;
+  tags: string[];
+  digests: string[];
+  containers: { name: string; running: boolean }[];
+  running: boolean;
+  lastSeen: string;
+  scannedAt: string | null;
+  scanError?: "timeout" | "failed";
+  os?: string;
+  trivyVersion?: string;
+  sbomComponents: number;
+  hasSbom: boolean;
+  vulns: Partial<Record<VulnSeverity, number>>;
+  /** vulnerabilities with a fixed version */
+  fixable: number;
+};
+/** One vulnerability of one image, with the same intel as the security module's findings. */
+export type ImageVuln = {
+  id: string;
+  package: string;
+  installed: string;
+  fixed?: string;
+  severity: VulnSeverity;
+  score: number;
+  title?: string;
+  reference?: string;
+  published?: string;
+  image: ContainerImage;
+  intel?: ThreatIntelInfo;
+};
+export const imageSbomURL = (id: number) => url(`/api/v1/security/images/${id}/sbom`);
 export type HostSecurity = {
   available: boolean;
   agent?: { id: string; name: string; status: string; version: string; os: string; lastKeepAlive: string } | null;
@@ -379,7 +418,7 @@ export type Suggestion = {
   needsDsn?: boolean;
 };
 
-export type ModuleType = "logfiles" | "iis" | "mssql" | "mysql" | "postgres" | "redis" | "mongodb" | "prometheus" | "apache" | "nginx" | "haproxy" | "traefik" | "caddy" | "diskhealth" | "adds" | "windns" | "windhcp" | "hyperv";
+export type ModuleType = "logfiles" | "iis" | "mssql" | "mysql" | "postgres" | "redis" | "mongodb" | "prometheus" | "apache" | "nginx" | "haproxy" | "traefik" | "caddy" | "diskhealth" | "imagescan" | "adds" | "windns" | "windhcp" | "hyperv";
 
 /** Web server and reverse proxy types (agent modules) shown on the web server tab. */
 export type WebServerType = "apache" | "nginx" | "haproxy" | "traefik" | "caddy" | "diskhealth";
@@ -389,6 +428,8 @@ export type ProfileModule = {
   type: ModuleType;
   label?: string;
   paths?: string[];
+  /** imagescan: rescan interval of unchanged images in hours (default 24) */
+  scanHours?: number;
   hasSecret?: boolean;
   secret?: { dsn: string };
 };
@@ -1048,6 +1089,10 @@ export const api = {
   securityVulns: (p: { host?: string; severity?: string; q?: string; exploited?: string; sort?: string }) =>
     get<{ vulnerabilities: SecVuln[]; total: number; intel?: ThreatIntelStatus }>(`/api/v1/security/vulnerabilities${query(p)}`),
   hostSecurity: (id: number) => get<HostSecurity>(`/api/v1/hosts/${id}/security`),
+  images: () => get<{ hosts: ImageHost[]; images: ContainerImage[] }>("/api/v1/security/images"),
+  imageVulns: (p: { tenant?: string; host?: string; severity?: string; q?: string; exploited?: string; running?: string; sort?: string }) =>
+    get<{ vulnerabilities: ImageVuln[]; total: number; intel?: ThreatIntelStatus }>(`/api/v1/security/images/vulnerabilities${query(p)}`),
+  hostImages: (id: number) => get<{ status: Omit<ImageHost, "images" | "hostId"> | null; images: ContainerImage[] }>(`/api/v1/hosts/${id}/images`),
   securityLifecycle: (host?: string) =>
     get<{ items: LifecycleItem[]; summary: { eol: number; soon: number } | null; intel?: ThreatIntelStatus }>(`/api/v1/security/lifecycle${query({ host })}`),
   branding: () => get<Branding>("/api/v1/branding"),

@@ -499,6 +499,73 @@ sudo systemctl start ironwatch-disk-health.service
 sudo cat /var/lib/ironwatch/textfile/disk-health.prom
 ```
 
+### Container image scanning (Trivy)
+
+The module **Container image scanning** checks the local Docker images of a Linux server for known vulnerabilities
+with [Trivy](https://trivy.dev) and keeps a software bill of materials (SBOM, CycloneDX) of each image. The findings
+look like those of the security module – severity, CVSS, KEV and EPSS (with threat intelligence), fixed version –
+plus the image, its tags and digest and the containers using it. It works without the security module (Wazuh).
+
+**Ironwatch does not install Trivy** and downloads nothing onto the server: install it yourself from the Trivy
+package repository (see the [Trivy installation guide](https://trivy.dev/latest/getting-started/installation/)),
+for example on Debian and Ubuntu:
+
+```bash
+sudo apt-get install -y wget gnupg
+wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | gpg --dearmor | sudo tee /usr/share/keyrings/trivy.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb generic main" | sudo tee /etc/apt/sources.list.d/trivy.list
+sudo apt-get update && sudo apt-get install -y trivy
+```
+
+With Docker and `trivy` on the server, the module appears under *Detected – monitor it?*; it can also be added to a
+profile by hand (Linux only). Without Trivy the images are still listed and the page shows **Trivy not installed** –
+there are no error messages in the agent's log.
+
+**How it works:**
+
+- `ironwatch-image-scan.timer` starts `/usr/local/lib/ironwatch/image-scan` every hour (systemd service
+  `ironwatch-image-scan.service`, as root – Trivy reads the images through the Docker socket – with low CPU and I/O
+  priority, at most 2 GB of memory before throttling and at most 4 hours per run). It does nothing while the module
+  is not assigned to the server.
+- It reports the local images (image ID, tags, digests) and the containers created from them to Ironwatch, which
+  answers which images to scan: new or changed images (another image ID) at once, the others again after the
+  **rescan interval** (default 24 hours, 1–168, set in the module) so that newly published vulnerabilities show up.
+  Images of running containers come first; at most 10 images per run.
+- The images are scanned **one after another**, each at most 15 minutes:
+  `trivy image --image-src docker --scanners vuln --list-all-pkgs --format json`. Only local images are read –
+  nothing is pulled from a registry. The SBOM is converted from the same report (`trivy convert --format cyclonedx`),
+  without a second scan. Trivy keeps its vulnerability database in `/var/cache/ironwatch/trivy` and updates it
+  itself (from its usual mirrors; the server needs internet access or a configured mirror, see Trivy's
+  documentation on air-gapped environments).
+- The reports go to Ironwatch with the agent's token and agent key (`POST /agent/images…`). A scan that times out
+  or fails keeps the previous findings and is shown as such; an upload Ironwatch refuses is logged in the journal
+  of `ironwatch-image-scan.service`. An image is asked for again 6 hours later at the earliest. After each run the
+  scan cache is emptied (`trivy clean --scan-cache`, Trivy 0.53 and newer); the vulnerability database stays.
+- Images without a tag and without a container (dangling layers of earlier builds) are left out.
+
+On the page **Security**, the card **Container images** lists the systems with their scanner state, the images with
+their vulnerability counts, the fixable share, the SBOM download (CycloneDX JSON) and the findings – by default those
+of running containers, critical and high, ordered by priority like the security module's (actively exploited first,
+then EPSS, severity, CVSS). A system's detail page shows its images as well.
+
+**Alert rule** **Vulnerable container image** (critical, at once): a running container uses an image with an actively
+exploited vulnerability (CISA KEV, needs threat intelligence) or a critical one that a newer version fixes. Critical
+findings without a fix do not alert – nothing can be done about them but wait. One alert per image; the notification
+lists the CVEs and the containers. It ends 30 minutes after the image was rebuilt, updated or removed.
+
+When the module is removed from the server or the agent is deleted, its images, findings and alerts go too
+(within 5 minutes). Ironwatch only accepts reports for images it asked the server to scan, keeps at most 20,000
+findings per image and SBOMs up to 32 MB.
+
+> Agents installed before this module do not have the service yet: run the install command once more.
+
+**Checking it yourself** (on the server):
+
+```bash
+sudo /usr/local/lib/ironwatch/image-scan inventory
+sudo systemctl start ironwatch-image-scan.service && journalctl -u ironwatch-image-scan.service -n 20
+```
+
 ### Windows server roles (Active Directory, DNS, DHCP, Hyper-V)
 
 Windows servers with these roles get one module each. The agent suggests each under **Detected – monitor it?** as soon
@@ -669,12 +736,15 @@ Alternatively uninstall **Alloy** and **Wazuh Agent** under *Settings → Apps* 
 ### Uninstalling the agent on Linux (Debian, Ubuntu)
 
 ```bash
-sudo systemctl disable --now alloy ironwatch-module.timer ironwatch-disk-health.timer wazuh-agent 2>/dev/null
+sudo systemctl disable --now alloy ironwatch-module.timer ironwatch-disk-health.timer ironwatch-image-scan.timer wazuh-agent 2>/dev/null
 sudo apt-mark unhold alloy wazuh-agent 2>/dev/null
 sudo apt-get purge -y alloy wazuh-agent
 sudo rm -rf /etc/alloy /var/lib/alloy /var/lib/ironwatch /var/ossec
 sudo rm -rf /etc/systemd/system/alloy.service.d /usr/local/lib/ironwatch
-sudo rm -f /etc/systemd/system/ironwatch-module.service /etc/systemd/system/ironwatch-module.timer \n  /etc/systemd/system/ironwatch-disk-health.service /etc/systemd/system/ironwatch-disk-health.timer
+sudo rm -f /etc/systemd/system/ironwatch-module.service /etc/systemd/system/ironwatch-module.timer \
+  /etc/systemd/system/ironwatch-disk-health.service /etc/systemd/system/ironwatch-disk-health.timer \
+  /etc/systemd/system/ironwatch-image-scan.service /etc/systemd/system/ironwatch-image-scan.timer
+sudo rm -rf /var/cache/ironwatch
 sudo rm -f /etc/systemd/system/containerd.service.d/ironwatch.conf && sudo systemctl daemon-reload
 sudo rm -f /etc/apt/sources.list.d/grafana.list /etc/apt/sources.list.d/wazuh.list \
   /etc/apt/keyrings/grafana.gpg /etc/apt/keyrings/wazuh.gpg

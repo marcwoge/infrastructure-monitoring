@@ -356,6 +356,9 @@ func (s *Service) modulesFor(ctx context.Context, a store.Agent) ([]Module, erro
 			if (m.Type == ModIIS || IsServerRole(m.Type)) && a.OS != "windows" {
 				continue
 			}
+			if m.Type == ModImageScan && a.OS == "windows" {
+				continue
+			}
 			m.Secret = secrets[m.Key]
 			if NeedsSecret(m.Type) && m.Secret["dsn"] == "" {
 				continue

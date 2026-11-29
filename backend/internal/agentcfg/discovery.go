@@ -41,6 +41,8 @@ var Services = []DetectedService{
 	{Key: "caddy", Module: ModCaddy, OS: "linux"},
 	// disks and RAID: smartctl, software RAID arrays or ZFS pools (Linux), physical disks or Storage Spaces (Windows)
 	{Key: "disks", Module: ModDiskHealth},
+	// container image scanning: trivy installed next to Docker (Ironwatch never installs it)
+	{Key: "trivy", Module: ModImageScan, OS: "linux"},
 	// Windows server roles: reported when the role's service exists (NTDS, DNS, DHCPServer, vmms)
 	{Key: "adds", Module: ModADDS, OS: "windows"},
 	{Key: "windns", Module: ModWinDNS, OS: "windows"},

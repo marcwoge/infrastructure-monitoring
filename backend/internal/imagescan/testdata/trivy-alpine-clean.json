@@ -1,0 +1,26 @@
+{
+  "SchemaVersion": 2,
+  "CreatedAt": "2026-11-20T03:16:41.08821733Z",
+  "ArtifactName": "registry.example.org/tools/backup:3.2",
+  "ArtifactType": "container_image",
+  "Metadata": {
+    "OS": {
+      "Family": "alpine",
+      "Name": "3.22.2"
+    },
+    "ImageID": "sha256:0f5e2b3c4d1a6978e8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a3928170f6e5d4c3b2",
+    "RepoTags": [
+      "registry.example.org/tools/backup:3.2"
+    ],
+    "RepoDigests": [
+      "registry.example.org/tools/backup@sha256:9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a3928170f6e5d4c3b2a1f0e9d8c7b6a5f"
+    ]
+  },
+  "Results": [
+    {
+      "Target": "registry.example.org/tools/backup:3.2 (alpine 3.22.2)",
+      "Class": "os-pkgs",
+      "Type": "alpine"
+    }
+  ]
+}

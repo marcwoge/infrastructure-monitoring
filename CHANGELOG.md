@@ -51,10 +51,27 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   version shows the badge *Update to … available* and the new alert rule *Extension update available* (warning)
   notifies the administrators' channels once per new version – no repeats on later checks or while the catalog is
   unreachable or blocked. The check result is shared through the database, so several core instances agree.
+- Agent module **Container image scanning** (#21): Linux servers with Docker scan their local images with the
+  [Trivy](https://trivy.dev) installed on the system – Ironwatch never installs or downloads it. A root service
+  (`ironwatch-image-scan.timer`, hourly) reports the images and the containers using them; Ironwatch asks for new or
+  changed images (another image ID) at once and for unchanged ones again after the rescan interval (default 24 hours,
+  set in the module). Scans run one after another, at most 15 minutes each and 10 per run, only on local images
+  (`--image-src docker`), with low priority; the CycloneDX SBOM is converted from the same report. Without Trivy the
+  images are still listed and the UI says *Trivy not installed*, without errors in the log. Findings look like those
+  of the security module – severity, CVSS, KEV/EPSS priority, fixed version – plus image, tags, digest and containers:
+  in the new card **Container images** on the security page (also without Wazuh, with SBOM download) and on the
+  system page. New alert rule **Vulnerable container image**: a running container uses an image with an actively
+  exploited (CISA KEV) or a critical, fixable vulnerability. Threat intelligence now also loads EPSS scores for the
+  CVEs found in images. See [Connecting → Container image scanning](docs/en/connecting.md#container-image-scanning-trivy).
 
 ### Changed
 
 - The *Dashboards* menu is always shown (own dashboards); the dashboards of extensions are listed there as before.
+
+### Upgrade notes
+
+- The image scan service comes with the agent installer: to use the module on servers installed earlier, run the
+  install command once more. Database migration `0037` adds the tables for images and their findings.
 
 ## [0.1.34] - 2026-11-28
 

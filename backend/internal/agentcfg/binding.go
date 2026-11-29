@@ -93,6 +93,9 @@ func (s *Service) authorize(ctx context.Context, r *http.Request, c caller, id, 
 		return nil, err
 	}
 	if !b.Bound {
+		if !register && kind == KindServer {
+			return nil, &Denied{"unknown_agent", "unknown agent – it registers itself on its first configuration fetch"}
+		}
 		if !register {
 			return nil, &Denied{"unknown_collector", "start the collector first – it registers itself"}
 		}
@@ -222,6 +225,53 @@ func (s *Service) AuthorizeCollector(r *http.Request, id string) (tenant string,
 		return "", err
 	}
 	return c.tenant, nil
+}
+
+// AuthorizeServer checks a request of a server agent's helper (e.g. the image scan helper): the token must be a
+// server token of a tenant and the agent ID already bound to the presenting installation (its agent key). It
+// returns the tenant.
+func (s *Service) AuthorizeServer(r *http.Request, id string) (tenant string, err error) {
+	if !agentID.MatchString(id) {
+		return "", &Denied{"bad_id", "id must be a host name"}
+	}
+	c, err := s.identify(r)
+	if err != nil {
+		return "", err
+	}
+	if c.central {
+		return "", ErrUnauthorized
+	}
+	if _, err := s.authorize(r.Context(), r, c, id, KindServer, false); err != nil {
+		s.denied(r, c, id, err)
+		return "", err
+	}
+	return c.tenant, nil
+}
+
+// ImageScanHours returns the rescan interval of the image scan module assigned to a server agent (ok = false if
+// none is assigned).
+func (s *Service) ImageScanHours(ctx context.Context, tenant, id string) (hours int, ok bool, err error) {
+	a, err := s.st.AgentByName(ctx, tenant, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	if a.Kind != KindServer || a.OS != "linux" {
+		return 0, false, nil
+	}
+	mods, err := s.modulesFor(ctx, a)
+	if err != nil {
+		return 0, false, err
+	}
+	for _, m := range mods {
+		if m.Type == ModImageScan {
+			hours = max(hours, m.ScanHoursOrDefault())
+			ok = true
+		}
+	}
+	return hours, ok, nil
 }
 
 func (s *Service) denied(r *http.Request, c caller, id string, err error) {

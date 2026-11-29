@@ -127,6 +127,8 @@ listening() { ss -Hltn 2>/dev/null | awk -v p="$1" '$4 ~ ("[:.]" p "$") { f = 1 
 if [ -S /var/run/docker.sock ]; then
   add docker
   id -nG alloy 2>/dev/null | grep -qw docker && add docker-access
+  # container image scanning (module "Container image scanning") with the trivy installed here
+  command -v trivy >/dev/null 2>&1 && add trivy
 fi
 listening 5432 && add postgres
 listening 3306 && add mysql
@@ -424,6 +426,132 @@ case "${1:-}" in
 esac
 EOF
 chmod 0755 /usr/local/lib/ironwatch/disk-health
+# Module "Container image scanning": Trivy reads the images through the Docker socket (root). A root service reports
+# the local images every hour and scans the ones Ironwatch asks for - new or changed images, and the others once per
+# rescan interval - one after another with the trivy installed on this system. trivy is never installed by Ironwatch.
+cat > /usr/local/lib/ironwatch/image-scan <<'EOF'
+#!/bin/sh
+# Ironwatch agent, module "Container image scanning": reports the local Docker images and the containers using them
+# to Ironwatch, scans the images Ironwatch asks for with trivy (vulnerabilities, and the SBOM as CycloneDX) and sends
+# the reports. Runs every hour (ironwatch-image-scan.timer), but does nothing while the module is not assigned.
+# Without trivy only the image list is sent, and Ironwatch shows that trivy is missing.
+#   image-scan              report, scan and send
+#   image-scan inventory    print the image list as it is sent
+set -u
+umask 077
+dir="${IMAGE_SCAN_DIR:-/etc/alloy}"
+module="$dir/ironwatch-module.alloy"
+cache=/var/cache/ironwatch/trivy
+per_image=900   # seconds per image
+to=""
+command -v timeout >/dev/null 2>&1 && to="timeout"
+
+docker_ok() { command -v docker >/dev/null 2>&1 && ${to:+$to 30} docker info >/dev/null 2>&1; }
+
+# the image list (format: see Ironwatch, package imagescan)
+inventory() {
+  if ! docker_ok; then
+    echo "status docker_missing"
+    return 0
+  fi
+  if command -v trivy >/dev/null 2>&1; then
+    echo "status ok"
+    trivy --version 2>/dev/null | sed -n 's/^Version: *\([0-9][0-9A-Za-z.+_-]*\).*/trivy \1/p' | head -n 1
+  else
+    echo "status trivy_missing"
+  fi
+  docker image ls -q --no-trunc 2>/dev/null | sort -u | while read -r id; do
+    docker image inspect --format '{{.Id}} {{if .RepoTags}}{{join .RepoTags ","}}{{else}}-{{end}} {{if .RepoDigests}}{{join .RepoDigests ","}}{{else}}-{{end}}' "$id" 2>/dev/null |
+      sed 's/^/image /'
+  done
+  docker ps -aq --no-trunc 2>/dev/null | while read -r c; do
+    docker inspect --format '{{.Name}} {{.Image}} {{.State.Running}}' "$c" 2>/dev/null | sed 's/^/container /'
+  done
+}
+
+# post PATH QUERY FILE TYPE: send FILE ("" = no body), gzip-compressed if possible; prints the HTTP status
+post() {
+  set -- "$1" "$2" "$3" "$4"
+  if [ -z "$3" ]; then
+    set -- "$1" "$2" "$tmp/empty" "$4"
+    : > "$tmp/empty"
+  fi
+  enc=""
+  if command -v gzip >/dev/null 2>&1 && gzip -c "$3" > "$3.gz" 2>/dev/null; then
+    set -- "$1" "$2" "$3.gz" "$4"
+    enc="Content-Encoding: gzip"
+  fi
+  curl -sS --max-time 900 -o "$tmp/response" -w '%{http_code}' -H @"$dir/ironwatch-auth" -H @"$dir/ironwatch-agent-key" \
+    -H "X-Requested-With: ironwatch" -H "Content-Type: $4" ${enc:+-H "$enc"} --data-binary @"$3" \
+    "$base$1?id=$host$2" 2>/dev/null
+}
+
+# send PATH QUERY FILE TYPE: post, and say so in the journal if Ironwatch did not take it
+send() {
+  code=$(post "$@")
+  case $code in
+    2??) return 0 ;;
+  esac
+  echo "Ironwatch did not accept $1 for ${2#&image=} (HTTP $code): $(head -c 300 "$tmp/response" 2>/dev/null)" >&2
+  return 1
+}
+
+run() {
+  # nothing to do while the module is not assigned (its configuration carries the marker)
+  grep -qs 'ironwatch-imagescan:' "$module" || return 0
+  base=$(sed 's#/agent/module.*##' "$dir/ironwatch-module-url")
+  host=$(uname -n)
+  tmp=$(mktemp -d) || return 1
+  trap 'rm -rf "$tmp"' EXIT
+  inventory > "$tmp/inventory"
+  code=$(post /agent/images "" "$tmp/inventory" text/plain)
+  if [ "$code" != 200 ]; then
+    # 409: the module was just removed; other errors are reported once per run
+    [ "$code" = 409 ] || echo "Ironwatch did not accept the image list (HTTP $code): $(head -c 300 "$tmp/response" 2>/dev/null)" >&2
+    return 0
+  fi
+  sed -n 's/^scan \(sha256:[0-9a-f]\{64\}\)$/\1/p' "$tmp/response" > "$tmp/scan"
+  [ -s "$tmp/scan" ] || return 0
+  # (URL-encoded: versions like 0.58.1+dev)
+  v=$(sed -n 's/^trivy \([0-9A-Za-z.+_-]*\)$/\1/p' "$tmp/inventory" | sed 's/+/%2B/g')
+  while read -r id; do
+    # by tag where there is one (Ironwatch checks that the report is about this image ID)
+    ref=$(awk -v id="$id" '$1 == "image" && $2 == id && $3 != "-" { split($3, t, ","); print t[1]; exit }' "$tmp/inventory")
+    [ -n "$ref" ] || ref=$id
+    rm -f "$tmp/report.json" "$tmp/sbom.json"
+    # local images only (--image-src docker): never pulled from a registry
+    ${to:+$to $((per_image + 60))} trivy image --quiet --cache-dir "$cache" --image-src docker --scanners vuln --list-all-pkgs \
+      --timeout "${per_image}s" --format json --output "$tmp/report.json" "$ref" < /dev/null > /dev/null 2> "$tmp/trivy.log"
+    rc=$?
+    err=""
+    if [ "$rc" = 124 ] || grep -qs 'deadline exceeded' "$tmp/trivy.log"; then
+      err=timeout
+    elif [ "$rc" != 0 ] || [ ! -s "$tmp/report.json" ]; then
+      err=failed
+    fi
+    if [ -n "$err" ]; then
+      send /agent/images/report "&image=$id&error=$err&trivy=$v" "" application/json
+      continue
+    fi
+    send /agent/images/report "&image=$id&trivy=$v" "$tmp/report.json" application/json || continue
+    # the SBOM comes from the same report (all packages), no second scan
+    if trivy convert --quiet --format cyclonedx --output "$tmp/sbom.json" "$tmp/report.json" < /dev/null > /dev/null 2>&1 &&
+      [ -s "$tmp/sbom.json" ]; then
+      send /agent/images/sbom "&image=$id" "$tmp/sbom.json" application/json
+    fi
+  done < "$tmp/scan"
+  # the layers of scanned images are not needed again before the next scan: keep the cache to the database
+  # (trivy 0.53 and newer; older versions keep their scan cache)
+  trivy clean --cache-dir "$cache" --scan-cache < /dev/null > /dev/null 2>&1 || true
+}
+
+case "${1:-}" in
+  inventory) inventory ;;
+  "") run ;;
+  *) echo "usage: image-scan [inventory]" >&2; exit 2 ;;
+esac
+EOF
+chmod 0755 /usr/local/lib/ironwatch/image-scan
 cat > /etc/systemd/system/ironwatch-module.service <<'EOF'
 [Unit]
 Description=Ironwatch agent: fetch configuration
@@ -474,6 +602,39 @@ AccuracySec=30s
 [Install]
 WantedBy=timers.target
 EOF
+cat > /etc/systemd/system/ironwatch-image-scan.service <<'EOF'
+[Unit]
+Description=Ironwatch agent: container image scanning (Trivy)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/ironwatch/image-scan
+# one scan at a time, in the background: low priority, bounded memory and run time
+Nice=15
+IOSchedulingClass=idle
+CPUWeight=20
+MemoryHigh=2G
+RuntimeMaxSec=4h
+CacheDirectory=ironwatch/trivy
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=read-only
+NoNewPrivileges=yes
+EOF
+cat > /etc/systemd/system/ironwatch-image-scan.timer <<'EOF'
+[Unit]
+Description=Ironwatch agent: container image scanning every hour
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1h
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
+EOF
 cat > /etc/alloy/config.alloy <<'EOF'
 // Ironwatch agent – the configuration is managed centrally in the Ironwatch web UI and fetched by
 // ironwatch-module.timer; Alloy loads the last fetched version, also while Ironwatch is unreachable.
@@ -502,6 +663,7 @@ EOF
 systemctl daemon-reload
 systemctl enable --now ironwatch-module.timer >/dev/null
 systemctl enable --now ironwatch-disk-health.timer >/dev/null
+systemctl enable --now ironwatch-image-scan.timer >/dev/null
 systemctl enable alloy >/dev/null
 systemctl restart alloy
 echo "==> Alloy is running; its configuration comes from ${URL} (checked every minute)"

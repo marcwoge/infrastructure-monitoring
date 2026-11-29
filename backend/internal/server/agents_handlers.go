@@ -138,6 +138,8 @@ type moduleInput struct {
 	Label  string            `json:"label"`
 	Paths  []string          `json:"paths"`
 	Secret map[string]string `json:"secret"`
+	// ScanHours: rescan interval of unchanged images (module imagescan; 0 = default)
+	ScanHours int `json:"scanHours"`
 }
 
 type profileInput struct {
@@ -356,7 +358,15 @@ func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request) {
 			}
 			secrets[m.Key] = map[string]string{"dsn": dsn}
 		}
-		mods = append(mods, agentcfg.Module{Key: m.Key, Type: m.Type, Label: m.Label, Paths: paths})
+		scanHours := 0
+		if m.Type == agentcfg.ModImageScan && m.ScanHours != 0 {
+			if m.ScanHours < agentcfg.MinScanHours || m.ScanHours > agentcfg.MaxScanHours {
+				fieldError(w, field+".scanHours", "1-168 hours")
+				return
+			}
+			scanHours = m.ScanHours
+		}
+		mods = append(mods, agentcfg.Module{Key: m.Key, Type: m.Type, Label: m.Label, Paths: paths, ScanHours: scanHours})
 	}
 
 	modsJSON, _ := json.Marshal(mods)
