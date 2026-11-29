@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -294,6 +295,15 @@ func TestImageVulnRule(t *testing.T) {
 	if f, total, err := e.st.ImageFindings(ctx, store.ImageFindingQuery{Tenants: []string{"other"}}); err != nil || len(f) != 0 || total != 0 {
 		t.Fatalf("other tenant: %d %d %v", len(f), total, err)
 	}
+	// default order: running containers before others of the same severity; by severity: severity and score only
+	crit := store.ImageFindingQuery{Severities: []string{"critical"}}
+	if f, _, err := e.st.ImageFindings(ctx, crit); err != nil || f[0].Image.ImageID != testNginxID || f[1].Image.ImageID != testNginxID {
+		t.Fatalf("priority order: %+v %v", f, err)
+	}
+	crit.BySeverity = true
+	if f, _, err := e.st.ImageFindings(ctx, crit); err != nil || f[0].CVE != "CVE-2024-0001" || f[0].Image.ImageID != testBackupID {
+		t.Fatalf("severity order: %+v %v", f, err)
+	}
 	for _, f := range findings {
 		if f.Image.ImageID != testNginxID {
 			t.Fatalf("stopped container's image listed: %+v", f)
@@ -301,5 +311,47 @@ func TestImageVulnRule(t *testing.T) {
 	}
 	if alerting.Unit(alerting.KindImageVuln) != "" || alerting.ResolveDelay(alerting.KindImageVuln) == 0 {
 		t.Fatal("rule unit or resolve delay")
+	}
+}
+
+// Uploads of the image scan helper get longer deadlines than the server's short read timeout – through the whole
+// middleware chain (the status recorder must let http.ResponseController reach the connection).
+func TestImageUploadDeadline(t *testing.T) {
+	e := newEnv(t)
+	a := e.adminClient()
+	tid := int64(a.expect("POST", "/api/v1/tenants", map[string]string{"slug": "acme", "name": "Acme"}, 201).body["id"].(float64))
+	tok := a.expect("POST", "/api/v1/agent-tokens", map[string]any{"tenantId": tid, "name": "servers"}, 201).body["token"].(string)
+	_, _, hdr := moduleWithHeader(t, e, tok, agentcfg.KeyRequest, "role=server&os=linux&id=docker01")
+	key := hdr.Get(agentcfg.KeyHeader)
+	a.expect("POST", "/api/v1/agent-profiles", map[string]any{"name": "Images", "tenantId": tid, "enabled": true, "os": "linux",
+		"modules": []map[string]any{{"type": "imagescan"}}}, 200)
+
+	// a server with the production timeouts shortened: the body arrives after the read timeout
+	ts := httptest.NewUnstartedServer(e.srv.Handler())
+	ts.Config.ReadTimeout = 300 * time.Millisecond
+	ts.Config.WriteTimeout = 300 * time.Millisecond
+	ts.Start()
+	defer ts.Close()
+
+	inventory := fixtureFile(t, "inventory.txt")
+	pr, pw := io.Pipe()
+	go func() {
+		_, _ = pw.Write(inventory[:20])
+		time.Sleep(900 * time.Millisecond)
+		_, _ = pw.Write(inventory[20:])
+		_ = pw.Close()
+	}()
+	req, _ := http.NewRequest("POST", ts.URL+"/agent/images?id=docker01", pr)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set(agentcfg.KeyHeader, key)
+	req.Header.Set("X-Requested-With", "ironwatch")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("slow upload: %v", err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 200 || !strings.Contains(string(body), "scan "+testNginxID) {
+		t.Fatalf("slow upload: %d %s", res.StatusCode, body)
 	}
 }

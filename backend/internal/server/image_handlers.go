@@ -72,12 +72,22 @@ func (s *Server) imageAgent(w http.ResponseWriter, r *http.Request) (tenant, hos
 	return tenant, host, hours, true
 }
 
-// body reads a request body, gzip-compressed if the helper says so, up to limit bytes (uncompressed). The server's
-// short read timeout is extended: reports of large images take a while on slow links.
-func body(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, error) {
+// extendDeadlines replaces the server's short read and write timeouts for an upload: reports of large images take a
+// while on slow links.
+func extendDeadlines(w http.ResponseWriter) error {
 	rc := http.NewResponseController(w)
-	_ = rc.SetReadDeadline(time.Now().Add(uploadTimeout))
-	_ = rc.SetWriteDeadline(time.Now().Add(uploadTimeout + time.Minute))
+	if err := rc.SetReadDeadline(time.Now().Add(uploadTimeout)); err != nil {
+		return err
+	}
+	return rc.SetWriteDeadline(time.Now().Add(uploadTimeout + time.Minute))
+}
+
+// body reads a request body, gzip-compressed if the helper says so, up to limit bytes (uncompressed), with the
+// upload deadlines.
+func (s *Server) body(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, error) {
+	if err := extendDeadlines(w); err != nil {
+		s.log.Warn("image upload: cannot extend the request deadlines", "path", r.URL.Path, "err", err)
+	}
 	var rd io.Reader = r.Body
 	if strings.EqualFold(r.Header.Get("Content-Encoding"), "gzip") {
 		gz, err := gzip.NewReader(io.LimitReader(r.Body, limit))
@@ -104,7 +114,7 @@ func (s *Server) agentImages(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	b, err := body(w, r, maxInventoryBody)
+	b, err := s.body(w, r, maxInventoryBody)
 	if err != nil {
 		apiError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
@@ -160,7 +170,7 @@ func (s *Server) agentImageReport(w http.ResponseWriter, r *http.Request) {
 	res := store.ImageScanResult{TrivyVersion: trivyVersion(q.Get("trivy"))}
 	switch e := q.Get("error"); e {
 	case "":
-		b, err := body(w, r, maxReportBody)
+		b, err := s.body(w, r, maxReportBody)
 		if err != nil {
 			apiError(w, http.StatusBadRequest, "bad_request", err.Error())
 			return
@@ -249,7 +259,7 @@ func (s *Server) agentImageSBOM(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	b, err := body(w, r, maxSBOMBody)
+	b, err := s.body(w, r, maxSBOMBody)
 	if err != nil {
 		apiError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
@@ -372,20 +382,28 @@ func (s *Server) imageVulnerabilities(w http.ResponseWriter, r *http.Request) {
 			fq.Severities = append(fq.Severities, sev)
 		}
 	}
-	all, err := s.opt.Store.ImageCVEs(ctx)
-	if err != nil {
-		s.internalError(w, err)
-		return
+	byPriority := q.Get("sort") != "severity"
+	fq.BySeverity = !byPriority
+	exploitedOnly := q.Get("exploited") == "1"
+	// the exploited CVEs are only needed for the filter or the priority order, and only with KEV data loaded
+	if (byPriority || exploitedOnly) && s.opt.ThreatIntel.Status().KEVCount > 0 {
+		all, err := s.opt.Store.ImageCVEs(ctx)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		kev := s.opt.ThreatIntel.Exploited(all)
+		if byPriority {
+			fq.KEV = kev // exploited first, in the database (before the limit)
+		}
+		if exploitedOnly {
+			fq.CVEs = kev
+		}
 	}
-	kev := s.opt.ThreatIntel.Exploited(all)
-	if kev == nil {
-		kev = []string{}
-	}
-	if q.Get("sort") != "severity" {
-		fq.KEV = kev // exploited first, in the database (before the limit)
-	}
-	if q.Get("exploited") == "1" {
-		fq.CVEs = kev
+	if exploitedOnly {
+		if fq.CVEs == nil {
+			fq.CVEs = []string{} // no catalogue loaded: nothing is known to be exploited
+		}
 		fq.Severities = nil // exploited vulnerabilities whatever their CVSS severity
 	}
 	list, total, err := s.opt.Store.ImageFindings(ctx, fq)
@@ -404,7 +422,7 @@ func (s *Server) imageVulnerabilities(w http.ResponseWriter, r *http.Request) {
 		out = append(out, imageFindingRow{ImageVuln: f.ImageVuln, Intel: s.opt.ThreatIntel.Lookup(f.CVE),
 			Image: imageView{ContainerImage: f.Image, HostID: ids[f.Image.Tenant+"|"+strings.ToLower(f.Image.Host)]}})
 	}
-	if q.Get("sort") != "severity" {
+	if byPriority {
 		// EPSS is not in the database: order the page (already exploited first, running, severity) by it too
 		sort.SliceStable(out, func(i, j int) bool { return imagePriorityLess(out[i], out[j]) })
 	}

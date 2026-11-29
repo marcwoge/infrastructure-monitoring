@@ -338,7 +338,9 @@ type ImageFindingQuery struct {
 	// version are selected.
 	KEV      []string
 	Alerting bool
-	Limit    int
+	// BySeverity orders by severity and score only (default: exploited, then running containers, then severity)
+	BySeverity bool
+	Limit      int
 }
 
 // ImageFindings lists vulnerabilities of images – exploited ones (KEV) first, then those of running containers, then
@@ -362,11 +364,11 @@ func (s *Store) ImageFindings(ctx context.Context, q ImageFindingQuery) ([]Image
 			AND (NOT $6 OR i.running)
 			AND ($8::text[] IS NULL OR i.tenant = ANY($8))
 			AND (NOT $9 OR (v.severity = 'critical' AND v.fixed <> '') OR v.cve = ANY($10::text[]))
-		ORDER BY v.cve = ANY($10::text[]) DESC, i.running DESC,
+		ORDER BY v.cve = ANY($10::text[]) DESC, (NOT $11 AND i.running) DESC,
 			CASE v.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
 			v.score DESC, v.cve, i.tenant, i.host, i.image_id, v.pkg
 		LIMIT $7`, q.Tenant, q.Host, nonNilStrings(q.Severities), q.CVEs, q.Text, q.RunningOnly, q.Limit, q.Tenants,
-		q.Alerting, nonNilStrings(q.KEV))
+		q.Alerting, nonNilStrings(q.KEV), q.BySeverity)
 	if err != nil {
 		return nil, 0, err
 	}
