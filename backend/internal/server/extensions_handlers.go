@@ -40,6 +40,10 @@ type ExtensionSettings struct {
 	// AllowedTargets are exceptions from the network guard ("host:port", "host" or a CIDR range),
 	// e.g. the vSphere exporter that runs inside the stack.
 	AllowedTargets []string `json:"allowedTargets"`
+	// TrustedKeys are the publisher keys (Ed25519) accepted for signatures of the catalog (index.json.sig).
+	TrustedKeys []catalog.TrustedKey `json:"trustedKeys"`
+	// RequireSignature: packages are installed and updated from the catalog only with a valid signature.
+	RequireSignature bool `json:"requireSignature"`
 }
 
 // DefaultAllowedTargets: the exporter of the bundled package "VMware vSphere" (compose profile vsphere).
@@ -69,6 +73,7 @@ func DefaultExtensionSettings() ExtensionSettings {
 		CatalogURL:     defaultCatalogBase + ref + "/extensions/index.json",
 		BrowseURL:      defaultBrowseBase + ref + "/extensions",
 		AllowedTargets: append([]string(nil), DefaultAllowedTargets...),
+		TrustedKeys:    []catalog.TrustedKey{},
 	}
 }
 
@@ -103,30 +108,35 @@ func (s *Server) extensionsAvailable(w http.ResponseWriter) bool {
 
 // extensionView is an installed package as shown in the settings.
 type extensionView struct {
-	ID          string               `json:"id"`
-	Version     string               `json:"version"`
-	Source      string               `json:"source"`
-	Enabled     bool                 `json:"enabled"`
-	InstalledAt time.Time            `json:"installedAt"`
-	UpdatedAt   time.Time            `json:"updatedAt"`
-	Error       string               `json:"error,omitempty"`
-	Name        extensions.Text      `json:"name"`
-	Description extensions.Text      `json:"description,omitempty"`
-	Author      string               `json:"author,omitempty"`
-	License     string               `json:"license,omitempty"`
-	Homepage    string               `json:"homepage,omitempty"`
-	Category    string               `json:"category,omitempty"`
-	Icon        string               `json:"icon,omitempty"`
-	Class       string               `json:"class,omitempty"`
-	Settings    []extensions.Setting `json:"settings"`
-	Alerts      []extensionAlertView `json:"alerts"`
-	Dashboards  []extensionDashRef   `json:"dashboards"`
-	Interval    int                  `json:"intervalSeconds,omitempty"`
-	Instances   int                  `json:"instances"`
-	SNMP        bool                 `json:"snmp,omitempty"`
-	NUT         bool                 `json:"nut,omitempty"`
-	Modbus      bool                 `json:"modbus,omitempty"`
-	SyslogRules int                  `json:"syslogRules,omitempty"`
+	ID          string    `json:"id"`
+	Version     string    `json:"version"`
+	Source      string    `json:"source"`
+	Enabled     bool      `json:"enabled"`
+	InstalledAt time.Time `json:"installedAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+	Error       string    `json:"error,omitempty"`
+	// Signature of the catalog when the package was installed from it ("" = uploaded), see catalog.Status*.
+	Signature string `json:"signature,omitempty"`
+	Publisher string `json:"publisher,omitempty"`
+	// AvailableVersion: the catalog offers this newer version.
+	AvailableVersion string               `json:"availableVersion,omitempty"`
+	Name             extensions.Text      `json:"name"`
+	Description      extensions.Text      `json:"description,omitempty"`
+	Author           string               `json:"author,omitempty"`
+	License          string               `json:"license,omitempty"`
+	Homepage         string               `json:"homepage,omitempty"`
+	Category         string               `json:"category,omitempty"`
+	Icon             string               `json:"icon,omitempty"`
+	Class            string               `json:"class,omitempty"`
+	Settings         []extensions.Setting `json:"settings"`
+	Alerts           []extensionAlertView `json:"alerts"`
+	Dashboards       []extensionDashRef   `json:"dashboards"`
+	Interval         int                  `json:"intervalSeconds,omitempty"`
+	Instances        int                  `json:"instances"`
+	SNMP             bool                 `json:"snmp,omitempty"`
+	NUT              bool                 `json:"nut,omitempty"`
+	Modbus           bool                 `json:"modbus,omitempty"`
+	SyslogRules      int                  `json:"syslogRules,omitempty"`
 	// Network: hosts the package contacts and whether it switches off TLS certificate checks.
 	Network extensions.Network `json:"network"`
 }
@@ -144,7 +154,7 @@ type extensionDashRef struct {
 func viewOf(i *extensions.Installed, instances int) extensionView {
 	v := extensionView{
 		ID: i.ID, Version: i.Version, Source: i.Source, Enabled: i.Enabled, InstalledAt: i.InstalledAt, UpdatedAt: i.UpdatedAt,
-		Error: i.Error, Instances: instances, Settings: []extensions.Setting{}, Alerts: []extensionAlertView{}, Dashboards: []extensionDashRef{},
+		Error: i.Error, Signature: i.Signature, Publisher: i.Publisher, Instances: instances, Settings: []extensions.Setting{}, Alerts: []extensionAlertView{}, Dashboards: []extensionDashRef{},
 		Name: extensions.Text{"en": i.ID},
 	}
 	m := i.Manifest
@@ -184,11 +194,14 @@ func (s *Server) listExtensions(w http.ResponseWriter, r *http.Request) {
 	for _, i := range insts {
 		count[i.ExtensionID]++
 	}
+	settings := s.extensionSettings(r.Context())
+	updates := s.availableUpdates(r.Context(), settings)
 	out := []extensionView{}
 	for _, i := range s.opt.Extensions.List() {
-		out = append(out, viewOf(i, count[i.ID]))
+		v := viewOf(i, count[i.ID])
+		v.AvailableVersion = updates[i.ID]
+		out = append(out, v)
 	}
-	settings := s.extensionSettings(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{"extensions": out, "settings": settings, "formatVersion": extensions.FormatVersion})
 }
 
@@ -202,7 +215,7 @@ func (s *Server) installExtension(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, "bad_request", "")
 		return
 	}
-	s.installPackage(w, r, data, "upload")
+	s.installPackage(w, r, data, store.ExtensionRecord{Source: "upload"})
 }
 
 // previewExtension checks an uploaded manifest without installing it: the web UI shows the
@@ -216,7 +229,7 @@ func (s *Server) previewExtension(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, "bad_request", "")
 		return
 	}
-	s.previewPackage(w, data, "upload")
+	s.previewPackage(w, data, store.ExtensionRecord{Source: "upload"})
 }
 
 // packagePreview is a package as it would be installed.
@@ -228,15 +241,16 @@ type packagePreview struct {
 	PreviousVersion string `json:"previousVersion,omitempty"`
 }
 
-func (s *Server) previewPackage(w http.ResponseWriter, data []byte, source string) {
+func (s *Server) previewPackage(w http.ResponseWriter, data []byte, origin store.ExtensionRecord) {
 	man, ok := parsePackage(w, data)
 	if !ok {
 		return
 	}
 	sum := sha256.Sum256(data)
 	p := packagePreview{
-		extensionView: viewOf(&extensions.Installed{ExtensionRecord: store.ExtensionRecord{ID: man.ID, Version: man.Version, Source: source}, Manifest: man}, 0),
-		SHA256:        hex.EncodeToString(sum[:]),
+		extensionView: viewOf(&extensions.Installed{ExtensionRecord: store.ExtensionRecord{ID: man.ID, Version: man.Version, Source: origin.Source,
+			Signature: origin.Signature, Publisher: origin.Publisher}, Manifest: man}, 0),
+		SHA256: hex.EncodeToString(sum[:]),
 	}
 	if prev, ok := s.opt.Extensions.Get(man.ID); ok {
 		p.PreviousVersion = prev.Version
@@ -259,13 +273,16 @@ func parsePackage(w http.ResponseWriter, data []byte) (*extensions.Manifest, boo
 	return man, true
 }
 
-func (s *Server) installPackage(w http.ResponseWriter, r *http.Request, data []byte, source string) {
+// installPackage installs a manifest; origin carries source, signature and publisher of the record.
+func (s *Server) installPackage(w http.ResponseWriter, r *http.Request, data []byte, origin store.ExtensionRecord) {
 	man, ok := parsePackage(w, data)
 	if !ok {
 		return
 	}
 	previous, existed := s.opt.Extensions.Get(man.ID)
-	rec := store.ExtensionRecord{ID: man.ID, Version: man.Version, Manifest: string(data), Source: source}
+	rec := origin
+	rec.ID, rec.Version, rec.Manifest = man.ID, man.Version, string(data)
+	source := rec.Source
 	if err := s.opt.Store.SaveExtension(r.Context(), rec, extensions.DefaultRules(man)); err != nil {
 		s.internalError(w, err)
 		return
@@ -275,6 +292,12 @@ func (s *Server) installPackage(w http.ResponseWriter, r *http.Request, data []b
 		return
 	}
 	details := map[string]any{"version": man.Version, "source": source}
+	if rec.Signature != "" {
+		details["signature"] = rec.Signature
+	}
+	if rec.Publisher != "" {
+		details["publisher"] = rec.Publisher
+	}
 	if existed {
 		details["previousVersion"] = previous.Version
 	}
@@ -360,9 +383,19 @@ func (s *Server) extensionSettings(ctx context.Context) ExtensionSettings {
 }
 
 func (s *Server) putExtensionSettings(w http.ResponseWriter, r *http.Request) {
-	var req ExtensionSettings
-	if !decodeJSON(w, r, &req) {
+	var body struct {
+		ExtensionSettings
+		// missing (older clients, partial updates): the stored value is kept
+		RequireSignature *bool `json:"requireSignature"`
+	}
+	if !decodeJSON(w, r, &body) {
 		return
+	}
+	req := body.ExtensionSettings
+	if body.RequireSignature != nil {
+		req.RequireSignature = *body.RequireSignature
+	} else {
+		req.RequireSignature = s.extensionSettings(r.Context()).RequireSignature
 	}
 	def := DefaultExtensionSettings()
 	if strings.TrimSpace(req.CatalogURL) == "" {
@@ -390,6 +423,20 @@ func (s *Server) putExtensionSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.AllowedTargets = allowed
+	if req.TrustedKeys == nil {
+		// older clients do not send the keys: keep the stored ones
+		req.TrustedKeys = s.extensionSettings(r.Context()).TrustedKeys
+	}
+	keys, err := catalog.ValidateKeys(req.TrustedKeys)
+	if err != nil {
+		fieldError(w, "trustedKeys", err.Error())
+		return
+	}
+	req.TrustedKeys = keys
+	if req.RequireSignature && len(keys) == 0 && !builtinCatalog(req) {
+		fieldError(w, "requireSignature", "add a trusted publisher key first")
+		return
+	}
 	stored := req
 	if isDefaultCatalog(stored.CatalogURL, defaultCatalogBase, "/extensions/index.json") {
 		stored.CatalogURL = "" // follow the release tag of the running version
@@ -405,7 +452,12 @@ func (s *Server) putExtensionSettings(w http.ResponseWriter, r *http.Request) {
 	if s.opt.NetGuard != nil {
 		_ = s.opt.NetGuard.SetAllowed(allowed) // validated above
 	}
-	s.audit(r, "settings.extensions", "", map[string]any{"catalogUrl": req.CatalogURL, "allowedTargets": allowed})
+	names := make([]string, 0, len(keys))
+	for _, k := range keys {
+		names = append(names, strings.TrimSpace(k.Name+" "+k.PublicKey))
+	}
+	s.audit(r, "settings.extensions", "", map[string]any{"catalogUrl": req.CatalogURL, "allowedTargets": allowed,
+		"trustedKeys": names, "requireSignature": req.RequireSignature})
 	writeJSON(w, http.StatusOK, s.extensionSettings(r.Context()))
 }
 
@@ -455,6 +507,11 @@ func catalogFile(catalogURL, file string) (string, error) {
 	return u.String(), nil
 }
 
+// httpStatusError is an answer other than 200 OK.
+type httpStatusError struct{ code int }
+
+func (e httpStatusError) Error() string { return fmt.Sprintf("HTTP %d", e.code) }
+
 func fetch(ctx context.Context, target string, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
@@ -466,7 +523,7 @@ func fetch(ctx context.Context, target string, limit int64) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return nil, httpStatusError{resp.StatusCode}
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, limit))
 }
@@ -493,78 +550,111 @@ func catalogPackage(ctx context.Context, st ExtensionSettings, name string) ([]b
 	return fetch(ctx, file, extensions.MaxManifestSize+1)
 }
 
-func (s *Server) loadCatalog(ctx context.Context) (ExtensionSettings, []catalogEntry, error) {
+// loadCatalog fetches the catalog index and checks its signature (callers store the result for the update
+// check with rememberCatalog).
+func (s *Server) loadCatalog(ctx context.Context) *loadedCatalog {
 	st := s.extensionSettings(ctx)
+	l := &loadedCatalog{settings: st, at: time.Now(), entries: []catalogEntry{}}
 	if u, err := url.Parse(st.CatalogURL); err != nil || u.Scheme != "https" {
 		// stored before https was required
-		return st, nil, errors.New("the catalog URL must use https - change it under the catalog source")
+		l.err = errors.New("the catalog URL must use https - change it under the catalog source")
+		return l
 	}
 	var data []byte
 	if builtinCatalog(st) {
 		data = catalog.Index()
-	} else {
-		var err error
-		if data, err = fetch(ctx, st.CatalogURL, 1<<20); err != nil {
-			return st, nil, err
-		}
+	} else if data, l.err = fetch(ctx, st.CatalogURL, 1<<20); l.err != nil {
+		return l
 	}
 	var idx struct {
 		Extensions []catalogEntry `json:"extensions"`
+		// Serial of a signed index: must not go down (rollback protection, see checkSerial)
+		Serial int64 `json:"serial"`
 	}
 	if err := json.Unmarshal(data, &idx); err != nil {
-		return st, nil, fmt.Errorf("catalog is not valid JSON: %w", err)
+		l.err = fmt.Errorf("catalog is not valid JSON: %w", err)
+		return l
 	}
-	return st, idx.Extensions, nil
+	l.sig = verifyCatalog(ctx, st, data)
+	s.checkSerial(ctx, st, &l.sig, l.sig.key, idx.Serial)
+	if idx.Extensions != nil {
+		l.entries = idx.Extensions
+	}
+	return l
 }
 
 func (s *Server) extensionCatalog(w http.ResponseWriter, r *http.Request) {
-	st, entries, err := s.loadCatalog(r.Context())
-	resp := map[string]any{"settings": st, "extensions": entries}
-	if err != nil {
-		resp["error"] = err.Error()
+	l := s.loadCatalog(r.Context())
+	s.rememberCatalog(r.Context(), l)
+	resp := map[string]any{"settings": l.settings, "extensions": l.entries, "signature": l.sig, "updates": map[string]string{}}
+	if l.err != nil {
+		resp["error"] = l.err.Error()
 		resp["extensions"] = []catalogEntry{}
+	} else if s.opt.Extensions != nil {
+		resp["updates"] = s.availableUpdates(r.Context(), l.settings)
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// fetchCatalogPackage downloads the manifest of a catalog entry (answers errors itself).
-func (s *Server) fetchCatalogPackage(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
-	st, entries, err := s.loadCatalog(r.Context())
-	if err != nil {
-		apiError(w, http.StatusBadGateway, "catalog_unavailable", err.Error())
-		return nil, false
+// fetchCatalogPackage downloads the manifest of a catalog entry (answers errors itself). The returned record
+// carries source, signature and publisher for the installation.
+func (s *Server) fetchCatalogPackage(w http.ResponseWriter, r *http.Request) ([]byte, store.ExtensionRecord, bool) {
+	l := s.loadCatalog(r.Context())
+	s.rememberCatalog(r.Context(), l)
+	origin := store.ExtensionRecord{Source: "catalog", Signature: l.sig.Status, Publisher: l.sig.Publisher}
+	if l.err != nil {
+		apiError(w, http.StatusBadGateway, "catalog_unavailable", l.err.Error())
+		return nil, origin, false
+	}
+	if l.sig.Blocked {
+		// an invalid signature (or a missing one while signatures are required) blocks installs and updates
+		code := "signature_invalid"
+		if l.sig.Status == catalog.StatusUnsigned {
+			code = "signature_required"
+		}
+		apiError(w, http.StatusForbidden, code, l.sig.Error)
+		return nil, origin, false
 	}
 	id := r.PathValue("id")
-	for _, e := range entries {
+	for _, e := range l.entries {
 		if e.ID != id {
 			continue
 		}
 		if !catalogSHA256.MatchString(e.SHA256) {
 			apiError(w, http.StatusBadGateway, "catalog_unavailable", "the catalog entry has no sha256 checksum")
-			return nil, false
+			return nil, origin, false
 		}
-		data, err := catalogPackage(r.Context(), st, e.File)
+		data, err := catalogPackage(r.Context(), l.settings, e.File)
 		if err != nil {
 			apiError(w, http.StatusBadGateway, "catalog_unavailable", err.Error())
-			return nil, false
+			return nil, origin, false
 		}
 		sum := sha256.Sum256(data)
 		if want, _ := hex.DecodeString(e.SHA256); !bytes.Equal(sum[:], want) {
 			apiError(w, http.StatusBadGateway, "catalog_unavailable", "the checksum of the package does not match the catalog")
-			return nil, false
+			return nil, origin, false
 		}
-		return data, true
+		// no downgrade from the catalog: an old (validly signed) index served again must not replace a newer
+		// package; an older version can still be uploaded by hand
+		if man, err := extensions.Parse(data); err == nil {
+			if prev, ok := s.opt.Extensions.Get(man.ID); ok && catalog.Newer(prev.Version, man.Version) {
+				apiError(w, http.StatusConflict, "downgrade",
+					fmt.Sprintf("version %s in the catalog is older than the installed version %s", man.Version, prev.Version))
+				return nil, origin, false
+			}
+		}
+		return data, origin, true
 	}
 	apiError(w, http.StatusNotFound, "not_found", "")
-	return nil, false
+	return nil, origin, false
 }
 
 func (s *Server) previewFromCatalog(w http.ResponseWriter, r *http.Request) {
 	if !s.extensionsAvailable(w) {
 		return
 	}
-	if data, ok := s.fetchCatalogPackage(w, r); ok {
-		s.previewPackage(w, data, "catalog")
+	if data, origin, ok := s.fetchCatalogPackage(w, r); ok {
+		s.previewPackage(w, data, origin)
 	}
 }
 
@@ -572,7 +662,7 @@ func (s *Server) installFromCatalog(w http.ResponseWriter, r *http.Request) {
 	if !s.extensionsAvailable(w) {
 		return
 	}
-	data, ok := s.fetchCatalogPackage(w, r)
+	data, origin, ok := s.fetchCatalogPackage(w, r)
 	if !ok {
 		return
 	}
@@ -583,7 +673,7 @@ func (s *Server) installFromCatalog(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.installPackage(w, r, data, "catalog")
+	s.installPackage(w, r, data, origin)
 }
 
 // ---------- instances ----------
@@ -918,10 +1008,19 @@ func (s *Server) evalSeries(ctx context.Context, defs []extensions.ChartSeries, 
 		if err != nil {
 			return out, err
 		}
+		// one line per host across several tenants: the same host name may exist in each, name the tenant too
+		tenants := map[string]bool{}
+		for _, ser := range res {
+			tenants[ser.Labels["tenant"]] = true
+		}
 		for _, ser := range res {
 			name := d.Name
 			if d.Label != "" {
-				name = extensions.Text{"en": ser.Labels[d.Label]}
+				v := ser.Labels[d.Label]
+				if d.Label == "host" && len(tenants) > 1 && ser.Labels["tenant"] != "" {
+					v += " (" + ser.Labels["tenant"] + ")"
+				}
+				name = extensions.Text{"en": v}
 			}
 			out = append(out, chartSeriesTitled{Name: name, Values: g.align(ser)})
 		}
@@ -948,25 +1047,34 @@ func (s *Server) extensionDashboard(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusNotFound, "not_found", "")
 		return
 	}
-	filter := scopeFilter(requestScope(r))
 	tr := parseRange(r, "24h")
 	g := newGrid(tr, time.Now())
-	panels := make([]panelData, len(dash.Panels))
+	panels := s.evalPanels(r.Context(), dash.Panels, g, scopeFilter(requestScope(r)))
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id": dash.ID, "title": dash.Title, "extension": man.ID, "range": tr.name,
+		"step": int64(g.step.Seconds()), "times": g.times(), "panels": panels,
+	})
+}
+
+// evalPanels evaluates dashboard panels (of a package or a user's dashboard) concurrently. filter restricts every
+// series selector of every query (extra_filters): the tenants of the user looking at the dashboard.
+func (s *Server) evalPanels(ctx context.Context, defs []extensions.Panel, g grid, filter string) []panelData {
+	panels := make([]panelData, len(defs))
 	var wg sync.WaitGroup
-	for i, p := range dash.Panels {
+	for i, p := range defs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			pd := panelData{Title: p.Title, Type: p.Type, Unit: p.Unit, Width: max(1, min(p.Width, 2)), Columns: p.Columns}
 			switch p.Type {
 			case "chart":
-				ser, err := s.evalSeries(r.Context(), p.Series, g, filter)
+				ser, err := s.evalSeries(ctx, p.Series, g, filter)
 				pd.Series = ser
 				if err != nil {
 					pd.Error = err.Error()
 				}
 			case "stat":
-				res, err := s.opt.Data.QueryFiltered(r.Context(), withWindowVar(p.Query, g), filter)
+				res, err := s.opt.Data.QueryFiltered(ctx, withWindowVar(p.Query, g), filter)
 				if err != nil {
 					pd.Error = err.Error()
 				} else if len(res) > 0 {
@@ -974,7 +1082,7 @@ func (s *Server) extensionDashboard(w http.ResponseWriter, r *http.Request) {
 					pd.Value = &v
 				}
 			case "table":
-				res, err := s.opt.Data.QueryFiltered(r.Context(), withWindowVar(p.Query, g), filter)
+				res, err := s.opt.Data.QueryFiltered(ctx, withWindowVar(p.Query, g), filter)
 				if err != nil {
 					pd.Error = err.Error()
 				}
@@ -984,10 +1092,7 @@ func (s *Server) extensionDashboard(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 	wg.Wait()
-	writeJSON(w, http.StatusOK, map[string]any{
-		"id": dash.ID, "title": dash.Title, "extension": man.ID, "range": tr.name,
-		"step": int64(g.step.Seconds()), "times": g.times(), "panels": panels,
-	})
+	return panels
 }
 
 func tableRows(samples []upstream.Sample) []map[string]string {

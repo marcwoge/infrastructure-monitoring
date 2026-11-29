@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -25,6 +26,27 @@ type Engine struct {
 
 	maint     []store.MaintenanceWindow // windows of the current cycle
 	incidents bool                      // alerts are grouped into incidents in the current cycle
+
+	// skipLogged: when "rule skipped" was last logged per rule (a lasting error is logged every skipLogEvery)
+	skipMu     sync.Mutex
+	skipLogged map[string]time.Time
+}
+
+// skipLogEvery limits the "rule skipped" warning of a rule that keeps failing (the engine runs every 30 s).
+const skipLogEvery = 10 * time.Minute
+
+// logSkipped warns about a rule skipped because of an error, at most every skipLogEvery per rule.
+func (e *Engine) logSkipped(kind string, err error, now time.Time) {
+	e.skipMu.Lock()
+	defer e.skipMu.Unlock()
+	if e.skipLogged == nil {
+		e.skipLogged = map[string]time.Time{}
+	}
+	if last, ok := e.skipLogged[kind]; ok && now.Sub(last) < skipLogEvery {
+		return
+	}
+	e.skipLogged[kind] = now
+	e.log.Warn("rule skipped", "rule", kind, "err", err)
 }
 
 // silenced reports whether a maintenance window covers the alert at t.
@@ -133,7 +155,7 @@ func (e *Engine) Evaluate(ctx context.Context) error {
 			}
 			if err != nil {
 				// keep current state; resolving everything on a query error would cause false "resolved" mails
-				e.log.Warn("rule skipped", "rule", r.Kind, "err", err)
+				e.logSkipped(r.Kind, err, now)
 				continue
 			}
 		}

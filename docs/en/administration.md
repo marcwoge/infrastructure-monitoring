@@ -10,8 +10,8 @@ All settings are under *Settings* (administrators only). Every change is recorde
 
 | Role | May |
 |---|---|
-| Viewer | view overview, systems, logs, checks and alerts |
-| Operator | additionally acknowledge alerts |
+| Viewer | view overview, systems, logs, checks, alerts and shared dashboards |
+| Operator | additionally acknowledge alerts and build, share and export dashboards |
 | Administrator | additionally change all settings |
 
 - **Create user:** a one-time password is shown once; the user must change it at the first sign-in.
@@ -252,6 +252,7 @@ The bundled server rejects anonymous access. For instant delivery on iOS set `NT
 | Exploited vulnerability (security module, threat intelligence) | critical | CVE in the CISA KEV catalogue |
 | Out of vendor support (security module, threat intelligence) | warning | less than 30 days to end of support, or ended |
 | Platform component degraded | critical | for 2 min |
+| Extension update available | warning | the catalog offers a newer version of an installed package (once per version) |
 | Unusually high CPU ([baselines](#baselines-unusual-for-this-system)) | warning | 2 times usual and +20 percentage points, for 15 min |
 | Unusually high memory use | warning | 1.5 times usual and +15 percentage points, for 30 min |
 | Disks unusually busy | warning | 2 times usual and +25 percentage points, for 15 min |

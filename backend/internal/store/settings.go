@@ -31,6 +31,30 @@ func (s *Store) PutSetting(ctx context.Context, key string, v any, userID *int64
 	return err
 }
 
+// RaiseSettingCounter raises the number field of the JSON object stored under key to v if v is higher, atomically
+// across instances (row lock). It returns the value before (0 if unset).
+func (s *Store) RaiseSettingCounter(ctx context.Context, key, field string, v int64) (int64, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `INSERT INTO settings (key, value) VALUES ($1, '{}') ON CONFLICT (key) DO NOTHING`, key); err != nil {
+		return 0, err
+	}
+	var prev int64
+	if err := tx.QueryRow(ctx, `SELECT COALESCE((value->>$2)::bigint, 0) FROM settings WHERE key = $1 FOR UPDATE`, key, field).Scan(&prev); err != nil {
+		return 0, err
+	}
+	if v > prev {
+		if _, err := tx.Exec(ctx, `UPDATE settings SET value = jsonb_set(value, ARRAY[$2::text], to_jsonb($3::bigint)), updated_at = now()
+			WHERE key = $1`, key, field, v); err != nil {
+			return 0, err
+		}
+	}
+	return prev, tx.Commit(ctx)
+}
+
 type Asset struct {
 	ContentType string
 	Data        []byte

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { url } from "./base";
+import type { MetricRef, PanelDef } from "./dashEdit";
 
 export type ContainerRow = {
   name: string;
@@ -909,7 +910,20 @@ export type Extension = {
   modbus?: boolean;
   syslogRules?: number;
   network: ExtNetwork;
+  /** How the catalog was checked when the package was installed from it (missing = uploaded). */
+  signature?: SignatureStatus;
+  /** Name of the trusted publisher key that signed the catalog. */
+  publisher?: string;
+  /** The catalog offers this newer version. */
+  availableVersion?: string;
 };
+
+export type SignatureStatus = "builtin" | "verified" | "unsigned" | "invalid";
+
+/** Result of checking the publisher signature of the catalog. */
+export type CatalogSignature = { status: SignatureStatus; publisher?: string; error?: string; blocked: boolean };
+
+export type TrustedKey = { name: string; publicKey: string };
 
 /** Hosts a package contacts and its TLS handling (shown before installing). */
 export type ExtNetwork = {
@@ -928,7 +942,13 @@ export type ExtNetwork = {
 /** A package as it would be installed (preview before installing). */
 export type ExtPreview = Extension & { sha256: string; previousVersion?: string };
 
-export type ExtensionSettings = { catalogUrl: string; browseUrl: string; allowedTargets: string[] };
+export type ExtensionSettings = {
+  catalogUrl: string;
+  browseUrl: string;
+  allowedTargets: string[];
+  trustedKeys: TrustedKey[];
+  requireSignature: boolean;
+};
 
 export type CatalogEntry = { id: string; name: Text; description?: Text; version: string; category?: string; file: string };
 
@@ -982,6 +1002,28 @@ export type DashboardPanel = {
   rows?: Record<string, string>[];
   error?: string;
 };
+
+export type { PanelDef, GuidedPanel, MetricRef } from "./dashEdit";
+
+/** A dashboard a user built (panels only in the detail view). */
+export type CustomDashboard = {
+  id: number;
+  ownerId: number | null;
+  ownerName: string;
+  title: string;
+  tenant: string;
+  shared: boolean;
+  panels: PanelDef[] | null;
+  createdAt: string;
+  updatedAt: string;
+  canEdit: boolean;
+  own: boolean;
+  /** queries and chosen systems are not shown to this user (they may name other tenants' systems) */
+  configHidden: boolean;
+};
+export type DashboardInput = { title: string; tenant: string; shared: boolean; panels: PanelDef[] };
+export type DashboardMeta = { metrics: MetricRef[]; tenants: { slug: string; name: string }[]; allTenants: boolean };
+export type DashboardData = { id: number; title: string; range: string; step: number; times: number[]; panels: DashboardPanel[] };
 
 export type ExtDashboard = { id: string; title: Text; extension: string; range: string; step: number; times: number[]; panels: DashboardPanel[] };
 
@@ -1106,7 +1148,14 @@ export const api = {
   previewExtension: (file: Blob) => request<ExtPreview>("POST", "/api/v1/extensions/preview", undefined, file),
   setExtensionEnabled: (id: string, enabled: boolean) => request<void>("PATCH", `/api/v1/extensions/${id}`, { enabled }),
   deleteExtension: (id: string) => request<void>("DELETE", `/api/v1/extensions/${id}`),
-  extensionCatalog: () => get<{ settings: ExtensionSettings; extensions: CatalogEntry[]; error?: string }>("/api/v1/extension-catalog"),
+  extensionCatalog: () =>
+    get<{
+      settings: ExtensionSettings;
+      extensions: CatalogEntry[];
+      error?: string;
+      signature?: CatalogSignature;
+      updates?: Record<string, string>;
+    }>("/api/v1/extension-catalog"),
   installFromCatalog: (id: string, sha256?: string) =>
     request<Extension>("POST", `/api/v1/extension-catalog/${id}/install${query({ sha256 })}`),
   previewFromCatalog: (id: string) => request<ExtPreview>("POST", `/api/v1/extension-catalog/${id}/preview`),
@@ -1117,6 +1166,16 @@ export const api = {
   deleteExtInstance: (id: number) => request<void>("DELETE", `/api/v1/extension-instances/${id}`),
   testExtInstance: (i: ExtInstanceInput) => request<ExtTestResult>("POST", "/api/v1/extension-instances/test", i),
   extensionViews: () => get<ExtensionViews>("/api/v1/extensions/views"),
+  dashboards: () => get<{ dashboards: CustomDashboard[]; canCreate: boolean }>("/api/v1/dashboards"),
+  dashboardMeta: () => get<DashboardMeta>("/api/v1/dashboards/meta"),
+  dashboard: (id: number) => get<CustomDashboard>(`/api/v1/dashboards/${id}`),
+  saveDashboard: (id: number | undefined, d: DashboardInput) =>
+    request<CustomDashboard>(id ? "PUT" : "POST", id ? `/api/v1/dashboards/${id}` : "/api/v1/dashboards", d),
+  deleteDashboard: (id: number) => request<void>("DELETE", `/api/v1/dashboards/${id}`),
+  dashboardData: (id: number, range: string) => get<DashboardData>(`/api/v1/dashboards/${id}/data${query({ range })}`),
+  previewDashboard: (d: DashboardInput, range: string) => request<DashboardData>("POST", `/api/v1/dashboards/preview${query({ range })}`, d),
+  importDashboard: (file: Blob) =>
+    request<{ dashboards: { id: number; title: string }[]; deviceIgnored: boolean }>("POST", "/api/v1/dashboards/import", undefined, file),
   extDashboard: (ext: string, dash: string, range: string) => get<ExtDashboard>(`/api/v1/extensions/${ext}/dashboards/${dash}${query({ range })}`),
 
   alerts: () => get<{ open: Alert[]; resolved: Alert[] }>("/api/v1/alerts"),

@@ -8,6 +8,8 @@ node_modules/
 deploy/.env
 deploy/wazuh/config/wazuh_indexer_ssl_certs/
 deploy/secrets/
+# private signing keys of extension catalogs (ironwatch-catalog-sign keygen)
+*.key
 
 # Editor / OS
 .vscode/

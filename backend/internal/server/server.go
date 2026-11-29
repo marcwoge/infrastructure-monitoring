@@ -262,6 +262,17 @@ func (s *Server) Handler() http.Handler {
 	r("PUT /api/v1/checks/{id}", admin, s.saveCheck)
 	r("DELETE /api/v1/checks/{id}", admin, s.deleteCheck)
 
+	r("GET /api/v1/dashboards", viewer, s.listDashboards)
+	r("GET /api/v1/dashboards/meta", viewer, s.dashboardMeta)
+	r("POST /api/v1/dashboards", operator, s.createDashboard)
+	r("POST /api/v1/dashboards/preview", operator, s.previewDashboard)
+	r("POST /api/v1/dashboards/import", operator, s.importDashboard)
+	r("GET /api/v1/dashboards/{id}", viewer, s.getDashboard)
+	r("PUT /api/v1/dashboards/{id}", operator, s.updateDashboard)
+	r("DELETE /api/v1/dashboards/{id}", operator, s.deleteDashboard)
+	r("GET /api/v1/dashboards/{id}/data", viewer, s.dashboardData)
+	r("GET /api/v1/dashboards/{id}/export", viewer, s.exportDashboard)
+
 	r("GET /api/v1/extensions/views", viewer, s.extensionViews)
 	r("GET /api/v1/extensions/{id}/dashboards/{dash}", viewer, s.extensionDashboard)
 	r("GET /api/v1/extensions", admin, s.listExtensions)

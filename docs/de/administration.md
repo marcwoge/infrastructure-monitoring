@@ -10,8 +10,8 @@ Alle Einstellungen liegen unter *Einstellungen* (nur Administratoren). Jede Änd
 
 | Rolle | Darf |
 |---|---|
-| Betrachter | Übersicht, Systeme, Logs, Checks und Alarme ansehen |
-| Operator | zusätzlich Alarme bestätigen |
+| Betrachter | Übersicht, Systeme, Logs, Checks, Alarme und geteilte Dashboards ansehen |
+| Operator | zusätzlich Alarme bestätigen sowie Dashboards bauen, teilen und exportieren |
 | Administrator | zusätzlich alle Einstellungen ändern |
 
 - **Benutzer anlegen:** Ein Einmal-Passwort wird einmalig angezeigt; es muss beim ersten Login geändert werden.
@@ -273,6 +273,7 @@ Der mitgelieferte Server lehnt anonyme Zugriffe ab. Für sofortige Zustellung au
 | Aktiv ausgenutzte Schwachstelle (Security-Modul, Threat Intelligence) | kritisch | CVE im CISA-KEV-Katalog |
 | Ohne Herstellersupport (Security-Modul, Threat Intelligence) | Warnung | weniger als 30 Tage bis Support-Ende oder abgelaufen |
 | Plattform-Komponente gestört | kritisch | für 2 Min. |
+| Erweiterungs-Update verfügbar | Warnung | der Katalog bietet eine neuere Version eines installierten Pakets (einmal je Version) |
 | CPU ungewöhnlich hoch ([Baselines](#baselines-ungewöhnlich-für-dieses-system)) | Warnung | 2-fach üblich und +20 Prozentpunkte, für 15 Min. |
 | Arbeitsspeicher ungewöhnlich voll | Warnung | 1,5-fach üblich und +15 Prozentpunkte, für 30 Min. |
 | Festplatten ungewöhnlich ausgelastet | Warnung | 2-fach üblich und +25 Prozentpunkte, für 15 Min. |

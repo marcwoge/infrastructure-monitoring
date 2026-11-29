@@ -18,10 +18,14 @@ type ExtensionRecord struct {
 	Enabled     bool      `json:"enabled"`
 	InstalledAt time.Time `json:"installedAt"`
 	UpdatedAt   time.Time `json:"updatedAt"`
+	// Signature: how the catalog was checked when the package was installed from it ("" = uploaded; "builtin",
+	// "verified", "unsigned"); Publisher names the trusted key that signed it.
+	Signature string `json:"signature"`
+	Publisher string `json:"publisher"`
 }
 
 func (s *Store) ListExtensions(ctx context.Context) ([]ExtensionRecord, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, version, manifest, source, enabled, installed_at, updated_at FROM extensions ORDER BY id`)
+	rows, err := s.pool.Query(ctx, `SELECT id, version, manifest, source, enabled, installed_at, updated_at, signature, publisher FROM extensions ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -29,7 +33,7 @@ func (s *Store) ListExtensions(ctx context.Context) ([]ExtensionRecord, error) {
 	out := []ExtensionRecord{}
 	for rows.Next() {
 		var e ExtensionRecord
-		if err := rows.Scan(&e.ID, &e.Version, &e.Manifest, &e.Source, &e.Enabled, &e.InstalledAt, &e.UpdatedAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.Version, &e.Manifest, &e.Source, &e.Enabled, &e.InstalledAt, &e.UpdatedAt, &e.Signature, &e.Publisher); err != nil {
 			return nil, err
 		}
 		out = append(out, e)
@@ -46,9 +50,10 @@ func (s *Store) SaveExtension(ctx context.Context, e ExtensionRecord, rules []Ru
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO extensions (id, version, manifest, source) VALUES ($1, $2, $3, $4)
+		INSERT INTO extensions (id, version, manifest, source, signature, publisher) VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, manifest = EXCLUDED.manifest,
-			source = EXCLUDED.source, updated_at = now()`, e.ID, e.Version, e.Manifest, e.Source); err != nil {
+			source = EXCLUDED.source, signature = EXCLUDED.signature, publisher = EXCLUDED.publisher, updated_at = now()`,
+		e.ID, e.Version, e.Manifest, e.Source, e.Signature, e.Publisher); err != nil {
 		return mapErr(err)
 	}
 	kinds := make([]string, 0, len(rules))
