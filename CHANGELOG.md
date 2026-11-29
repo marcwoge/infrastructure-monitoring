@@ -11,6 +11,21 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ## [Unreleased]
 
+### Added
+
+- Extensions: **publisher signatures** for catalogs (#14). A catalog publisher signs `index.json` with Ed25519
+  (detached `index.json.sig`, which also covers the packages through their checksums); administrators enter trusted
+  publisher keys under *Catalog and network access*. The catalog and packages installed from it are labelled
+  *Built into this release*, *Verified publisher*, *Unsigned* or *Signature invalid*. An invalid signature always
+  blocks installing and updating from the catalog; unsigned catalogs stay allowed unless *Require a valid
+  signature* is switched on. New tool `ironwatch-catalog-sign` (`keygen`, `sign`, `verify`). See
+  [Extensions → Signed catalogs](docs/en/extensions.md#signed-catalogs) ·
+  [Erweiterungen → Signierte Kataloge](docs/de/extensions.md#signierte-kataloge).
+- Extensions: **update notifications** (#14). Installed packages are compared with the catalog hourly; a newer
+  version shows the badge *Update to … available* and the new alert rule *Extension update available* (warning)
+  notifies the administrators' channels once per new version – no repeats on later checks or while the catalog is
+  unreachable.
+
 ## [0.1.34] - 2026-11-28
 
 ### Added

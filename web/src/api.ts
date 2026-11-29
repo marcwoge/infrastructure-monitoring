@@ -868,7 +868,20 @@ export type Extension = {
   modbus?: boolean;
   syslogRules?: number;
   network: ExtNetwork;
+  /** How the catalog was checked when the package was installed from it (missing = uploaded). */
+  signature?: SignatureStatus;
+  /** Name of the trusted publisher key that signed the catalog. */
+  publisher?: string;
+  /** The catalog offers this newer version. */
+  availableVersion?: string;
 };
+
+export type SignatureStatus = "builtin" | "verified" | "unsigned" | "invalid";
+
+/** Result of checking the publisher signature of the catalog. */
+export type CatalogSignature = { status: SignatureStatus; publisher?: string; error?: string; blocked: boolean };
+
+export type TrustedKey = { name: string; publicKey: string };
 
 /** Hosts a package contacts and its TLS handling (shown before installing). */
 export type ExtNetwork = {
@@ -887,7 +900,13 @@ export type ExtNetwork = {
 /** A package as it would be installed (preview before installing). */
 export type ExtPreview = Extension & { sha256: string; previousVersion?: string };
 
-export type ExtensionSettings = { catalogUrl: string; browseUrl: string; allowedTargets: string[] };
+export type ExtensionSettings = {
+  catalogUrl: string;
+  browseUrl: string;
+  allowedTargets: string[];
+  trustedKeys: TrustedKey[];
+  requireSignature: boolean;
+};
 
 export type CatalogEntry = { id: string; name: Text; description?: Text; version: string; category?: string; file: string };
 
@@ -1061,7 +1080,14 @@ export const api = {
   previewExtension: (file: Blob) => request<ExtPreview>("POST", "/api/v1/extensions/preview", undefined, file),
   setExtensionEnabled: (id: string, enabled: boolean) => request<void>("PATCH", `/api/v1/extensions/${id}`, { enabled }),
   deleteExtension: (id: string) => request<void>("DELETE", `/api/v1/extensions/${id}`),
-  extensionCatalog: () => get<{ settings: ExtensionSettings; extensions: CatalogEntry[]; error?: string }>("/api/v1/extension-catalog"),
+  extensionCatalog: () =>
+    get<{
+      settings: ExtensionSettings;
+      extensions: CatalogEntry[];
+      error?: string;
+      signature?: CatalogSignature;
+      updates?: Record<string, string>;
+    }>("/api/v1/extension-catalog"),
   installFromCatalog: (id: string, sha256?: string) =>
     request<Extension>("POST", `/api/v1/extension-catalog/${id}/install${query({ sha256 })}`),
   previewFromCatalog: (id: string) => request<ExtPreview>("POST", `/api/v1/extension-catalog/${id}/preview`),

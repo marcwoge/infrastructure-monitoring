@@ -130,6 +130,9 @@ type Server struct {
 	// sums caches the SHA-256 of runner and watchdog for the installers
 	sums sumCache
 
+	// catalog caches the extension catalog for the update check (see extension_catalog.go)
+	catalog catalogCache
+
 	// clockOffset shifts the time used for TOTP checks (tests only).
 	clockOffset atomic.Int64
 

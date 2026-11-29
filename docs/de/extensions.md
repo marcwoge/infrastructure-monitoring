@@ -29,6 +29,16 @@ dem Formular werden verschlüsselt gespeichert.
   erscheinen mit dem nächsten Update von Ironwatch. Er ist in Ironwatch eingebaut und braucht keinen Zugriff
   auf GitHub (auch ohne Internetzugang nutzbar). Unter *Katalog und Netzzugriff* lässt sich ein anderer
   Katalog eintragen (z. B. eines Partners).
+- **Update verfügbar:** Ironwatch vergleicht die installierten Pakete einmal pro Stunde mit dem Katalog. Ein Paket
+  mit neuerer Version bekommt auf seiner Karte das Kennzeichen *Update auf … verfügbar*, und die Alarmregel
+  *Erweiterungs-Update verfügbar* (Warnung, unter *Einstellungen → Alarmregeln*) meldet es den Kanälen der
+  Administratoren **einmal je neuer Version** – nicht bei jeder Prüfung erneut und auch nicht erneut, wenn der
+  Katalog zwischendurch nicht erreichbar ist. Der Alarm endet, sobald das Update installiert ist; eine spätere
+  Version wird wieder gemeldet. Mandanten-Kanäle bekommen ihn nie.
+- **Herausgeber-Signatur:** Der Katalog-Abschnitt zeigt, ob der Katalog *In diese Version eingebaut* ist, von
+  einem *Verifizierten Herausgeber* stammt, *Unsigniert* ist oder eine *ungültige Signatur* hat – siehe
+  [Signierte Kataloge](#signierte-kataloge). Die Karte eines aus dem Katalog installierten Pakets zeigt dieselbe
+  Kennzeichnung.
 - **Paket hochladen:** eine `.yaml`-/`.json`-Datei installieren. Ist sie fehlerhaft, werden alle Probleme mit dem
   betroffenen Feld aufgelistet. Ein Paket mit derselben `id` erneut hochladen aktualisiert es; Einstellungen
   bestehender Geräte und Alarmregeln bleiben erhalten.
@@ -546,13 +556,54 @@ sind in `extensions/index.json` aufgeführt:
 installiert ein Paket aus einem Katalog nur, wenn
 
 - der Katalog über `https://` abgerufen wird (auch Weiterleitungen bleiben auf `https://`),
-- die Datei auf demselben Server liegt wie `index.json` (gleicher Host und Port) und
-- ihre SHA-256-Summe dem Feld `sha256` entspricht (`sha256sum meine-app.yaml`).
+- die Datei auf demselben Server liegt wie `index.json` (gleicher Host und Port),
+- ihre SHA-256-Summe dem Feld `sha256` entspricht (`sha256sum meine-app.yaml`) und
+- die Signatur des Katalogs nicht ungültig ist (siehe [Signierte Kataloge](#signierte-kataloge)).
 
 Pull Requests mit neuen Paketen sind willkommen – die Backend-Tests prüfen jedes Paket im Ordner und die
 Prüfsummen in `index.json`. Nach einer Änderung an einem Paket aktualisiert
 `IRONWATCH_UPDATE_CATALOG=1 go test -count=1 -p 1 ./internal/extensions ./internal/catalog` (im Ordner `backend/`) die
 Summen und die in Ironwatch eingebaute Kopie des Katalogs.
+
+### Signierte Kataloge
+
+Ein Katalog-Herausgeber kann `index.json` mit einem **Ed25519**-Schlüssel signieren. Die Signatur ist eine eigene
+Datei `index.json.sig` neben dem Index (eine Base64-Signatur pro Zeile; mehrere Zeilen während eines
+Schlüsselwechsels). Da der Index die SHA-256-Summe jedes Pakets enthält, deckt die Signatur auch die Pakete ab.
+
+In Ironwatch trägt der Administrator den öffentlichen Schlüssel des Herausgebers unter *Einstellungen →
+Erweiterungen → Katalog und Netzzugriff → Vertrauenswürdige Herausgeber-Schlüssel* ein, einen pro Zeile:
+`ed25519:<Schlüssel> Name` (der Name erscheint als *Verifizierter Herausgeber*). Ironwatch lädt dann mit dem
+Katalog auch `index.json.sig` und zeigt:
+
+| Kennzeichnung | Bedeutung | Installieren / Aktualisieren |
+|---|---|---|
+| *In diese Version eingebaut* | der Standardkatalog, Teil des Ironwatch-Programms | erlaubt |
+| *Verifizierter Herausgeber: Name* | mit einem vertrauenswürdigen Schlüssel signiert | erlaubt |
+| *Unsigniert* | keine `index.json.sig` oder kein vertrauenswürdiger Schlüssel eingetragen | erlaubt – blockiert, wenn *Gültige Signatur verlangen* an ist |
+| *Signatur ungültig* | Signaturdatei vorhanden, aber für keinen vertrauenswürdigen Schlüssel gültig (falscher Schlüssel, geänderter Index, fehlerhafte oder nicht abrufbare Signaturdatei) | **immer blockiert** |
+
+Mit *Gültige Signatur verlangen* wird auch ein unsignierter Katalog blockiert (mindestens ein vertrauenswürdiger
+Schlüssel ist dafür nötig). Ein blockierter Katalog meldet auch keine Updates. Von Hand hochgeladene Pakete sind
+nicht betroffen.
+
+**Schlüssel und Signieren** – mit dem Werkzeug `ironwatch-catalog-sign` (im Ordner `backend/`, braucht Go):
+
+```sh
+# einmalig: Schlüsselpaar erzeugen; die Datei mit dem privaten Schlüssel bekommt die Rechte 0600 und wird nie überschrieben
+go run ./cmd/ironwatch-catalog-sign keygen -out ~/catalog-signing.key
+# gibt den öffentlichen Schlüssel (ed25519:…) aus – den bekommen die Administratoren, die den Katalog nutzen
+
+# nach jeder Änderung an index.json (und nach dem Aktualisieren der Prüfsummen)
+go run ./cmd/ironwatch-catalog-sign sign -key ~/catalog-signing.key pfad/zu/index.json   # schreibt index.json.sig
+go run ./cmd/ironwatch-catalog-sign verify -pub ed25519:… pfad/zu/index.json
+```
+
+In CI kann der private Schlüssel statt über `-key` aus der Umgebungsvariable `IRONWATCH_CATALOG_KEY` kommen. Der
+private Schlüssel gehört nicht ins Repository (`*.key`-Dateien ignoriert git) – wer ihn hat, kann Pakete
+veröffentlichen, denen Ironwatch-Installationen vertrauen. Für einen Schlüsselwechsel mit altem und neuem Schlüssel
+signieren (`sign -out neu.sig`, dann dessen Zeile an `index.json.sig` anhängen), die Administratoren den neuen
+öffentlichen Schlüssel eintragen lassen und den alten später entfernen.
 
 ## Beispiele
 

@@ -28,6 +28,14 @@ are stored encrypted.
   appear with the next Ironwatch update. It is built into Ironwatch and needs no access to GitHub (it also
   works without internet access). A different catalog (e.g. of a partner) can be configured under
   *Catalog and network access*.
+- **Update available:** Ironwatch compares the installed packages with the catalog once an hour. A package with a
+  newer version gets the badge *Update to … available* on its card, and the alert rule *Extension update
+  available* (warning, under *Settings → Alert rules*) notifies the administrators' channels **once per new
+  version** – not again on every check, not again while the catalog is unreachable. The alert resolves when the
+  update is installed; a later version notifies again. Tenant channels never receive it.
+- **Publisher signature:** the catalog section shows whether the catalog is *Built into this release*, from a
+  *Verified publisher*, *Unsigned* or has an *invalid signature* – see
+  [Signed catalogs](#signed-catalogs). The card of a package installed from the catalog shows the same label.
 - **Upload package:** install a `.yaml`/`.json` file. If it is invalid, all problems are listed with the field
   they refer to. Uploading a package with the same `id` again updates it; settings of existing devices and alert
   rules are kept.
@@ -533,13 +541,51 @@ server or Git hosting) and enter its URL under *Catalog source*. Ironwatch insta
 only if
 
 - the catalog is fetched via `https://` (redirects must stay on `https://` too),
-- the file lies on the same server as `index.json` (same host and port), and
-- its SHA-256 matches the `sha256` field (`sha256sum my-app.yaml`).
+- the file lies on the same server as `index.json` (same host and port),
+- its SHA-256 matches the `sha256` field (`sha256sum my-app.yaml`), and
+- the catalog signature is not invalid (see [Signed catalogs](#signed-catalogs)).
 
 Pull requests with new packages are welcome – the backend tests validate every package in the folder and the
 checksums in `index.json`. After changing a package,
 `IRONWATCH_UPDATE_CATALOG=1 go test -count=1 -p 1 ./internal/extensions ./internal/catalog` (in `backend/`) updates them
 and the copy of the catalog built into Ironwatch.
+
+### Signed catalogs
+
+A catalog publisher can sign `index.json` with an **Ed25519** key. The signature is a separate file
+`index.json.sig` next to the index (one base64 signature per line; several lines while a key is rotated). Since
+the index lists the SHA-256 of every package, the signature covers the packages too.
+
+In Ironwatch the administrator enters the publisher's public key under *Settings → Extensions → Catalog and
+network access → Trusted publisher keys*, one per line: `ed25519:<key> Name` (the name is shown as *Verified
+publisher*). Ironwatch then fetches `index.json.sig` with the catalog and shows:
+
+| Label | Meaning | Install / update |
+|---|---|---|
+| *Built into this release* | the default catalog, part of the Ironwatch binary | allowed |
+| *Verified publisher: Name* | signed with a trusted key | allowed |
+| *Unsigned* | no `index.json.sig`, or no trusted key configured | allowed – blocked if *Require a valid signature* is on |
+| *Signature invalid* | signature file present but not valid for any trusted key (wrong key, changed index, malformed or unreachable signature file) | **always blocked** |
+
+With *Require a valid signature* an unsigned catalog is blocked as well (at least one trusted key is required).
+A blocked catalog offers no updates either. Packages uploaded by hand are not affected.
+
+**Keys and signing** – with the tool `ironwatch-catalog-sign` (in `backend/`, needs Go):
+
+```sh
+# once: create a key pair; the private key file is created with mode 0600 and never overwritten
+go run ./cmd/ironwatch-catalog-sign keygen -out ~/catalog-signing.key
+# prints the public key (ed25519:…) – give it to the administrators of your catalog's users
+
+# after every change of index.json (and after updating the checksums)
+go run ./cmd/ironwatch-catalog-sign sign -key ~/catalog-signing.key path/to/index.json   # writes index.json.sig
+go run ./cmd/ironwatch-catalog-sign verify -pub ed25519:… path/to/index.json
+```
+
+In CI the private key can come from the environment variable `IRONWATCH_CATALOG_KEY` instead of `-key`. Keep the
+private key out of the repository (`*.key` files are ignored by git) – whoever has it can publish packages that
+Ironwatch installations trust. To rotate a key, sign with the old and the new key (`sign -out new.sig`, then append
+its line to `index.json.sig`), let the administrators add the new public key, and later drop the old one.
 
 ## Examples
 

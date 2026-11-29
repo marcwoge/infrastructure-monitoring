@@ -735,6 +735,10 @@
         "check_latency_unusual": {
           "name": "Check ungewöhnlich langsam",
           "desc": "Antwortzeit einer erfolgreichen Web-/Port-Prüfung mindestens so viel mal höher als üblich um diese Uhrzeit und mindestens 0,5 s darüber"
+        },
+        "extension_update": {
+          "name": "Erweiterungs-Update verfügbar",
+          "desc": "Der Erweiterungskatalog bietet eine neuere Version eines installierten Pakets – einmal je neuer Version gemeldet"
         }
       },
       "fromExtension": "aus der Erweiterung „{{id}}“"
@@ -906,7 +910,19 @@
           "always": "Prüft TLS-Zertifikate bei mindestens einer Anfrage nicht – Verbindungen können abgefangen werden."
         },
         "tlsOff": "TLS-Prüfung aus"
-      }
+      },
+      "updateAvailable": "Update auf {{version}} verfügbar",
+      "signature": {
+        "builtin": "In diese Version eingebaut",
+        "verified": "Verifizierter Herausgeber: {{publisher}}",
+        "unsigned": "Unsigniert",
+        "invalid": "Signatur ungültig",
+        "blockedHint": "Aus diesem Katalog lässt sich nichts installieren oder aktualisieren: {{error}}",
+        "unsignedHint": "Der Katalog ist nicht von einem vertrauenswürdigen Herausgeber signiert – nur geprüfte Pakete installieren."
+      },
+      "trustedKeys": "Vertrauenswürdige Herausgeber-Schlüssel",
+      "trustedKeysHint": "Ed25519-Public-Keys des Katalog-Herausgebers, einer pro Zeile: „ed25519:<Schlüssel> Name“. Ironwatch prüft die Signatur index.json.sig neben dem Katalog. Eine ungültige Signatur blockiert Installation und Update immer.",
+      "requireSignature": "Gültige Signatur verlangen (unsignierte Kataloge werden blockiert)"
     },
     "watchdog": {
       "title": "Watchdog",
@@ -1312,7 +1328,8 @@
     "memory_unusual": "{{host}}: Arbeitsspeicher ungewöhnlich voll – {{value}}, üblich um diese Zeit {{baseline}}",
     "disk_io_unusual": "{{host}}: Festplatten ungewöhnlich ausgelastet – {{value}}, üblich um diese Zeit {{baseline}}",
     "network_unusual": "{{host}}: ungewöhnlich viel Netzwerkverkehr – {{value}}, üblich um diese Zeit {{baseline}}",
-    "check_latency_unusual": "Prüfung „{{subject}}“ ungewöhnlich langsam – {{value}}, üblich um diese Zeit {{baseline}}"
+    "check_latency_unusual": "Prüfung „{{subject}}“ ungewöhnlich langsam – {{value}}, üblich um diese Zeit {{baseline}}",
+    "extension_update": "Erweiterung {{host}}: Version {{subject}} ist im Katalog verfügbar"
   },
   "channelTypes": {
     "email": "E-Mail",
