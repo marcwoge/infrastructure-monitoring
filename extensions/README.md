@@ -5,9 +5,13 @@ or upload the `.yaml` file there.
 
 | Package | Connects | Polls |
 |---|---|---|
+| [apc-environment.yaml](apc-environment.yaml) | APC / Schneider Electric probes and dry contacts on the universal I/O ports of network management cards | SNMP (PowerNet-MIB): temperature, humidity, contacts (water, door, smoke), sensor connection |
+| [apc-rpdu.yaml](apc-rpdu.yaml) | APC / Schneider Electric metered and switched rack PDUs (rPDU2) | SNMP (PowerNet-MIB, read-only): power, energy, current per phase, bank and outlet, breaker headroom, outlet states, temperature, humidity, door, smoke and leak sensors |
 | [avm-fritzbox.yaml](avm-fritzbox.yaml) | AVM FRITZ!Box routers | TR-064 (port 49000): model, firmware, internet connection, public IP, DSL sync/noise margin, traffic, Wi-Fi clients, known devices |
 | [eastron-sdm630.yaml](eastron-sdm630.yaml) | Eastron SDM630 three-phase energy meters behind a Modbus TCP gateway | Modbus TCP (port 502, read-only): voltage, current, power and power factor per phase, total power, frequency, imported/exported/total energy |
+| [eaton-epdu.yaml](eaton-epdu.yaml) | Eaton ePDU G3/G4 rack PDUs | SNMP (EATON-EPDU-MIB, read-only): voltage, current, rated current and load per phase, power, energy, breaker groups (load, state), outlet states, current, power and energy per outlet |
 | [elasticsearch.yaml](elasticsearch.yaml) | Elasticsearch / OpenSearch clusters | REST API: cluster health, nodes, shards, JVM heap, disk, CPU |
+| [entity-sensor.yaml](entity-sensor.yaml) | Room sensor boxes, gateways and other devices with the standard ENTITY-SENSOR-MIB | SNMP (RFC 3433): temperature, humidity, airflow and contact sensors (water, door, smoke), sensor state |
 | [gitea.yaml](gitea.yaml) | Gitea and Forgejo | health check (database, cache), version, Actions runners offline/busy (token with read:admin), users and repositories from the metrics endpoint |
 | [gitlab.yaml](gitlab.yaml) | GitLab (self-managed) | readiness (database, Redis, Gitaly), version and available patch releases, runners offline, Sidekiq latency and dead jobs (token with read_api) |
 | [guacamole.yaml](guacamole.yaml) | Apache Guacamole | REST API with user and password: availability, active connections per user and connection, response time |
@@ -20,6 +24,7 @@ or upload the `.yaml` file there.
 | [nut-ups.yaml](nut-ups.yaml) | UPS devices on a Network UPS Tools server (also USB) | NUT protocol (port 3493, read-only): on battery, low battery, replace battery, charge, runtime, load, input and output voltage |
 | [opnsense.yaml](opnsense.yaml) | OPNsense firewalls | REST API with API key and secret: gateways (down, latency, loss), services, updates, CPU, memory, disk, state table, CARP, IPsec/WireGuard/OpenVPN, interface links and errors |
 | [pfsense.yaml](pfsense.yaml) | pfSense firewalls | SNMP (built-in daemon): packet filter running, state table, CPU, file systems, uptime, interface links and errors |
+| [power-room.yaml](power-room.yaml) | – (dashboard only) | dashboard *Power & room* over the sensor, PDU and UPS packages: temperature per site, contacts, PDU load, power, energy per tenant |
 | [proxmox-backup-server.yaml](proxmox-backup-server.yaml) | Proxmox Backup Server | API token (role Audit): datastore usage and forecast, failed backups, age of the last backup per group, GC/verify/sync/prune jobs, certificate |
 | [proxmox-ve.yaml](proxmox-ve.yaml) | Proxmox VE hosts and clusters | API token: nodes, VMs, LXC containers, storage, guests without backup |
 | [rabbitmq.yaml](rabbitmq.yaml) | RabbitMQ clusters | management API with a monitoring user: memory and disk alarms, nodes not running, network partitions, file descriptors, ready/unacknowledged messages per queue, queues without consumers |
