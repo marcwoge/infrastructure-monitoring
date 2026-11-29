@@ -2,6 +2,30 @@
   "ironwatch": 1,
   "extensions": [
     {
+      "id": "apc-environment",
+      "name": {"en": "APC environment sensors", "de": "APC-Umgebungssensoren"},
+      "description": {
+        "en": "Temperature, humidity and dry contacts (water, door, smoke) on the universal I/O ports of APC / Schneider Electric network management cards (SNMP).",
+        "de": "Temperatur, Luftfeuchte und Kontakte (Wasser, Tür, Rauch) an den Universal-I/O-Ports von APC-/Schneider-Electric-Netzwerkkarten (SNMP)."
+      },
+      "version": "1.0.0",
+      "category": "facility",
+      "file": "apc-environment.yaml",
+      "sha256": "89fd66913689415db8fd4c12fb287453c0b2a0b2db13f84e4688ffc88f8f340f"
+    },
+    {
+      "id": "apc-rpdu",
+      "name": {"en": "APC rack PDU", "de": "APC-Rack-PDU"},
+      "description": {
+        "en": "Power, energy, current per phase, bank and outlet, breaker headroom, outlet states and sensors of APC / Schneider Electric rack PDUs (SNMP, read-only).",
+        "de": "Leistung, Energie, Strom je Phase, Bank und Steckdose, Reserve bis zur Absicherung, Steckdosenzustände und Sensoren von APC-/Schneider-Electric-Rack-PDUs (SNMP, nur lesend)."
+      },
+      "version": "1.0.0",
+      "category": "power",
+      "file": "apc-rpdu.yaml",
+      "sha256": "a25417dfe4d88799cf62099482a8a7e45a0c0a46dfe43431567930d2d429f9fe"
+    },
+    {
       "id": "apc-ups",
       "name": {"en": "APC UPS", "de": "APC-USV"},
       "description": {
@@ -38,6 +62,18 @@
       "sha256": "c9f373ae3a5a849de15ed30daa9858e0584cca89abf8845d999999211e8ca965"
     },
     {
+      "id": "eaton-epdu",
+      "name": {"en": "Eaton ePDU", "de": "Eaton ePDU"},
+      "description": {
+        "en": "Power, energy, current per phase, breaker group and outlet, breaker headroom and state, outlet states of Eaton ePDU rack PDUs (SNMP, read-only).",
+        "de": "Leistung, Energie, Strom je Phase, Sicherungsgruppe und Steckdose, Reserve bis zur Absicherung und Sicherungszustand, Steckdosenzustände von Eaton-ePDU-Rack-PDUs (SNMP, nur lesend)."
+      },
+      "version": "1.0.0",
+      "category": "power",
+      "file": "eaton-epdu.yaml",
+      "sha256": "4eb997b052d1ceb6fc98f625935da8430985daa3f953c766bf4ea77746fd223a"
+    },
+    {
       "id": "elasticsearch",
       "name": {"en": "Elasticsearch", "de": "Elasticsearch"},
       "description": {
@@ -48,6 +84,18 @@
       "category": "service",
       "file": "elasticsearch.yaml",
       "sha256": "938a469e08ae3888734bc8a5dae9ef57e4fd9b1e2e329044dd37ada934ecd300"
+    },
+    {
+      "id": "entity-sensor",
+      "name": {"en": "Sensors (standard ENTITY-SENSOR-MIB)", "de": "Sensoren (Standard-ENTITY-SENSOR-MIB)"},
+      "description": {
+        "en": "Temperature, humidity, airflow and contact sensors (water, door, smoke) of devices with the standard ENTITY-SENSOR-MIB (SNMP).",
+        "de": "Temperatur-, Feuchte-, Luftstrom- und Kontaktsensoren (Wasser, Tür, Rauch) von Geräten mit der Standard-ENTITY-SENSOR-MIB (SNMP)."
+      },
+      "version": "1.0.0",
+      "category": "facility",
+      "file": "entity-sensor.yaml",
+      "sha256": "7bb52d0b66a5146f7856cc88fcb7c14dfb9169afe630bb1add089752e2caa48b"
     },
     {
       "id": "guacamole",
@@ -192,6 +240,18 @@
       "category": "network",
       "file": "pfsense.yaml",
       "sha256": "36d833d3245c2c4a4322351566e627668d756a0301e527a54164c05e8de53976"
+    },
+    {
+      "id": "power-room",
+      "name": {"en": "Power & room dashboard", "de": "Dashboard Strom & Raum"},
+      "description": {
+        "en": "Dashboard for server rooms and racks: temperature per site, contact alarms, PDU load, power, energy per tenant and UPS devices on battery.",
+        "de": "Dashboard für Serverräume und Racks: Temperatur je Standort, Kontaktalarme, PDU-Last, Leistung, Energie je Mandant und USV im Batteriebetrieb."
+      },
+      "version": "1.0.0",
+      "category": "facility",
+      "file": "power-room.yaml",
+      "sha256": "fd88c72c3caa3fcb4e9bfac8155f4c074ba0cff3a2155660f65d38a4cd505092"
     },
     {
       "id": "proxmox-backup-server",
