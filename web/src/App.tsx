@@ -16,6 +16,8 @@ const ChecksPage = lazyPage(() => import("./pages/Checks"), "ChecksPage");
 const ServicesPage = lazyPage(() => import("./pages/Services"), "ServicesPage");
 const DashboardsIndex = lazyPage(() => import("./pages/Dashboards"), "DashboardsIndex");
 const DashboardPage = lazyPage(() => import("./pages/Dashboards"), "DashboardPage");
+const CustomDashboardPage = lazyPage(() => import("./pages/Dashboards"), "CustomDashboardPage");
+const DashboardEditor = lazyPage(() => import("./pages/DashboardEditor"), "DashboardEditor");
 const Dashboard = lazyPage(() => import("./pages/Dashboard"), "Dashboard");
 const HostDetailPage = lazyPage(() => import("./pages/HostDetail"), "HostDetailPage");
 const LogsPage = lazyPage(() => import("./pages/Logs"), "LogsPage");
@@ -66,6 +68,8 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
 
   const { path, params } = splitRoute(route);
   const dashMatch = /^\/dashboards\/([a-z0-9-]+)\/([A-Za-z0-9_]+)$/.exec(path);
+  // own dashboards: "/dashboards/u/<id>" ("u" is no valid package id), "/dashboards/u/<id>/edit", "/dashboards/new"
+  const ownMatch = /^\/dashboards\/u\/(\d+)(\/edit)?$/.exec(path);
   const hostMatch = /^\/hosts\/(\d+)(?:\/(logs|web))?$/.exec(path);
 
   let page;
@@ -78,6 +82,9 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
   else if (path === "/reports") page = <ReportsPage />;
   else if (path === "/security") page = <SecurityPage />;
   else if (path === "/dashboards") page = <DashboardsIndex />;
+  else if (path === "/dashboards/new" && user.role !== "viewer") page = <DashboardEditor key={path} />;
+  else if (ownMatch?.[2] && user.role !== "viewer") page = <DashboardEditor key={path} id={Number(ownMatch[1])} />;
+  else if (ownMatch) page = <CustomDashboardPage key={path} id={Number(ownMatch[1])} />;
   else if (dashMatch) page = <DashboardPage key={path} ext={dashMatch[1]} dash={dashMatch[2]} />;
   else if (route === "/account")
     page = (

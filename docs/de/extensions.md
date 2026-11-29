@@ -519,6 +519,10 @@ dashboards:
 
 Panel-Typen: `stat` (eine Zahl), `table` (eine Zeile je Zeitreihe; Spalten sind Labels oder `value`), `chart`.
 
+In der Weboberfläche gebaute Dashboards nutzen dieselben Panels: **Exportieren** an einem solchen Dashboard
+schreibt ein Paket nur mit `dashboards`, **Importieren** unter *Dashboards* übernimmt die Dashboards eines Pakets –
+siehe [Bedienung → Dashboards](using.md#export-und-import).
+
 ### Grenzen
 
 Paket max. 256 KB, 20 Anfragen, 300 Metrik-Definitionen, Anfrage-Inhalt 64 KB, Antwort 4 MB, 10.000 Zeitreihen

@@ -10,8 +10,8 @@ Alle Einstellungen liegen unter *Einstellungen* (nur Administratoren). Jede Änd
 
 | Rolle | Darf |
 |---|---|
-| Betrachter | Übersicht, Systeme, Logs, Checks und Alarme ansehen |
-| Operator | zusätzlich Alarme bestätigen |
+| Betrachter | Übersicht, Systeme, Logs, Checks, Alarme und geteilte Dashboards ansehen |
+| Operator | zusätzlich Alarme bestätigen sowie Dashboards bauen, teilen und exportieren |
 | Administrator | zusätzlich alle Einstellungen ändern |
 
 - **Benutzer anlegen:** Ein Einmal-Passwort wird einmalig angezeigt; es muss beim ersten Login geändert werden.

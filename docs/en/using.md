@@ -2,8 +2,7 @@
 
 [Documentation index](README.md) · [Deutsch](../de/using.md)
 
-The main menu has the areas **Overview**, **Alerts**, **Logs**, **Checks & devices**, **Dashboards** (when
-extensions bring dashboards) and – for administrators – **Settings**. Language (English/German) and light/dark mode can be switched in the header;
+The main menu has the areas **Overview**, **Alerts**, **Logs**, **Checks & devices**, **Dashboards** and – for administrators – **Settings**. Language (English/German) and light/dark mode can be switched in the header;
 the choice is remembered per browser.
 
 Users restricted to certain tenants (see [Administration](administration.md#tenant-visibility)) see only
@@ -176,10 +175,53 @@ integrity, inventory – stays in the Wazuh dashboard.
 
 ## Dashboards
 
-![Dashboard of the FRITZ!Box extension](../images/en/dashboard.png)
+![Own dashboard with a chart per system, a number and a table](../images/en/custom-dashboard.png)
 
-Extensions can bring their own dashboards (e.g. all FRITZ!Box routers with their internet status). They appear
-in the main menu under **Dashboards** as soon as such a package is installed – see [Extensions](extensions.md).
+Under **Dashboards** you find your own dashboards, those shared with you and those of installed extensions (e.g. all
+FRITZ!Box routers with their internet status – see [Extensions](extensions.md)).
+
+### Building dashboards
+
+Operators and administrators build dashboards with **New dashboard**; viewers only look at the dashboards shared with
+them. A dashboard consists of panels:
+
+- **Chart** – values over the chosen time range,
+- **Number** – one value (e.g. the highest memory usage),
+- **Table** – one row per system or series.
+
+![Dashboard editor](../images/en/dashboard-editor.png)
+
+Each panel is edited either **guided** or as a **query**:
+
+- **Guided:** pick a metric (CPU, memory, fullest volume, disk activity, load, network in/out, uptime), optionally
+  the systems (none = all systems you may see) and how the systems are combined – one line/row per system, or their
+  average, maximum, minimum or sum. The query is built by Ironwatch.
+- **Query:** MetricsQL/PromQL as in [extension packages](extensions.md#dashboards), with unit, several series and
+  table columns. `$window` is replaced by a lookback that suits the time range (for `rate()`). Switching a guided
+  panel to *Query* keeps the query Ironwatch built, as a starting point.
+
+**Show preview** evaluates the panels before saving. Panels can be moved up and down and shown half or full width.
+
+### Sharing and tenants
+
+A new dashboard is **private**: only you see it. With **Share** it is visible to others:
+
+- **with a tenant** selected under *Tenant*: to all users who may see that tenant; the dashboard shows only that
+  tenant's data,
+- **without a tenant**: to all users (only users who are not restricted to tenants can share like this).
+
+Whoever looks at a dashboard always sees only the data of their own tenants – Ironwatch restricts every query when it
+runs, whatever the panel asks for. A shared dashboard can be changed by its owner and by administrators; others see
+it read-only. When a user is deleted, their private dashboards are deleted too, shared ones stay (administrators can
+edit them).
+
+### Export and import
+
+**Export** downloads a dashboard as an extension package (YAML, same format as the
+[dashboards of packages](extensions.md#dashboards)). **Import** on the overview page creates private copies of the
+dashboards of such a package – e.g. to move a dashboard to another Ironwatch or to start from a package's dashboard.
+A device described in the package is not installed by the import; install such packages under *Settings →
+Extensions*.
 
 ## Alerts
 

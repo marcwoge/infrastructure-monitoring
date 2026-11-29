@@ -11,6 +11,20 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ## [Unreleased]
 
+### Added
+
+- **Own dashboards in the web UI** (#17): operators and administrators build dashboards with charts, numbers and
+  tables under *Dashboards* – guided (metric, systems, how the systems are combined) or with a MetricsQL/PromQL query,
+  with a preview before saving. Dashboards are private or shared with one tenant or all users; whoever looks at one
+  sees only the data of their own tenants, enforced on every query by the server. Shared dashboards are edited by
+  their owner and administrators, viewers only look. A dashboard can be exported as an extension package (YAML) and
+  the dashboards of a package imported. See [Using → Dashboards](docs/en/using.md#dashboards) ·
+  [Bedienung → Dashboards](docs/de/using.md#dashboards).
+
+### Changed
+
+- The *Dashboards* menu is always shown (own dashboards); the dashboards of extensions are listed there as before.
+
 ## [0.1.34] - 2026-11-28
 
 ### Added

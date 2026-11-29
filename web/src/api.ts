@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { url } from "./base";
+import type { MetricRef, PanelDef } from "./dashEdit";
 
 export type ContainerRow = {
   name: string;
@@ -942,6 +943,26 @@ export type DashboardPanel = {
   error?: string;
 };
 
+export type { PanelDef, GuidedPanel, MetricRef } from "./dashEdit";
+
+/** A dashboard a user built (panels only in the detail view). */
+export type CustomDashboard = {
+  id: number;
+  ownerId: number | null;
+  ownerName: string;
+  title: string;
+  tenant: string;
+  shared: boolean;
+  panels: PanelDef[] | null;
+  createdAt: string;
+  updatedAt: string;
+  canEdit: boolean;
+  own: boolean;
+};
+export type DashboardInput = { title: string; tenant: string; shared: boolean; panels: PanelDef[] };
+export type DashboardMeta = { metrics: MetricRef[]; tenants: { slug: string; name: string }[]; allTenants: boolean };
+export type DashboardData = { id: number; title: string; range: string; step: number; times: number[]; panels: DashboardPanel[] };
+
 export type ExtDashboard = { id: string; title: Text; extension: string; range: string; step: number; times: number[]; panels: DashboardPanel[] };
 
 export type HostExtension = {
@@ -1072,6 +1093,16 @@ export const api = {
   deleteExtInstance: (id: number) => request<void>("DELETE", `/api/v1/extension-instances/${id}`),
   testExtInstance: (i: ExtInstanceInput) => request<ExtTestResult>("POST", "/api/v1/extension-instances/test", i),
   extensionViews: () => get<ExtensionViews>("/api/v1/extensions/views"),
+  dashboards: () => get<{ dashboards: CustomDashboard[]; canCreate: boolean }>("/api/v1/dashboards"),
+  dashboardMeta: () => get<DashboardMeta>("/api/v1/dashboards/meta"),
+  dashboard: (id: number) => get<CustomDashboard>(`/api/v1/dashboards/${id}`),
+  saveDashboard: (id: number | undefined, d: DashboardInput) =>
+    request<CustomDashboard>(id ? "PUT" : "POST", id ? `/api/v1/dashboards/${id}` : "/api/v1/dashboards", d),
+  deleteDashboard: (id: number) => request<void>("DELETE", `/api/v1/dashboards/${id}`),
+  dashboardData: (id: number, range: string) => get<DashboardData>(`/api/v1/dashboards/${id}/data${query({ range })}`),
+  previewDashboard: (d: DashboardInput, range: string) => request<DashboardData>("POST", `/api/v1/dashboards/preview${query({ range })}`, d),
+  importDashboard: (file: Blob) =>
+    request<{ dashboards: { id: number; title: string }[]; deviceIgnored: boolean }>("POST", "/api/v1/dashboards/import", undefined, file),
   extDashboard: (ext: string, dash: string, range: string) => get<ExtDashboard>(`/api/v1/extensions/${ext}/dashboards/${dash}${query({ range })}`),
 
   alerts: () => get<{ open: Alert[]; resolved: Alert[] }>("/api/v1/alerts"),

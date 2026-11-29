@@ -506,6 +506,10 @@ dashboards:
 
 Panel types: `stat` (one number), `table` (one row per series; columns are labels or `value`), `chart`.
 
+Dashboards built in the web UI use the same panels: **Export** on such a dashboard writes a package with just
+`dashboards`, and **Import** under *Dashboards* takes the dashboards of a package – see
+[Using → Dashboards](using.md#export-and-import).
+
 ### Limits
 
 Manifest max. 256 KB, 20 requests, 300 metric definitions, request body 64 KB, response 4 MB, 10,000 series

@@ -96,6 +96,8 @@ jobs:
         run: npm audit --audit-level=high
       - name: Translations complete (same keys and placeholders)
         run: npm run check:locales
+      - name: Unit tests
+        run: npm test
       - name: Type check and build
         run: npm run build
 
