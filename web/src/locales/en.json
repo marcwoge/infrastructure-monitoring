@@ -735,6 +735,10 @@
         "check_latency_unusual": {
           "name": "Check unusually slow",
           "desc": "Response time of a successful web/port check at least this many times higher than usual at this time of day and at least 0.5 s above it"
+        },
+        "extension_update": {
+          "name": "Extension update available",
+          "desc": "The extension catalog offers a newer version of an installed package – notified once per new version"
         }
       },
       "fromExtension": "from the extension “{{id}}”"
@@ -906,7 +910,22 @@
           "always": "Does not verify TLS certificates for at least one request – connections can be intercepted."
         },
         "tlsOff": "TLS check off"
-      }
+      },
+      "updateAvailable": "Update to {{version}} available",
+      "signature": {
+        "builtin": "Built into this release",
+        "verified": "Verified publisher: {{publisher}}",
+        "unsigned": "Unsigned",
+        "invalid": "Signature invalid",
+        "blockedHint": "Nothing can be installed or updated from this catalog: {{error}}",
+        "unsignedHint": "The catalog is not signed by a trusted publisher – install only packages you have reviewed."
+      },
+      "trustedKeys": "Trusted publisher keys",
+      "trustedKeysHint": "Ed25519 public keys of the catalog publisher, one per line: “ed25519:<key> Name”. Ironwatch checks the signature index.json.sig next to the catalog. An invalid signature always blocks installing and updating.",
+      "requireSignature": "Require a valid signature (unsigned catalogs are blocked)",
+      "newerInstalled": "Installed: {{version}} (newer)",
+      "labelOnlyHint": "Without this option a trusted key only labels the catalog: if the signature file is removed, packages can still be installed – as “Unsigned”. Switch it on to enforce signatures.",
+      "installedVersion": "Installed: {{version}}"
     },
     "watchdog": {
       "title": "Watchdog",
@@ -1312,7 +1331,8 @@
     "memory_unusual": "{{host}}: unusually high memory use – {{value}}, usually {{baseline}} at this time",
     "disk_io_unusual": "{{host}}: disks unusually busy – {{value}}, usually {{baseline}} at this time",
     "network_unusual": "{{host}}: unusually high network traffic – {{value}}, usually {{baseline}} at this time",
-    "check_latency_unusual": "Check “{{subject}}” unusually slow – {{value}}, usually {{baseline}} at this time"
+    "check_latency_unusual": "Check “{{subject}}” unusually slow – {{value}}, usually {{baseline}} at this time",
+    "extension_update": "Extension {{host}}: version {{subject}} is available in the catalog"
   },
   "channelTypes": {
     "email": "E-mail",

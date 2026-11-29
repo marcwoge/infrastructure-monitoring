@@ -205,6 +205,7 @@ func run(log *slog.Logger) error {
 		LogsAuth:                upstream.BasicAuthHeader(config.UpstreamUser, cfg.VictoriaLogsPassword),
 	})
 	engines.extra = api.WatchdogComponent
+	engines.updates = api.ExtensionUpdates
 	if err := api.LoadIntegrations(ctx); err != nil {
 		return err
 	}
@@ -270,6 +271,7 @@ func purgeSessions(ctx context.Context, st *store.Store, log *slog.Logger) {
 type platform struct {
 	*upstream.Client
 	extra    func(context.Context) (upstream.ComponentStatus, bool)
+	updates  func(context.Context) ([]alerting.ExtensionUpdate, error)
 	security *security.Client
 	intel    *threatintel.Store
 }
@@ -362,6 +364,14 @@ func (p *platform) SecurityEvents(ctx context.Context, minLevel int, since time.
 		return nil, nil
 	}
 	return p.security.Recent(ctx, minLevel, since)
+}
+
+// ExtensionUpdates feeds the alert rule "extension update": installed packages with a newer catalog version.
+func (p *platform) ExtensionUpdates(ctx context.Context) ([]alerting.ExtensionUpdate, error) {
+	if p.updates == nil {
+		return nil, nil
+	}
+	return p.updates(ctx)
 }
 
 func (p *platform) Status(ctx context.Context) []upstream.ComponentStatus {

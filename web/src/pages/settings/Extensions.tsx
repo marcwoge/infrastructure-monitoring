@@ -8,6 +8,7 @@ import {
   settingVisible,
   tr,
   type CatalogEntry,
+  type CatalogSignature,
   type ExtInstance,
   type ExtInstanceInput,
   type ExtTestResult,
@@ -15,6 +16,8 @@ import {
   type ExtNetwork,
   type ExtPreview,
   type ExtensionSettings,
+  type SignatureStatus,
+  type TrustedKey,
   type Agent,
   type Tenant,
 } from "../../api";
@@ -37,7 +40,12 @@ export function ExtensionsSettings() {
   const [instances, setInstances] = useState<ExtInstance[]>([]);
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [collectors, setCollectors] = useState<Agent[]>([]);
-  const [catalog, setCatalog] = useState<{ entries: CatalogEntry[]; error?: string }>();
+  const [catalog, setCatalog] = useState<{
+    entries: CatalogEntry[];
+    error?: string;
+    signature?: CatalogSignature;
+    updates?: Record<string, string>;
+  }>();
   const [problems, setProblems] = useState<string[]>();
   // package shown for review (hosts, TLS) before it is installed
   const [review, setReview] = useState<{ preview: ExtPreview; confirm: () => Promise<unknown> }>();
@@ -66,7 +74,7 @@ export function ExtensionsSettings() {
   const loadCatalog = () => {
     setCatalog(undefined);
     api.extensionCatalog().then(
-      (c) => setCatalog({ entries: c.extensions, error: c.error }),
+      (c) => setCatalog({ entries: c.extensions, error: c.error, signature: c.signature, updates: c.updates }),
       (e: Error) => setCatalog({ entries: [], error: e.message }),
     );
   };
@@ -173,6 +181,7 @@ export function ExtensionsSettings() {
             <ExtensionCard
               key={x.id}
               ext={x}
+              update={catalog?.updates?.[x.id] ?? x.availableVersion}
               instances={instances.filter((i) => i.extensionId === x.id)}
               onChanged={changed}
               onAdd={() => setEdit({ ext: x })}
@@ -205,6 +214,16 @@ export function ExtensionsSettings() {
           </button>
         </div>
         <p className="muted small">{t("settings.extensions.catalogIntro")}</p>
+        {catalog?.signature && !catalog.error && (
+          <div className="row small">
+            <SignatureBadge status={catalog.signature.status} publisher={catalog.signature.publisher} />
+            {catalog.signature.blocked ? (
+              <span className="error">{t("settings.extensions.signature.blockedHint", { error: catalog.signature.error ?? "" })}</span>
+            ) : (
+              catalog.signature.status === "unsigned" && <span className="muted">{t("settings.extensions.signature.unsignedHint")}</span>
+            )}
+          </div>
+        )}
         {!catalog ? (
           <p className="muted">{t("common.loading")}</p>
         ) : catalog.error ? (
@@ -227,8 +246,18 @@ export function ExtensionsSettings() {
                       <td className="actions">
                         {have && have.version === c.version ? (
                           <span className="badge badge-up">{t("settings.extensions.installed")}</span>
+                        ) : have && catalog.signature?.blocked ? (
+                          // blocked catalog: no comparison, just what is installed
+                          <span className="badge badge-info">{t("settings.extensions.installedVersion", { version: have.version })}</span>
+                        ) : have && !catalog.updates?.[c.id] ? (
+                          // the installed version is newer: the catalog never downgrades
+                          <span className="badge badge-info">{t("settings.extensions.newerInstalled", { version: have.version })}</span>
                         ) : (
-                          <button type="button" className="btn btn-small btn-primary" onClick={() =>
+                          <button
+                            type="button"
+                            className="btn btn-small btn-primary"
+                            disabled={catalog.signature?.blocked}
+                            onClick={() =>
                               void reviewThen(
                                 () => api.previewFromCatalog(c.id),
                                 (p) => api.installFromCatalog(c.id, p.sha256),
@@ -301,8 +330,16 @@ function NetworkSummary({ network: n, hasDevice }: { network: ExtNetwork; hasDev
   );
 }
 
+/** Label for the publisher signature of a catalog or of a package installed from it. */
+function SignatureBadge({ status, publisher }: { status: SignatureStatus; publisher?: string }) {
+  const { t } = useTranslation();
+  const cls = status === "invalid" ? "badge-down" : status === "unsigned" ? "badge-warn" : status === "verified" ? "badge-up" : "badge-info";
+  return <span className={`badge ${cls}`}>{t(`settings.extensions.signature.${status}`, { publisher: publisher ?? "" })}</span>;
+}
+
 function ExtensionCard(props: {
   ext: Extension;
+  update?: string;
   instances: ExtInstance[];
   onChanged: () => void;
   onAdd: () => void;
@@ -319,7 +356,8 @@ function ExtensionCard(props: {
         <ExtensionIcon svg={x.icon} />
         <div className="ext-title">
           <div className="strong">
-            {tr(x.name, lang)} <span className="muted small">{x.version}</span>
+            {tr(x.name, lang)} <span className="muted small">{x.version}</span>{" "}
+            {props.update && <span className="badge badge-warn">{t("settings.extensions.updateAvailable", { version: props.update })}</span>}
           </div>
           <div className="muted small">
             {[x.author, x.license, t(`settings.extensions.class.${x.class ?? "none"}`), x.intervalSeconds && t("settings.extensions.every", { interval: x.intervalSeconds % 60 === 0 ? `${x.intervalSeconds / 60} min` : `${x.intervalSeconds} s` })]
@@ -354,6 +392,7 @@ function ExtensionCard(props: {
       {x.description && <p className="small ext-desc">{tr(x.description, lang)}</p>}
       {x.error && <p className="error small">{x.error}</p>}
       <div className="chips small">
+        {x.signature && <SignatureBadge status={x.signature} publisher={x.publisher} />}
         {x.snmp && <span className="chip">SNMP</span>}
         {x.nut && <span className="chip">NUT</span>}
         {x.modbus && <span className="chip">Modbus</span>}
@@ -643,6 +682,7 @@ function CatalogSettings({ value, onSaved }: { value: ExtensionSettings; onSaved
   const { t } = useTranslation();
   const [v, setV] = useState(value);
   const [targets, setTargets] = useState((value.allowedTargets ?? []).join("\n"));
+  const [keys, setKeys] = useState(formatKeys(value.trustedKeys));
   const save = useAction();
   return (
     <details className="advanced subsection">
@@ -656,10 +696,12 @@ function CatalogSettings({ value, onSaved }: { value: ExtensionSettings; onSaved
             .map((x) => x.trim())
             .filter(Boolean);
           void save
-            .run(() => api.saveExtensionSettings({ ...v, allowedTargets }))
+            .run(() => api.saveExtensionSettings({ ...v, allowedTargets, trustedKeys: parseKeys(keys) }))
             .then((s) => {
               if (!s) return;
               setTargets(s.allowedTargets.join("\n"));
+              setKeys(formatKeys(s.trustedKeys));
+              setV(s);
               onSaved(s);
             });
         }}
@@ -674,10 +716,36 @@ function CatalogSettings({ value, onSaved }: { value: ExtensionSettings; onSaved
         <Field label={t("settings.extensions.allowedTargets")} hint={t("settings.extensions.allowedTargetsHint")} error={save.field === "allowedTargets" ? save.error : undefined}>
           <textarea rows={3} value={targets} onChange={(e) => setTargets(e.target.value)} placeholder={"vsphere-exporter:9752\n10.182.0.50/32"} spellCheck={false} />
         </Field>
+        <Field label={t("settings.extensions.trustedKeys")} hint={t("settings.extensions.trustedKeysHint")} error={save.field === "trustedKeys" ? save.error : undefined}>
+          <textarea rows={3} value={keys} onChange={(e) => setKeys(e.target.value)} placeholder="ed25519:… Example Publisher" spellCheck={false} />
+        </Field>
+        <Field label="" error={save.field === "requireSignature" ? save.error : undefined}>
+          <label className="check">
+            <input type="checkbox" checked={!!v.requireSignature} onChange={(e) => setV({ ...v, requireSignature: e.target.checked })} />
+            {t("settings.extensions.requireSignature")}
+          </label>
+          {!v.requireSignature && parseKeys(keys).length > 0 && <p className="warn-text small">{t("settings.extensions.labelOnlyHint")}</p>}
+        </Field>
         <button className="btn" disabled={save.busy}>
           {t("common.save")}
         </button>
       </form>
     </details>
   );
+}
+
+/** Trusted keys as text: one per line, "ed25519:<key> Name". */
+function formatKeys(keys: TrustedKey[] | undefined): string {
+  return (keys ?? []).map((k) => (k.name ? `${k.publicKey} ${k.name}` : k.publicKey)).join("\n");
+}
+
+function parseKeys(text: string): TrustedKey[] {
+  return text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => {
+      const [publicKey, ...name] = l.split(/\s+/);
+      return { publicKey, name: name.join(" ") };
+    });
 }
