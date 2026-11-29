@@ -217,6 +217,7 @@ func run(log *slog.Logger) error {
 
 	go purgeSessions(ctx, st, log)
 	go runThreatIntel(ctx, intel, sec, st, refreshIntel, log)
+	go purgeImageScans(ctx, st, agentSvc, log)
 	go extMgr.Run(ctx)
 	go engine.Run(ctx, 30*time.Second)
 	go (&reports.Mailer{St: st, Notifier: notifier, Log: log}).Run(ctx, 10*time.Minute)
@@ -302,7 +303,9 @@ func runThreatIntel(ctx context.Context, intel *threatintel.Store, sec *security
 			}
 		}
 		if err == nil && len(cves) == 0 && !sec.Available() {
-			continue // nothing to look up
+			// nothing to look up yet: look again soon (the first image findings also trigger a download)
+			wait = time.Hour
+			continue
 		}
 		if err == nil {
 			err = intel.Refresh(ctx, cves)
@@ -314,6 +317,35 @@ func runThreatIntel(ctx context.Context, intel *threatintel.Store, sec *security
 		}
 		status := intel.Status()
 		log.Info("threat intelligence updated", "kev", status.KEVCount, "epss", status.EPSSCount)
+	}
+}
+
+// purgeImageScans removes the image findings of systems whose agent was deleted or no longer has the module
+// "Container image scanning" (their helper stops reporting, so the core has to notice), every 5 minutes.
+func purgeImageScans(ctx context.Context, st *store.Store, agents *agentcfg.Service, log *slog.Logger) {
+	t := time.NewTicker(5 * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		systems, err := st.ImageScanSystems(ctx)
+		if err != nil {
+			log.Warn("image scan cleanup failed", "err", err)
+			continue
+		}
+		for _, sys := range systems {
+			if _, ok, err := agents.ImageScanHours(ctx, sys[0], sys[1]); err != nil || ok {
+				continue
+			}
+			if err := st.DeleteImageScans(ctx, sys[0], sys[1]); err != nil {
+				log.Warn("image scan cleanup failed", "tenant", sys[0], "host", sys[1], "err", err)
+				continue
+			}
+			log.Info("image findings removed (module unassigned or agent deleted)", "tenant", sys[0], "host", sys[1])
+		}
 	}
 }
 
@@ -370,14 +402,16 @@ func (p *platform) ImageVulns(ctx context.Context) ([]alerting.ImageHit, error) 
 	if err != nil || len(all) == 0 {
 		return nil, err
 	}
-	var kev map[string]bool
+	var kevList []string
 	if p.intel.Status().Enabled {
-		kev = map[string]bool{}
-		for _, c := range p.intel.Exploited(all) {
-			kev[c] = true
-		}
+		kevList = p.intel.Exploited(all)
 	}
-	findings, err := p.st.ImageFindings(ctx, store.ImageFindingQuery{RunningOnly: true, Limit: 100000})
+	kev := map[string]bool{}
+	for _, c := range kevList {
+		kev[c] = true
+	}
+	// only what can alert, selected in the database: exploited, or critical with a fixed version
+	findings, _, err := p.st.ImageFindings(ctx, store.ImageFindingQuery{RunningOnly: true, Alerting: true, KEV: kevList, Limit: 50000})
 	if err != nil {
 		return nil, err
 	}

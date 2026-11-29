@@ -481,9 +481,19 @@ post() {
     set -- "$1" "$2" "$3.gz" "$4"
     enc="Content-Encoding: gzip"
   fi
-  curl -sS --max-time 300 -o "$tmp/response" -w '%{http_code}' -H @"$dir/ironwatch-auth" -H @"$dir/ironwatch-agent-key" \
+  curl -sS --max-time 900 -o "$tmp/response" -w '%{http_code}' -H @"$dir/ironwatch-auth" -H @"$dir/ironwatch-agent-key" \
     -H "X-Requested-With: ironwatch" -H "Content-Type: $4" ${enc:+-H "$enc"} --data-binary @"$3" \
     "$base$1?id=$host$2" 2>/dev/null
+}
+
+# send PATH QUERY FILE TYPE: post, and say so in the journal if Ironwatch did not take it
+send() {
+  code=$(post "$@")
+  case $code in
+    2??) return 0 ;;
+  esac
+  echo "Ironwatch did not accept $1 for ${2#&image=} (HTTP $code): $(head -c 300 "$tmp/response" 2>/dev/null)" >&2
+  return 1
 }
 
 run() {
@@ -502,7 +512,8 @@ run() {
   fi
   sed -n 's/^scan \(sha256:[0-9a-f]\{64\}\)$/\1/p' "$tmp/response" > "$tmp/scan"
   [ -s "$tmp/scan" ] || return 0
-  v=$(sed -n 's/^trivy \([0-9A-Za-z.+_-]*\)$/\1/p' "$tmp/inventory")
+  # (URL-encoded: versions like 0.58.1+dev)
+  v=$(sed -n 's/^trivy \([0-9A-Za-z.+_-]*\)$/\1/p' "$tmp/inventory" | sed 's/+/%2B/g')
   while read -r id; do
     # by tag where there is one (Ironwatch checks that the report is about this image ID)
     ref=$(awk -v id="$id" '$1 == "image" && $2 == id && $3 != "-" { split($3, t, ","); print t[1]; exit }' "$tmp/inventory")
@@ -519,16 +530,19 @@ run() {
       err=failed
     fi
     if [ -n "$err" ]; then
-      post /agent/images/report "&image=$id&error=$err&trivy=$v" "" application/json > /dev/null
+      send /agent/images/report "&image=$id&error=$err&trivy=$v" "" application/json
       continue
     fi
-    post /agent/images/report "&image=$id&trivy=$v" "$tmp/report.json" application/json > /dev/null
+    send /agent/images/report "&image=$id&trivy=$v" "$tmp/report.json" application/json || continue
     # the SBOM comes from the same report (all packages), no second scan
     if trivy convert --quiet --format cyclonedx --output "$tmp/sbom.json" "$tmp/report.json" < /dev/null > /dev/null 2>&1 &&
       [ -s "$tmp/sbom.json" ]; then
-      post /agent/images/sbom "&image=$id" "$tmp/sbom.json" application/json > /dev/null
+      send /agent/images/sbom "&image=$id" "$tmp/sbom.json" application/json
     fi
   done < "$tmp/scan"
+  # the layers of scanned images are not needed again before the next scan: keep the cache to the database
+  # (trivy 0.53 and newer; older versions keep their scan cache)
+  trivy clean --cache-dir "$cache" --scan-cache < /dev/null > /dev/null 2>&1 || true
 }
 
 case "${1:-}" in

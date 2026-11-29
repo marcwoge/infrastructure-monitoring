@@ -14,7 +14,7 @@ import (
 )
 
 func TestGroupImageFindings(t *testing.T) {
-	web := store.ContainerImage{ID: 1, Tenant: "acme", Host: "docker01", ImageID: "sha256:" + strings.Repeat("a", 64), Tags: []string{"nginx:1.25.3"},
+	web := store.ContainerImage{ID: 1, Tenant: "acme", Host: "docker01", ImageID: "sha256:" + strings.Repeat("a", 64), Tags: []string{"nginx:latest", "nginx:1.25.3"},
 		Running: true, Containers: []store.ImageContainer{{Name: "web", Running: true}, {Name: "old"}}}
 	untagged := store.ContainerImage{ID: 2, Tenant: "acme", Host: "docker01", ImageID: "sha256:" + strings.Repeat("b", 64), Running: true,
 		Containers: []store.ImageContainer{{Name: "job", Running: true}}}
@@ -48,6 +48,7 @@ func (*imageSource) ImageVulns(context.Context) ([]ImageHit, error) {
 	return []ImageHit{
 		{Tenant: "acme", Host: "Docker01", Image: "nginx:1.25.3", Containers: []string{"web", "api"}, Exploited: []string{"CVE-2021-44228"}, Critical: many},
 		{Tenant: "acme", Host: "docker01", Image: "empty:1"},
+		{Tenant: "acme", Host: "removed01", Image: "nginx:1", Critical: []string{"CVE-2024-0001"}}, // system gone
 	}, nil
 }
 

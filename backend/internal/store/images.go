@@ -6,6 +6,8 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"sort"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -135,33 +137,82 @@ func nonNilStrings(v []string) []string {
 	return v
 }
 
+// Scan hand-out: an image asked for is not asked for again within ScanRequestTTL, and its report is accepted only
+// within that time.
+const ScanRequestTTL = 6 * time.Hour
+
 // ImagesToScan returns up to limit image IDs of a system that were never scanned, changed (new image ID) or were
-// last scanned before `before`: images of running containers first, then the oldest results.
+// last scanned before `before` – images of running containers first, then the oldest results – and records that
+// they were asked for. Images asked for within ScanRequestTTL are left out (their report may still come).
 func (s *Store) ImagesToScan(ctx context.Context, tenant, host string, before time.Time, limit int) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT image_id FROM container_images
-		WHERE tenant = $1 AND host = $2 AND (scanned_at IS NULL OR scanned_at < $3)
-		ORDER BY scanned_at IS NOT NULL, running DESC, scanned_at NULLS FIRST, image_id
-		LIMIT $4`, tenant, host, before, limit)
+		UPDATE container_images SET scan_requested_at = now()
+		WHERE id IN (
+			SELECT id FROM container_images
+			WHERE tenant = $1 AND host = $2 AND (scanned_at IS NULL OR scanned_at < $3)
+				AND (scan_requested_at IS NULL OR scan_requested_at < now() - make_interval(secs => $5))
+			ORDER BY scanned_at IS NOT NULL, running DESC, scanned_at NULLS FIRST, image_id
+			LIMIT $4)
+		RETURNING image_id, running, scanned_at IS NOT NULL, scanned_at`, tenant, host, before, limit, ScanRequestTTL.Seconds())
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
+	type pick struct {
+		id               string
+		running, scanned bool
+		at               *time.Time
+	}
+	picks, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pick, error) {
+		var p pick
+		err := r.Scan(&p.id, &p.running, &p.scanned, &p.at)
+		return p, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	// RETURNING has no order: the same order as the selection
+	sort.SliceStable(picks, func(i, j int) bool {
+		a, b := picks[i], picks[j]
+		switch {
+		case a.scanned != b.scanned:
+			return !a.scanned
+		case a.running != b.running:
+			return a.running
+		case a.at != nil && b.at != nil && !a.at.Equal(*b.at):
+			return a.at.Before(*b.at)
+		}
+		return a.id < b.id
+	})
+	out := make([]string, len(picks))
+	for i, p := range picks {
+		out[i] = p.id
+	}
+	return out, nil
 }
+
+// ErrNotRequested: a report for an image that was not handed out for scanning (or too long ago).
+var ErrNotRequested = errors.New("image was not asked for")
 
 // SaveImageScan replaces the results of an image (ErrNotFound if the system did not report it).
 func (s *Store) SaveImageScan(ctx context.Context, tenant, host, imageID string, res ImageScanResult) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var id int64
-		// a failed scan keeps the previous findings (and their OS); the error is shown with them
-		err := tx.QueryRow(ctx, `
-			UPDATE container_images SET scanned_at = now(), scan_error = $4,
-				os = CASE WHEN $4 = '' THEN $5 ELSE os END,
-				trivy_version = CASE WHEN $6 = '' THEN trivy_version ELSE $6 END
-			WHERE tenant = $1 AND host = $2 AND image_id = $3 RETURNING id`,
-			tenant, host, imageID, res.Error, res.OS, res.TrivyVersion).Scan(&id)
+		var requested *time.Time
+		err := tx.QueryRow(ctx, `SELECT id, scan_requested_at FROM container_images WHERE tenant = $1 AND host = $2 AND image_id = $3 FOR UPDATE`,
+			tenant, host, imageID).Scan(&id, &requested)
 		if err != nil {
 			return mapErr(err)
+		}
+		if requested == nil || time.Since(*requested) > ScanRequestTTL {
+			return ErrNotRequested
+		}
+		// a failed scan keeps the previous findings (and their OS); the error is shown with them. The hand-out is used up.
+		if _, err := tx.Exec(ctx, `
+			UPDATE container_images SET scanned_at = now(), scan_error = $2, scan_requested_at = NULL,
+				os = CASE WHEN $2 = '' THEN $3 ELSE os END,
+				trivy_version = CASE WHEN $4 = '' THEN trivy_version ELSE $4 END
+			WHERE id = $1`, id, res.Error, res.OS, res.TrivyVersion); err != nil {
+			return err
 		}
 		if res.Error != "" {
 			return nil
@@ -186,11 +237,34 @@ func (s *Store) SaveImageScan(ctx context.Context, tenant, host, imageID string,
 	})
 }
 
-// SaveImageSBOM stores the software bill of materials of an image (CycloneDX, gzip).
+// SBOMWindow: the SBOM of an image is accepted only this long after its report.
+const SBOMWindow = time.Hour
+
+// SaveImageSBOM stores the software bill of materials of an image (CycloneDX, gzip). It is accepted only shortly
+// after an accepted report of the image (ErrNotRequested otherwise).
 func (s *Store) SaveImageSBOM(ctx context.Context, tenant, host, imageID string, gz []byte, components int) error {
-	return affected(s.pool.Exec(ctx, `
-		UPDATE container_images SET sbom = $4, sbom_components = $5 WHERE tenant = $1 AND host = $2 AND image_id = $3`,
-		tenant, host, imageID, gz, components))
+	err := affected(s.pool.Exec(ctx, `
+		UPDATE container_images SET sbom = $4, sbom_components = $5
+		WHERE tenant = $1 AND host = $2 AND image_id = $3 AND scan_error = '' AND scanned_at > now() - make_interval(secs => $6)`,
+		tenant, host, imageID, gz, components, SBOMWindow.Seconds()))
+	if errors.Is(err, ErrNotFound) {
+		var n int
+		if s.pool.QueryRow(ctx, `SELECT count(*) FROM container_images WHERE tenant = $1 AND host = $2 AND image_id = $3`, tenant, host, imageID).Scan(&n) == nil && n > 0 {
+			return ErrNotRequested
+		}
+	}
+	return err
+}
+
+// DeleteImageScans removes the image scan state and findings of a system (agent deleted, module unassigned).
+func (s *Store) DeleteImageScans(ctx context.Context, tenant, host string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM container_images WHERE tenant = $1 AND host = $2`, tenant, host); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM image_scan_hosts WHERE tenant = $1 AND host = $2`, tenant, host)
+		return err
+	})
 }
 
 // ImageSBOM returns an image and its software bill of materials (nil if none).
@@ -254,47 +328,61 @@ type ImageFinding struct {
 
 // ImageFindingQuery selects image vulnerabilities. Empty fields match everything.
 type ImageFindingQuery struct {
+	Tenants      []string // only these tenants (nil = all; empty = none)
 	Tenant, Host string   // one system (Tenant and Host) or all
 	Severities   []string // lower case
 	CVEs         []string // only these (nil = all; empty = none)
 	Text         string   // CVE, package or image name (substring)
 	RunningOnly  bool
-	Limit        int
+	// KEV lists exploited CVEs: they are ordered first. With Alerting only they and critical findings with a fixed
+	// version are selected.
+	KEV      []string
+	Alerting bool
+	Limit    int
 }
 
-// ImageFindings lists vulnerabilities of images (most severe and highest score first).
-func (s *Store) ImageFindings(ctx context.Context, q ImageFindingQuery) ([]ImageFinding, error) {
-	if q.CVEs != nil && len(q.CVEs) == 0 {
-		return []ImageFinding{}, nil
+// ImageFindings lists vulnerabilities of images – exploited ones (KEV) first, then those of running containers, then
+// by severity and score – and the number of all matching findings.
+func (s *Store) ImageFindings(ctx context.Context, q ImageFindingQuery) ([]ImageFinding, int, error) {
+	if (q.CVEs != nil && len(q.CVEs) == 0) || (q.Tenants != nil && len(q.Tenants) == 0) {
+		return []ImageFinding{}, 0, nil
 	}
 	if q.Limit <= 0 {
 		q.Limit = 500
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT v.cve, v.pkg, v.installed, v.fixed, v.severity, v.score, v.title, v.reference, v.published,
-			i.id, i.tenant, i.host, i.image_id, i.tags, i.digests, i.containers, i.running, i.scanned_at
+			i.id, i.tenant, i.host, i.image_id, i.tags, i.digests, i.containers, i.running, i.scanned_at,
+			count(*) OVER ()
 		FROM container_image_vulns v JOIN container_images i ON i.id = v.image
 		WHERE ($1 = '' OR (i.tenant = $1 AND i.host = $2))
 			AND (cardinality($3::text[]) = 0 OR v.severity = ANY($3))
 			AND ($4::text[] IS NULL OR v.cve = ANY($4))
 			AND ($5 = '' OR v.cve ILIKE '%' || $5 || '%' OR v.pkg ILIKE '%' || $5 || '%' OR array_to_string(i.tags, ' ') ILIKE '%' || $5 || '%')
 			AND (NOT $6 OR i.running)
-		ORDER BY CASE v.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
+			AND ($8::text[] IS NULL OR i.tenant = ANY($8))
+			AND (NOT $9 OR (v.severity = 'critical' AND v.fixed <> '') OR v.cve = ANY($10::text[]))
+		ORDER BY v.cve = ANY($10::text[]) DESC, i.running DESC,
+			CASE v.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
 			v.score DESC, v.cve, i.tenant, i.host, i.image_id, v.pkg
-		LIMIT $7`, q.Tenant, q.Host, nonNilStrings(q.Severities), q.CVEs, q.Text, q.RunningOnly, q.Limit)
+		LIMIT $7`, q.Tenant, q.Host, nonNilStrings(q.Severities), q.CVEs, q.Text, q.RunningOnly, q.Limit, q.Tenants,
+		q.Alerting, nonNilStrings(q.KEV))
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (ImageFinding, error) {
+	total := 0
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ImageFinding, error) {
 		var f ImageFinding
 		var cj []byte
 		err := r.Scan(&f.CVE, &f.Package, &f.Installed, &f.Fixed, &f.Severity, &f.Score, &f.Title, &f.Reference, &f.Published,
-			&f.Image.ID, &f.Image.Tenant, &f.Image.Host, &f.Image.ImageID, &f.Image.Tags, &f.Image.Digests, &cj, &f.Image.Running, &f.Image.ScannedAt)
+			&f.Image.ID, &f.Image.Tenant, &f.Image.Host, &f.Image.ImageID, &f.Image.Tags, &f.Image.Digests, &cj, &f.Image.Running, &f.Image.ScannedAt,
+			&total)
 		if err != nil {
 			return f, err
 		}
 		return f, json.Unmarshal(cj, &f.Image.Containers)
 	})
+	return out, total, err
 }
 
 // ImageCVEs returns the distinct CVE IDs found in images (for the threat intelligence data).
@@ -304,4 +392,17 @@ func (s *Store) ImageCVEs(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// ImageScanSystems returns the systems that reported to the image scan helper endpoints.
+func (s *Store) ImageScanSystems(ctx context.Context) ([][2]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT tenant, host FROM image_scan_hosts ORDER BY tenant, host`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) ([2]string, error) {
+		var t [2]string
+		err := r.Scan(&t[0], &t[1])
+		return t, err
+	})
 }

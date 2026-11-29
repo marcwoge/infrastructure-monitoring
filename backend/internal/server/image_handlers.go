@@ -31,8 +31,13 @@ import (
 const (
 	maxInventoryBody = 1 << 20
 	maxReportBody    = 64 << 20 // uncompressed; reports of large images with all packages are a few MB
+	maxSBOMBody      = 32 << 20 // uncompressed
+	// maxReportVulns limits the findings kept per image (the most severe ones)
+	maxReportVulns = 20000
 	// scansPerRun limits the scans the helper runs one after another per hourly run
 	scansPerRun = 10
+	// uploadTimeout replaces the server's read and write timeouts for helper uploads (large reports on slow links)
+	uploadTimeout = 10 * time.Minute
 )
 
 // imageAgent authenticates an image scan helper; it answers the request on failure.
@@ -57,14 +62,22 @@ func (s *Server) imageAgent(w http.ResponseWriter, r *http.Request) (tenant, hos
 		return "", "", 0, false
 	}
 	if !assigned {
+		// the module was removed: its findings (and alerts) go too
+		if err := s.opt.Store.DeleteImageScans(r.Context(), tenant, host); err != nil {
+			s.log.Warn("remove image scans", "tenant", tenant, "host", host, "err", err)
+		}
 		apiError(w, http.StatusConflict, "not_assigned", "the module \"container image scanning\" is not assigned to this system")
 		return "", "", 0, false
 	}
 	return tenant, host, hours, true
 }
 
-// body reads a request body, gzip-compressed if the helper says so, up to limit bytes (uncompressed).
-func body(r *http.Request, limit int64) ([]byte, error) {
+// body reads a request body, gzip-compressed if the helper says so, up to limit bytes (uncompressed). The server's
+// short read timeout is extended: reports of large images take a while on slow links.
+func body(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, error) {
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Now().Add(uploadTimeout))
+	_ = rc.SetWriteDeadline(time.Now().Add(uploadTimeout + time.Minute))
 	var rd io.Reader = r.Body
 	if strings.EqualFold(r.Header.Get("Content-Encoding"), "gzip") {
 		gz, err := gzip.NewReader(io.LimitReader(r.Body, limit))
@@ -91,7 +104,7 @@ func (s *Server) agentImages(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	b, err := body(r, maxInventoryBody)
+	b, err := body(w, r, maxInventoryBody)
 	if err != nil {
 		apiError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
@@ -147,7 +160,7 @@ func (s *Server) agentImageReport(w http.ResponseWriter, r *http.Request) {
 	res := store.ImageScanResult{TrivyVersion: trivyVersion(q.Get("trivy"))}
 	switch e := q.Get("error"); e {
 	case "":
-		b, err := body(r, maxReportBody)
+		b, err := body(w, r, maxReportBody)
 		if err != nil {
 			apiError(w, http.StatusBadRequest, "bad_request", err.Error())
 			return
@@ -162,7 +175,7 @@ func (s *Server) agentImageReport(w http.ResponseWriter, r *http.Request) {
 			apiError(w, http.StatusConflict, "image_changed", "the report is about another image ("+rep.ImageID+")")
 			return
 		}
-		res.OS, res.Vulns = rep.OS, rep.Vulns
+		res.OS, res.Vulns = rep.OS, capVulns(rep.Vulns, maxReportVulns)
 	case "timeout", "failed":
 		res.Error = e
 	default:
@@ -174,11 +187,47 @@ func (s *Server) agentImageReport(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusNotFound, "unknown_image", "report the image list first")
 		return
 	}
+	if errors.Is(err, store.ErrNotRequested) {
+		apiError(w, http.StatusConflict, "not_requested", "Ironwatch did not ask for a scan of this image")
+		return
+	}
 	if err != nil {
 		s.internalError(w, err)
 		return
 	}
+	if len(res.Vulns) > 0 {
+		s.kickThreatIntel()
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// capVulns keeps the n most severe findings.
+func capVulns(v []store.ImageVuln, n int) []store.ImageVuln {
+	if len(v) <= n {
+		return v
+	}
+	sort.SliceStable(v, func(i, j int) bool {
+		if sevRank[v[i].Severity] != sevRank[v[j].Severity] {
+			return sevRank[v[i].Severity] < sevRank[v[j].Severity]
+		}
+		return v[i].Score > v[j].Score
+	})
+	return v[:n]
+}
+
+// kickThreatIntel loads KEV and EPSS once the first image findings arrive (a fresh installation without the security
+// module has no CVEs to look up before): at most once an hour while the data was never loaded.
+func (s *Server) kickThreatIntel() {
+	st := s.opt.ThreatIntel.Status()
+	if s.opt.RefreshThreatIntel == nil || !st.Enabled || !st.UpdatedAt.IsZero() {
+		return
+	}
+	now := time.Now().Unix()
+	last := s.intelKick.Load()
+	if now-last < 3600 || !s.intelKick.CompareAndSwap(last, now) {
+		return
+	}
+	s.opt.RefreshThreatIntel()
 }
 
 // trivyVersion returns v if it looks like a version ("" otherwise).
@@ -200,7 +249,7 @@ func (s *Server) agentImageSBOM(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	b, err := body(r, maxReportBody)
+	b, err := body(w, r, maxSBOMBody)
 	if err != nil {
 		apiError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
@@ -217,6 +266,10 @@ func (s *Server) agentImageSBOM(w http.ResponseWriter, r *http.Request) {
 	err = s.opt.Store.SaveImageSBOM(r.Context(), tenant, host, imageID, gz.Bytes(), n)
 	if errors.Is(err, store.ErrNotFound) {
 		apiError(w, http.StatusNotFound, "unknown_image", "report the image list first")
+		return
+	}
+	if errors.Is(err, store.ErrNotRequested) {
+		apiError(w, http.StatusConflict, "not_requested", "send the SBOM right after the image's report")
 		return
 	}
 	if err != nil {
@@ -304,36 +357,38 @@ func (s *Server) imageVulnerabilities(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	sc := requestScope(r)
 	q := r.URL.Query()
-	fq := store.ImageFindingQuery{Text: strings.TrimSpace(q.Get("q")), RunningOnly: q.Get("running") == "1", Limit: 2000}
+	fq := store.ImageFindingQuery{Text: strings.TrimSpace(q.Get("q")), RunningOnly: q.Get("running") == "1", Limit: 200}
+	if !sc.all {
+		fq.Tenants = sc.list()
+	}
+	if n, err := strconv.Atoi(q.Get("limit")); err == nil && n > 0 && n <= 500 {
+		fq.Limit = n
+	}
 	if host := strings.TrimSpace(q.Get("host")); host != "" {
 		fq.Tenant, fq.Host = q.Get("tenant"), host
-		if !sc.allows(fq.Tenant) {
-			writeJSON(w, http.StatusOK, map[string]any{"vulnerabilities": []imageFindingRow{}, "total": 0, "intel": s.opt.ThreatIntel.Status()})
-			return
-		}
 	}
 	for _, sev := range strings.Split(q.Get("severity"), ",") {
 		if sev = strings.ToLower(strings.TrimSpace(sev)); sev != "" {
 			fq.Severities = append(fq.Severities, sev)
 		}
 	}
+	all, err := s.opt.Store.ImageCVEs(ctx)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	kev := s.opt.ThreatIntel.Exploited(all)
+	if kev == nil {
+		kev = []string{}
+	}
+	if q.Get("sort") != "severity" {
+		fq.KEV = kev // exploited first, in the database (before the limit)
+	}
 	if q.Get("exploited") == "1" {
-		all, err := s.opt.Store.ImageCVEs(ctx)
-		if err != nil {
-			s.internalError(w, err)
-			return
-		}
-		fq.CVEs = s.opt.ThreatIntel.Exploited(all)
-		if fq.CVEs == nil {
-			fq.CVEs = []string{}
-		}
+		fq.CVEs = kev
 		fq.Severities = nil // exploited vulnerabilities whatever their CVSS severity
 	}
-	limit := 200
-	if n, err := strconv.Atoi(q.Get("limit")); err == nil && n > 0 && n <= 500 {
-		limit = n
-	}
-	list, err := s.opt.Store.ImageFindings(ctx, fq)
+	list, total, err := s.opt.Store.ImageFindings(ctx, fq)
 	if err != nil {
 		s.internalError(w, err)
 		return
@@ -343,21 +398,15 @@ func (s *Server) imageVulnerabilities(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	out := []imageFindingRow{}
+	out := make([]imageFindingRow, 0, len(list))
 	for _, f := range list {
-		if !sc.allows(f.Image.Tenant) {
-			continue
-		}
 		f.Score = math.Round(f.Score*10) / 10
 		out = append(out, imageFindingRow{ImageVuln: f.ImageVuln, Intel: s.opt.ThreatIntel.Lookup(f.CVE),
 			Image: imageView{ContainerImage: f.Image, HostID: ids[f.Image.Tenant+"|"+strings.ToLower(f.Image.Host)]}})
 	}
 	if q.Get("sort") != "severity" {
+		// EPSS is not in the database: order the page (already exploited first, running, severity) by it too
 		sort.SliceStable(out, func(i, j int) bool { return imagePriorityLess(out[i], out[j]) })
-	}
-	total := len(out)
-	if len(out) > limit {
-		out = out[:limit]
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"vulnerabilities": out, "total": total, "intel": s.opt.ThreatIntel.Status()})
 }

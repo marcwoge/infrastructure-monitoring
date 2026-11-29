@@ -81,8 +81,9 @@ func TestImageScanAPI(t *testing.T) {
 	// the module with a rescan interval out of bounds, then valid
 	a.expect("POST", "/api/v1/agent-profiles", map[string]any{"name": "Images", "tenantId": tid, "enabled": true,
 		"modules": []map[string]any{{"type": "imagescan", "scanHours": 1000}}}, 422)
-	a.expect("POST", "/api/v1/agent-profiles", map[string]any{"name": "Images", "tenantId": tid, "enabled": true, "os": "linux",
+	profile := a.expect("POST", "/api/v1/agent-profiles", map[string]any{"name": "Images", "tenantId": tid, "enabled": true, "os": "linux",
 		"modules": []map[string]any{{"type": "imagescan", "scanHours": 12}}}, 200)
+	profileID := itoa(int64(profile.body["id"].(float64)))
 	if st, mod, _ := moduleWithHeader(t, e, tok, key, "role=server&os=linux&id=docker01"); st != 200 || !strings.Contains(mod, agentcfg.ImageScanMarker+" 12h") {
 		t.Fatalf("module without marker: %d\n%s", st, mod)
 	}
@@ -121,6 +122,13 @@ func TestImageScanAPI(t *testing.T) {
 	}
 	if st, _ := imagePost(t, e, tok, key, "/agent/images/report?id=docker01&error=timeout&image="+testBackupID, nil, false); st != 204 {
 		t.Fatalf("timeout: %d", st)
+	}
+	// the hand-out is used up: no second report, no SBOM for a failed scan
+	if st, _ := imagePost(t, e, tok, key, "/agent/images/report?id=docker01&image="+testNginxID, fixtureFile(t, "trivy-nginx.json"), false); st != 409 {
+		t.Fatalf("report not asked for: %d", st)
+	}
+	if st, _ := imagePost(t, e, tok, key, "/agent/images/sbom?id=docker01&image="+testBackupID, fixtureFile(t, "sbom-nginx.cdx.json"), false); st != 409 {
+		t.Fatalf("SBOM after a failed scan: %d", st)
 	}
 	// all scanned within the interval: nothing more to do
 	if st, body := imagePost(t, e, tok, key, "/agent/images?id=docker01", inventory, false); st != 200 || body != "" {
@@ -213,6 +221,28 @@ func TestImageScanAPI(t *testing.T) {
 	if list.Hosts[0]["status"] != "docker_missing" || len(list.Images) != 1 {
 		t.Fatalf("after docker_missing: %v %v", list.Hosts, list.Images)
 	}
+
+	// the module is unassigned: the next report is refused and the findings are gone
+	a.expect("DELETE", "/api/v1/agent-profiles/"+profileID, nil, 204)
+	if st, _ := imagePost(t, e, tok, key, "/agent/images?id=docker01", inventory, false); st != 409 {
+		t.Fatalf("after unassigning: %d", st)
+	}
+	_ = json.Unmarshal(a.expect("GET", "/api/v1/security/images", nil, 200).raw, &list)
+	if len(list.Hosts) != 0 || len(list.Images) != 0 {
+		t.Fatalf("findings kept after unassigning: %v %v", list.Hosts, list.Images)
+	}
+
+	// deleting the agent removes its findings too
+	if err := e.st.SetImageInventory(ctx, "acme", "docker01", store.ImageScanOK, "", []store.ImageInventory{{ImageID: testNginxID, Tags: []string{"nginx:1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	a.expect("DELETE", "/api/v1/agents/"+itoa(int64(agentByName(t, a, "docker01")["id"].(float64))), nil, 204)
+	if systems, err := e.st.ImageScanSystems(ctx); err != nil || len(systems) != 0 {
+		t.Fatalf("image scans kept after deleting the agent: %v %v", systems, err)
+	}
+	if images, err := e.st.ListContainerImages(ctx, "", ""); err != nil || len(images) != 0 {
+		t.Fatalf("images kept after deleting the agent: %v %v", images, err)
+	}
 }
 
 // The alert rule: images of running containers with critical vulnerabilities that have a fix (or exploited ones).
@@ -231,14 +261,38 @@ func TestImageVulnRule(t *testing.T) {
 		{CVE: "CVE-2024-0002", Package: "c", Installed: "1", Severity: "critical", Score: 9.1}, // no fix
 		{CVE: "CVE-2024-0003", Package: "d", Installed: "1", Fixed: "2", Severity: "high", Score: 8},
 	}
+	// reports only for images handed out
+	if err := e.st.SaveImageScan(ctx, "acme", "docker01", testNginxID, store.ImageScanResult{Vulns: vulns}); err != store.ErrNotRequested {
+		t.Fatalf("report not asked for: %v", err)
+	}
+	if ids, err := e.st.ImagesToScan(ctx, "acme", "docker01", time.Now(), 10); err != nil || len(ids) != 2 || ids[0] != testNginxID {
+		t.Fatalf("to scan: %v %v", ids, err)
+	}
+	// asked for: not handed out again for a while
+	if ids, err := e.st.ImagesToScan(ctx, "acme", "docker01", time.Now(), 10); err != nil || len(ids) != 0 {
+		t.Fatalf("handed out twice: %v %v", ids, err)
+	}
 	for _, id := range []string{testNginxID, testBackupID} {
 		if err := e.st.SaveImageScan(ctx, "acme", "docker01", id, store.ImageScanResult{Vulns: vulns}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	findings, err := e.st.ImageFindings(ctx, store.ImageFindingQuery{RunningOnly: true, Severities: []string{"critical"}})
+	findings, total, err := e.st.ImageFindings(ctx, store.ImageFindingQuery{RunningOnly: true, Severities: []string{"critical"}, Limit: 1})
+	if err != nil || len(findings) != 1 || total != 3 {
+		t.Fatalf("running critical findings: %d of %d, %v", len(findings), total, err)
+	}
+	findings, _, err = e.st.ImageFindings(ctx, store.ImageFindingQuery{RunningOnly: true, Severities: []string{"critical"}})
 	if err != nil || len(findings) != 3 {
 		t.Fatalf("running critical findings: %d %v", len(findings), err)
+	}
+	// the alert source: critical with a fix, or exploited (KEV), selected in the database; exploited first
+	findings, _, err = e.st.ImageFindings(ctx, store.ImageFindingQuery{RunningOnly: true, Alerting: true, KEV: []string{"CVE-2024-0003"}})
+	if err != nil || len(findings) != 3 || findings[0].CVE != "CVE-2024-0003" || findings[1].CVE != "CVE-2024-0001" {
+		t.Fatalf("alerting findings: %+v %v", findings, err)
+	}
+	// tenant scope in the database
+	if f, total, err := e.st.ImageFindings(ctx, store.ImageFindingQuery{Tenants: []string{"other"}}); err != nil || len(f) != 0 || total != 0 {
+		t.Fatalf("other tenant: %d %d %v", len(f), total, err)
 	}
 	for _, f := range findings {
 		if f.Image.ImageID != testNginxID {

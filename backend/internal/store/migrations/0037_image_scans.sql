@@ -27,6 +27,9 @@ CREATE TABLE container_images (
     running         BOOLEAN     NOT NULL DEFAULT false,
     first_seen      TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_seen       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- when Ironwatch last asked the helper to scan the image: reports are accepted only then, and an image asked for is
+    -- not asked for again for a while (a lost report does not make the helper scan it on every run)
+    scan_requested_at TIMESTAMPTZ,
     -- last scan (NULL = not yet scanned); scan_error: timeout or failed ('' = the report was accepted)
     scanned_at      TIMESTAMPTZ,
     scan_error      TEXT        NOT NULL DEFAULT '',

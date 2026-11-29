@@ -5,6 +5,7 @@ package alerting
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,9 +49,11 @@ func GroupImageFindings(findings []store.ImageFinding, kev map[string]bool) []Im
 		}
 		i, ok := byImage[f.Image.ID]
 		if !ok {
+			// the alert's subject: the alphabetically first tag (stable whatever order Docker lists them in), else the
+			// short image ID
 			name := f.Image.ImageID
 			if len(f.Image.Tags) > 0 {
-				name = f.Image.Tags[0]
+				name = slices.Min(f.Image.Tags)
 			} else if len(name) > 19 {
 				name = strings.TrimPrefix(name, "sha256:")[:12]
 			}
@@ -94,11 +97,12 @@ func imageViolations(ctx context.Context, src Source, hosts []store.HostRecord) 
 	for _, h := range hosts {
 		sites[h.Tenant+"|"+strings.ToLower(h.Host)] = h.Site
 	}
+	known := func(tenant, host string) bool { _, ok := sites[tenant+"|"+strings.ToLower(host)]; return ok }
 	var out []Violation
 	for _, h := range hits {
 		n := len(h.Exploited) + len(h.Critical)
-		if n == 0 {
-			continue
+		if n == 0 || !known(h.Tenant, h.Host) {
+			continue // nothing to report, or the system was removed
 		}
 		cves := append(append([]string{}, h.Exploited...), h.Critical...)
 		lines := make([]string, 0, maxImageCVEs+2)

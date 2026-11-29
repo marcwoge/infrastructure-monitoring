@@ -538,7 +538,9 @@ there are no error messages in the agent's log.
   itself (from its usual mirrors; the server needs internet access or a configured mirror, see Trivy's
   documentation on air-gapped environments).
 - The reports go to Ironwatch with the agent's token and agent key (`POST /agent/images…`). A scan that times out
-  or fails keeps the previous findings and is shown as such.
+  or fails keeps the previous findings and is shown as such; an upload Ironwatch refuses is logged in the journal
+  of `ironwatch-image-scan.service`. An image is asked for again 6 hours later at the earliest. After each run the
+  scan cache is emptied (`trivy clean --scan-cache`, Trivy 0.53 and newer); the vulnerability database stays.
 - Images without a tag and without a container (dangling layers of earlier builds) are left out.
 
 On the page **Security**, the card **Container images** lists the systems with their scanner state, the images with
@@ -550,6 +552,10 @@ then EPSS, severity, CVSS). A system's detail page shows its images as well.
 exploited vulnerability (CISA KEV, needs threat intelligence) or a critical one that a newer version fixes. Critical
 findings without a fix do not alert – nothing can be done about them but wait. One alert per image; the notification
 lists the CVEs and the containers. It ends 30 minutes after the image was rebuilt, updated or removed.
+
+When the module is removed from the server or the agent is deleted, its images, findings and alerts go too
+(within 5 minutes). Ironwatch only accepts reports for images it asked the server to scan, keeps at most 20,000
+findings per image and SBOMs up to 32 MB.
 
 > Agents installed before this module do not have the service yet: run the install command once more.
 
@@ -735,7 +741,8 @@ sudo apt-mark unhold alloy wazuh-agent 2>/dev/null
 sudo apt-get purge -y alloy wazuh-agent
 sudo rm -rf /etc/alloy /var/lib/alloy /var/lib/ironwatch /var/ossec
 sudo rm -rf /etc/systemd/system/alloy.service.d /usr/local/lib/ironwatch
-sudo rm -f /etc/systemd/system/ironwatch-module.service /etc/systemd/system/ironwatch-module.timer \n  /etc/systemd/system/ironwatch-disk-health.service /etc/systemd/system/ironwatch-disk-health.timer \
+sudo rm -f /etc/systemd/system/ironwatch-module.service /etc/systemd/system/ironwatch-module.timer \
+  /etc/systemd/system/ironwatch-disk-health.service /etc/systemd/system/ironwatch-disk-health.timer \
   /etc/systemd/system/ironwatch-image-scan.service /etc/systemd/system/ironwatch-image-scan.timer
 sudo rm -rf /var/cache/ironwatch
 sudo rm -f /etc/systemd/system/containerd.service.d/ironwatch.conf && sudo systemctl daemon-reload

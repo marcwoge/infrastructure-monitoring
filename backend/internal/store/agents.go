@@ -142,7 +142,12 @@ func (s *Store) ListAgents(ctx context.Context) ([]Agent, error) {
 }
 
 func (s *Store) DeleteAgent(ctx context.Context, id int64) error {
-	return affected(s.pool.Exec(ctx, `DELETE FROM agents WHERE id = $1`, id))
+	// with the agent go the images its image scan helper reported (and so their findings and alerts)
+	return affected(s.pool.Exec(ctx, `
+		WITH a AS (DELETE FROM agents WHERE id = $1 RETURNING tenant, agent_id),
+			i AS (DELETE FROM container_images c USING a WHERE c.tenant = a.tenant AND c.host = a.agent_id),
+			h AS (DELETE FROM image_scan_hosts x USING a WHERE x.tenant = a.tenant AND x.host = a.agent_id)
+		SELECT 1 FROM a`, id))
 }
 
 // ---------- profiles ----------

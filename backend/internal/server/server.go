@@ -119,6 +119,8 @@ type Server struct {
 	peers *auth.Throttle
 	// peerWarned is when the last "proxy throttled" warning was logged (unix seconds)
 	peerWarned atomic.Int64
+	// intelKick is when image findings last triggered a threat intelligence download (unix seconds)
+	intelKick atomic.Int64
 
 	mu       sync.Mutex
 	requests map[requestKey]uint64
