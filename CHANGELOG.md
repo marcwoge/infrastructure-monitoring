@@ -11,6 +11,8 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ## [Unreleased]
 
+## [0.1.35] - 2026-11-29
+
 ### Added
 
 - **Own dashboards in the web UI** (#17): operators and administrators build dashboards with charts, numbers and
@@ -1004,7 +1006,8 @@ First published release. Container images: `ghcr.io/marcwoge/ironwatch-core` and
   `IRONWATCH_VERSION` (formerly only a build label), remove it: it would now select the images. To keep
   building from source, use `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
 
-[Unreleased]: https://github.com/marcwoge/infrastructure-monitoring/compare/v0.1.34...HEAD
+[Unreleased]: https://github.com/marcwoge/infrastructure-monitoring/compare/v0.1.35...HEAD
+[0.1.35]: https://github.com/marcwoge/infrastructure-monitoring/releases/tag/v0.1.35
 [0.1.34]: https://github.com/marcwoge/infrastructure-monitoring/releases/tag/v0.1.34
 [0.1.33]: https://github.com/marcwoge/infrastructure-monitoring/releases/tag/v0.1.33
 [0.1.32]: https://github.com/marcwoge/infrastructure-monitoring/releases/tag/v0.1.32
