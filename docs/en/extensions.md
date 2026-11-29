@@ -33,7 +33,9 @@ are stored encrypted.
   available* (warning, under *Settings → Alert rules*) notifies the administrators' channels **once per new
   version** – not again on every check, not again while the catalog is unreachable or its signature is invalid.
   The alert resolves (15 minutes) after the update is installed; a later version notifies again. Tenant channels
-  never receive it. With several core instances the check result is shared through the database.
+  never receive it. While the catalog is unreachable or blocked, the check uses the versions of its last good check, so
+  an upgrade by upload still resolves the alert. With several core instances the check result is shared through the
+  database.
 - **Publisher signature:** the catalog section shows whether the catalog is *Built into this release*, from a
   *Verified publisher*, *Unsigned* or has an *invalid signature* – see
   [Signed catalogs](#signed-catalogs). The card of a package installed from the catalog shows the same label.

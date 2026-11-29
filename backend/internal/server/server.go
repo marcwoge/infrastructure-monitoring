@@ -130,9 +130,6 @@ type Server struct {
 	// sums caches the SHA-256 of runner and watchdog for the installers
 	sums sumCache
 
-	// serialMu serializes the rollback check of signed catalogs (see checkSerial)
-	serialMu sync.Mutex
-
 	// clockOffset shifts the time used for TOTP checks (tests only).
 	clockOffset atomic.Int64
 

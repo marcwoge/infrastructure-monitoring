@@ -149,3 +149,21 @@ func TestExtensionUpdateTwoInstances(t *testing.T) {
 		t.Fatalf("%+v", m)
 	}
 }
+
+// A rule that keeps failing is logged at most every skipLogEvery, not every 30 s.
+func TestSkippedRuleLogRateLimited(t *testing.T) {
+	var buf strings.Builder
+	e := &Engine{log: slog.New(slog.NewTextHandler(&buf, nil))}
+	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	for i := range 20 { // 10 minutes every 30 s
+		e.logSkipped(KindExtensionUpdate, errors.New("catalog unavailable"), now.Add(time.Duration(i)*30*time.Second))
+	}
+	e.logSkipped(KindCPUHigh, errors.New("other rule"), now)
+	if n := strings.Count(buf.String(), "rule skipped"); n != 2 {
+		t.Fatalf("logged %d times: %s", n, buf.String())
+	}
+	e.logSkipped(KindExtensionUpdate, errors.New("catalog unavailable"), now.Add(skipLogEvery))
+	if n := strings.Count(buf.String(), "rule skipped"); n != 3 {
+		t.Fatalf("logged %d times", n)
+	}
+}

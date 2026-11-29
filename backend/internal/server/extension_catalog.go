@@ -108,7 +108,10 @@ const catalogStateKey = "extension_catalog_state"
 // catalogState is the result of the last catalog check, shared by all core instances.
 type catalogState struct {
 	// Key identifies the settings the state belongs to (another catalog or other keys: check again).
-	Key       string    `json:"key"`
+	Key string `json:"key"`
+	// URL is the catalog the good versions belong to: they survive a change of keys or of "require signature",
+	// but not a change of the catalog.
+	URL       string    `json:"url"`
 	CheckedAt time.Time `json:"checkedAt"`
 	// Error: the last check failed or the catalog was blocked (Blocked); the update check then keeps the alerts
 	// as they are.
@@ -151,9 +154,10 @@ func (s *Server) catalogState(ctx context.Context) catalogState {
 func (s *Server) rememberCatalog(ctx context.Context, l *loadedCatalog) catalogState {
 	key := cacheKey(l.settings)
 	cs := s.catalogState(ctx)
-	if cs.Key != key {
-		cs = catalogState{Key: key}
+	if cs.URL != l.settings.CatalogURL {
+		cs = catalogState{URL: l.settings.CatalogURL}
 	}
+	cs.Key = key
 	cs.CheckedAt, cs.Error, cs.Blocked = l.at, "", false
 	switch {
 	case l.err != nil:
@@ -188,15 +192,16 @@ func (s *Server) updateState(ctx context.Context) catalogState {
 }
 
 // ExtensionUpdates lists installed packages with a newer version in the catalog (alert rule "extension update").
-// A failed or blocked check returns an error: the engine then keeps the open alerts instead of resolving them and
-// notifying them again once the catalog is back.
+// A failed or blocked check uses the versions of the last good check: open alerts stay (no resolve and new
+// message once the catalog is back), but one resolves when the package is upgraded otherwise (e.g. by upload).
+// Without any good check of this catalog there is nothing to compare.
 func (s *Server) ExtensionUpdates(ctx context.Context) ([]alerting.ExtensionUpdate, error) {
 	if s.opt.Extensions == nil {
 		return nil, nil
 	}
 	cs := s.updateState(ctx)
-	if cs.Error != "" {
-		return nil, errors.New(cs.Error)
+	if cs.URL != s.extensionSettings(ctx).CatalogURL || len(cs.Versions) == 0 {
+		return nil, nil
 	}
 	// the installed versions from the database, the same for every instance
 	installed, err := s.opt.Store.ListExtensions(ctx)
@@ -230,7 +235,7 @@ func availableVersions(entries []catalogEntry) map[string]string {
 func (s *Server) availableUpdates(ctx context.Context, st ExtensionSettings) map[string]string {
 	cs := s.catalogState(ctx)
 	out := map[string]string{}
-	if cs.Key != cacheKey(st) || cs.Blocked {
+	if cs.URL != st.CatalogURL || cs.Blocked {
 		return out
 	}
 	for id, v := range cs.Versions {
@@ -245,24 +250,18 @@ func (s *Server) availableUpdates(ctx context.Context, st ExtensionSettings) map
 const catalogSerialsKey = "extension_catalog_serials"
 
 // checkSerial rejects a signed index whose serial is lower than one seen before from the same catalog and
-// publisher key (an old, validly signed index served again) and remembers a higher one.
+// publisher key (an old, validly signed index served again) and remembers a higher one – atomically, so several
+// core instances cannot overwrite each other. If the stored serial cannot be read, the catalog is blocked.
 func (s *Server) checkSerial(ctx context.Context, st ExtensionSettings, sig *catalogSignature, publicKey string, serial int64) {
 	if sig.Status != catalog.StatusVerified || serial <= 0 {
 		return
 	}
-	s.serialMu.Lock()
-	defer s.serialMu.Unlock()
-	seen := map[string]int64{}
-	_ = s.opt.Store.GetSetting(ctx, catalogSerialsKey, &seen)
-	k := st.CatalogURL + "|" + publicKey
+	seen, err := s.opt.Store.RaiseSettingCounter(ctx, catalogSerialsKey, st.CatalogURL+"|"+publicKey, serial)
 	switch {
-	case serial < seen[k]:
+	case err != nil:
+		*sig = catalogSignature{Status: catalog.StatusInvalid, Blocked: true, Error: "the serial of the signed catalog could not be checked: " + err.Error()}
+	case serial < seen:
 		*sig = catalogSignature{Status: catalog.StatusInvalid, Blocked: true,
-			Error: fmt.Sprintf("the signed catalog is older than one seen before (serial %d, seen %d) - possibly an old index served again", serial, seen[k])}
-	case serial > seen[k]:
-		seen[k] = serial
-		if err := s.opt.Store.PutSetting(ctx, catalogSerialsKey, seen, nil); err != nil && s.log != nil {
-			s.log.Warn("catalog serial not stored", "err", err)
-		}
+			Error: fmt.Sprintf("the signed catalog is older than one seen before (serial %d, seen %d) - possibly an old index served again", serial, seen)}
 	}
 }

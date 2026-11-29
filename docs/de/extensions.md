@@ -35,7 +35,9 @@ dem Formular werden verschlüsselt gespeichert.
   Administratoren **einmal je neuer Version** – nicht bei jeder Prüfung erneut und auch nicht erneut, wenn der
   Katalog zwischendurch nicht erreichbar oder seine Signatur ungültig ist. Der Alarm endet (nach 15 Minuten),
   sobald das Update installiert ist; eine spätere Version wird wieder gemeldet. Mandanten-Kanäle bekommen ihn nie.
-  Bei mehreren Core-Instanzen teilen sie das Prüfergebnis über die Datenbank.
+  Ist der Katalog nicht erreichbar oder blockiert, vergleicht die Prüfung mit den Versionen der letzten guten Prüfung –
+  ein Update per Upload beendet den Alarm also trotzdem. Bei mehreren Core-Instanzen teilen sie das Prüfergebnis
+  über die Datenbank.
 - **Herausgeber-Signatur:** Der Katalog-Abschnitt zeigt, ob der Katalog *In diese Version eingebaut* ist, von
   einem *Verifizierten Herausgeber* stammt, *Unsigniert* ist oder eine *ungültige Signatur* hat – siehe
   [Signierte Kataloge](#signierte-kataloge). Die Karte eines aus dem Katalog installierten Pakets zeigt dieselbe

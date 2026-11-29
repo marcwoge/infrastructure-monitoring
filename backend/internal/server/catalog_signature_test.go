@@ -260,11 +260,11 @@ func TestExtensionUpdates(t *testing.T) {
 	}
 	catalogCheckInterval = 0
 
-	// the catalog is down: an error, so the engine keeps the alert as it is (no resolve, no new message);
-	// the badge keeps the last good result
+	// the catalog is down: the versions of the last good check are used, so the alert stays as it is (no
+	// resolve, no new message); the badge keeps them too
 	c.set(func(c *signedCatalog) { c.down = true })
-	if _, err := e.srv.ExtensionUpdates(ctx); err == nil {
-		t.Fatal("no error while the catalog is down")
+	if u, err := e.srv.ExtensionUpdates(ctx); err != nil || len(u) != 1 || u[0].Available != "1.1.0" {
+		t.Fatalf("%+v %v", u, err)
 	}
 	if r := a.expect("GET", "/api/v1/extensions", nil, 200); !strings.Contains(string(r.raw), `"availableVersion":"1.1.0"`) {
 		t.Fatalf("%s", r.raw)
@@ -281,13 +281,13 @@ func TestExtensionUpdates(t *testing.T) {
 		t.Fatalf("catalog fetched %d times", c.indexHit.Load()-hits)
 	}
 
-	// an invalid signature (also a briefly failing .sig): an error that keeps the alerts, the stored good
-	// versions are kept, but no badge while the catalog is blocked
+	// an invalid signature (also a briefly failing .sig): the last good versions keep the alert, but no
+	// badge while the catalog is blocked
 	catalogCheckInterval = 0
 	_, otherKey, _ := catalog.GenerateKey()
 	c.sign(otherKey)
-	if _, err := e.srv.ExtensionUpdates(ctx); err == nil {
-		t.Fatal("no error for an invalid signature")
+	if u, err := e.srv.ExtensionUpdates(ctx); err != nil || len(u) != 1 {
+		t.Fatalf("%+v %v", u, err)
 	}
 	if cs := e.srv.catalogState(ctx); !cs.Blocked || cs.Versions["demo-api"] != "1.1.0" {
 		t.Fatalf("%+v", cs)
@@ -296,7 +296,13 @@ func TestExtensionUpdates(t *testing.T) {
 		t.Fatalf("%s", r.raw)
 	}
 
-	// installed: no update left
+	// upgraded by upload while the catalog stays blocked: the update alert can resolve
+	a.expect("POST", "/api/v1/extensions", []byte(strings.Replace(demoManifest, "version: 1.0.0", "version: 1.1.0", 1)), 200)
+	if u, err := e.srv.ExtensionUpdates(ctx); err != nil || len(u) != 0 {
+		t.Fatalf("%+v %v", u, err)
+	}
+
+	// installed from the catalog: no update left
 	c.sign(priv)
 	a.expect("POST", "/api/v1/extension-catalog/demo-api/install", nil, 200)
 	if u, err := e.srv.ExtensionUpdates(ctx); err != nil || len(u) != 0 {

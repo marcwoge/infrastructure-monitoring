@@ -246,6 +246,9 @@ export function ExtensionsSettings() {
                       <td className="actions">
                         {have && have.version === c.version ? (
                           <span className="badge badge-up">{t("settings.extensions.installed")}</span>
+                        ) : have && catalog.signature?.blocked ? (
+                          // blocked catalog: no comparison, just what is installed
+                          <span className="badge badge-info">{t("settings.extensions.installedVersion", { version: have.version })}</span>
                         ) : have && !catalog.updates?.[c.id] ? (
                           // the installed version is newer: the catalog never downgrades
                           <span className="badge badge-info">{t("settings.extensions.newerInstalled", { version: have.version })}</span>

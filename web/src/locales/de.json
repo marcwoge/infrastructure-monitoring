@@ -924,7 +924,8 @@
       "trustedKeysHint": "Ed25519-Public-Keys des Katalog-Herausgebers, einer pro Zeile: „ed25519:<Schlüssel> Name“. Ironwatch prüft die Signatur index.json.sig neben dem Katalog. Eine ungültige Signatur blockiert Installation und Update immer.",
       "requireSignature": "Gültige Signatur verlangen (unsignierte Kataloge werden blockiert)",
       "newerInstalled": "Installiert: {{version}} (neuer)",
-      "labelOnlyHint": "Ohne diese Option kennzeichnet ein vertrauenswürdiger Schlüssel den Katalog nur: Fehlt die Signaturdatei, lassen sich Pakete weiterhin installieren – als „Unsigniert“. Zum Erzwingen der Signatur einschalten."
+      "labelOnlyHint": "Ohne diese Option kennzeichnet ein vertrauenswürdiger Schlüssel den Katalog nur: Fehlt die Signaturdatei, lassen sich Pakete weiterhin installieren – als „Unsigniert“. Zum Erzwingen der Signatur einschalten.",
+      "installedVersion": "Installiert: {{version}}"
     },
     "watchdog": {
       "title": "Watchdog",
