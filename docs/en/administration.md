@@ -10,8 +10,8 @@ All settings are under *Settings* (administrators only). Every change is recorde
 
 | Role | May |
 |---|---|
-| Viewer | view overview, systems, logs, checks and alerts |
-| Operator | additionally acknowledge alerts |
+| Viewer | view overview, systems, logs, checks, alerts and shared dashboards |
+| Operator | additionally acknowledge alerts and build, share and export dashboards |
 | Administrator | additionally change all settings |
 
 - **Create user:** a one-time password is shown once; the user must change it at the first sign-in.

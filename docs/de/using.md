@@ -2,8 +2,7 @@
 
 [Handbuch](README.md) · [English](../en/using.md)
 
-Das Hauptmenü hat die Bereiche **Übersicht**, **Alarme**, **Logs**, **Checks & Geräte**, **Dashboards** (wenn
-Erweiterungen Dashboards mitbringen) und – für Administratoren – **Einstellungen**. Sprache (Deutsch/Englisch) und Hell/Dunkel lassen sich oben rechts
+Das Hauptmenü hat die Bereiche **Übersicht**, **Alarme**, **Logs**, **Checks & Geräte**, **Dashboards** und – für Administratoren – **Einstellungen**. Sprache (Deutsch/Englisch) und Hell/Dunkel lassen sich oben rechts
 umschalten; die Wahl wird pro Browser gespeichert.
 
 Benutzer, die auf bestimmte Mandanten beschränkt sind (siehe [Verwaltung](administration.md#sichtbare-mandanten)),
@@ -184,10 +183,56 @@ Härtungsprüfung, Dateiintegrität, Inventar – bleiben im Wazuh-Dashboard.
 
 ## Dashboards
 
-![Dashboard der FRITZ!Box-Erweiterung](../images/de/dashboard.png)
+![Eigenes Dashboard mit Diagramm je System, Zahl und Tabelle](../images/de/custom-dashboard.png)
 
-Erweiterungen können eigene Dashboards mitbringen (z. B. alle FRITZ!Box-Router mit Internet-Status). Sie erscheinen
-im Hauptmenü unter **Dashboards**, sobald ein solches Paket installiert ist – siehe [Erweiterungen](extensions.md).
+Unter **Dashboards** finden Sie Ihre eigenen Dashboards, die mit Ihnen geteilten und die von installierten
+Erweiterungen (z. B. alle FRITZ!Box-Router mit Internet-Status – siehe [Erweiterungen](extensions.md)).
+
+### Dashboards bauen
+
+Operatoren und Administratoren bauen Dashboards mit **Neues Dashboard**; Betrachter sehen sich die mit ihnen
+geteilten Dashboards nur an. Ein Dashboard besteht aus Panels:
+
+- **Diagramm** – Werte über den gewählten Zeitraum,
+- **Zahl** – ein Wert (z. B. die höchste Speicherauslastung),
+- **Tabelle** – eine Zeile je System oder Zeitreihe.
+
+![Dashboard-Editor](../images/de/dashboard-editor.png)
+
+Jedes Panel wird entweder **geführt** oder als **Abfrage** bearbeitet:
+
+- **Geführt:** Metrik wählen (CPU, Speicher, vollstes Volume, Plattenaktivität, Last, Netzwerk ein/aus, Laufzeit),
+  optional die Systeme (keins = alle Systeme, die Sie sehen dürfen) und wie die Systeme zusammengefasst werden – eine
+  Linie/Zeile je System oder Durchschnitt, Maximum, Minimum bzw. Summe. Die Abfrage baut Ironwatch.
+- **Abfrage:** MetricsQL/PromQL wie in [Erweiterungspaketen](extensions.md#dashboards), mit Einheit, mehreren
+  Zeitreihen und Tabellenspalten. `$window` wird durch einen zum Zeitraum passenden Rückblick ersetzt (für `rate()`).
+  Wer ein geführtes Panel auf *Abfrage* umstellt, behält die von Ironwatch gebaute Abfrage als Ausgangspunkt.
+
+**Vorschau anzeigen** wertet die Panels vor dem Speichern aus. Panels lassen sich nach oben und unten verschieben
+und halb oder ganz breit anzeigen.
+
+### Freigabe und Mandanten
+
+Ein neues Dashboard ist **privat**: Nur Sie sehen es. Mit **Teilen** wird es für andere sichtbar:
+
+- **mit einem Mandanten** (unter *Mandant* gewählt): für alle Benutzer, die diesen Mandanten sehen dürfen; das
+  Dashboard zeigt nur dessen Daten,
+- **ohne Mandant**: für alle Benutzer (so teilen können nur Benutzer, die nicht auf Mandanten beschränkt sind).
+
+Wer ein Dashboard ansieht, sieht immer nur die Daten seiner eigenen Mandanten – Ironwatch beschränkt jede Abfrage
+beim Ausführen, egal was das Panel abfragt. Auf Mandanten beschränkte Benutzer sehen bei Dashboards anderer die
+Daten, aber nicht die Abfragen und gewählten Systeme (sie könnten Systeme anderer Mandanten nennen), und können sie
+nicht exportieren. Ein geteiltes Dashboard ändern sein Besitzer und Administratoren; andere sehen es nur an. Wird ein
+Benutzer gelöscht, werden seine privaten Dashboards mitgelöscht, geteilte bleiben; der erste Administrator, der ein
+solches Dashboard bearbeitet, übernimmt es.
+
+### Export und Import
+
+**Exportieren** lädt ein Dashboard als Erweiterungspaket herunter (YAML, dasselbe Format wie die
+[Dashboards von Paketen](extensions.md#dashboards)). **Importieren** auf der Übersichtsseite legt private Kopien der
+Dashboards eines solchen Pakets an – etwa um ein Dashboard in ein anderes Ironwatch zu übernehmen oder mit dem
+Dashboard eines Pakets zu beginnen. Ein im Paket beschriebenes Gerät installiert der Import nicht; solche Pakete
+installieren Sie unter *Einstellungen → Erweiterungen*.
 
 ## Alarme
 

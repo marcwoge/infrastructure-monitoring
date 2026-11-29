@@ -517,6 +517,10 @@ dashboards:
 
 Panel types: `stat` (one number), `table` (one row per series; columns are labels or `value`), `chart`.
 
+Dashboards built in the web UI use the same panels: **Export** on such a dashboard writes a package with just
+`dashboards`, and **Import** under *Dashboards* takes the dashboards of a package – see
+[Using → Dashboards](using.md#export-and-import).
+
 ### Limits
 
 Manifest max. 256 KB, 20 requests, 300 metric definitions, request body 64 KB, response 4 MB, 10,000 series
@@ -649,6 +653,12 @@ its line to `index.json.sig`), let the administrators add the new public key, an
   metrics, a fact computed from two flags.
 - [eastron-sdm630.yaml](../../extensions/eastron-sdm630.yaml) – `format: modbus` with float32 input registers in
   several blocks, fixed `phase` labels, a pause for slow gateways.
+- [entity-sensor.yaml](../../extensions/entity-sensor.yaml) – SNMP table with labels from another MIB (same index),
+  fixed-point values whose scale and precision are columns of their own, combined in PromQL with `10 ^`.
+- [apc-rpdu.yaml](../../extensions/apc-rpdu.yaml) – YAML anchors for shared label sets, a ratio of two tables joined
+  `on` a label, unique alert subjects with `label_join`, a rule that looks back 7 days with `max_over_time`.
+- [power-room.yaml](../../extensions/power-room.yaml) – a package with dashboards only, combining the metrics of
+  several packages.
 - [guacamole.yaml](../../extensions/guacamole.yaml) – sign-in with a form body, the token in a header of its own
   (`login.header`), logout with `DELETE`, `each` over an object keyed by identifier with `$key`.
 - [step-ca.yaml](../../extensions/step-ca.yaml) – public health endpoint with a `map`, `optional` requests.
@@ -1049,6 +1059,91 @@ Energy is stored in Wh (`sdm630_import_energy_wh` and so on). Alerts: *Phase vol
 *Mains frequency out of range* (more than 0.5 Hz away from 50 Hz for 2 minutes). *Network device not responding*
 fires when the gateway does not answer. Other meters can be added as packages of their own with the same request
 type, see [Modbus requests](#modbus-requests).
+
+### Setting up room sensors
+
+Heat, water and open doors take down server rooms and network cabinets more often than software does. Two packages
+read room sensors over SNMP:
+
+- *Sensors (standard ENTITY-SENSOR-MIB)* for every device with the ENTITY-SENSOR-MIB (RFC 3433) – sensor boxes and
+  gateways, but also switches, routers and PDUs. It reads every sensor with its name: temperature, humidity, airflow,
+  voltage, current, power and contact sensors (true/false), and converts the fixed-point values with the scale and
+  precision the device reports.
+- *APC environment sensors* for the temperature/humidity probes (AP9335T, AP9335TH) and dry contacts (AP9810) on the
+  universal I/O ports of APC / Schneider Electric network management cards (NMC 2 and 3, e.g. in UPS devices).
+
+APC rack PDUs report their own probes and door, smoke and leak sensors, see [rack PDUs](#setting-up-rack-pdus).
+
+1. On the device enable SNMP – preferably SNMPv3 with a read-only user, otherwise v1/v2c with a read community – and
+   allow access from the collector's address.
+2. Give the contact sensors names that say what they are: the MIBs only know "contact" and "true/false", so the
+   water, smoke and door rules recognise a sensor by a whole word in its name – *water*, *leak*, *leakage*, *flood*
+   (also *Wasser*, *Wassermelder*, *Leck*, *Leckage*); *smoke*, *fire alarm* (*Rauch*, *Rauchmelder*, *Brandmelder*);
+   *door* (*Tür*, *Türkontakt*). "Firewall" or "Cabinet fan" do not count. On APC cards set the normal state of each
+   contact as well; the card reports an alarm when the contact leaves it.
+3. In Ironwatch install the package, *Add device*, choose the collector in the device's network under *Polled by*,
+   enter the address, the SNMP version and the community or the v3 user, then **Test connection**.
+
+Alerts: *Room temperature high* (above 30 °C for 5 minutes) and *critical* (above 35 °C for 2 minutes), *Humidity
+high* and *low* (above 80 % or below 20 % for 10 minutes), *Water detected* and *Smoke detected* (critical, at once),
+*Door open* (for 10 minutes), *Contact in alarm* (APC, other contacts) and *Sensor not answering* (the device has no
+reading or lost the probe, for 5 minutes). *Network device not responding* fires when the device itself does not
+answer. Thresholds and durations can be changed in the alert rules.
+
+With the ENTITY-SENSOR-MIB, readings only count while the device reports the sensor as ok; an unavailable or broken
+sensor raises *Sensor not answering* instead of a wrong reading. Switches and routers list their internal sensors
+(CPU, ASIC, transceivers) in the same table, and these run well above room temperature. The room temperature rules and
+the dashboard *Power & room* therefore only take sensors whose name marks a room sensor: a word such as *room*,
+*ambient*, *environment*, *rack*, *probe* (*Raum*, *Serverraum*, *Umgebung*, *Fühler*), or a name that is just
+*Temperature 2* or *Sensor 1*, the defaults of many sensor boxes. The detail page still shows all temperatures.
+
+### Setting up rack PDUs
+
+Two packages read metered and switched rack PDUs over SNMP – **read-only**: they never switch outlets or breakers.
+
+- *APC rack PDU* for APC / Schneider Electric rack PDUs with rPDU2 firmware (PowerNet-MIB): power, apparent power,
+  power factor and energy per PDU, current, voltage and power per phase, current per bank with the breaker rating,
+  outlet states, current and energy per outlet (models with outlet metering), and the probes and door, smoke, leak,
+  motion and vibration sensors on the sensor port. Daisy-chained PDUs appear with their number in the chain.
+- *Eaton ePDU* for Eaton ePDU G3/G4 (EATON-EPDU-MIB): voltage, current, rated current and load per input phase, power,
+  apparent power, power factor, frequency and energy per input, current, load and state per breaker group, outlet
+  states, current, power and energy per outlet. Daisy-chained units appear with their strapping index in the label
+  `row` (e.g. `0.1.3` = unit 0, input 1, row 3).
+
+1. Enable SNMP on the PDU's network interface (SNMPv3 with a read-only user, or v1/v2c with a read community) and
+   allow access from the collector's address. A read-only user is enough; the packages never write.
+2. In Ironwatch install the package, *Add device*, choose the collector in the PDU's network under *Polled by*, enter
+   the address and the SNMP credentials, then **Test connection**. Tables a model does not have (banks, outlet
+   metering, switched outlets, sensors) are optional and do not mark the PDU as down.
+
+Alerts:
+
+- *PDU phase near breaker rating*: the current of a phase is above 80 % of its rated current for 5 minutes – at that
+  load a PDU fed from two sides trips its breaker when the other side fails. APC compares with the rated phase current
+  of the PDU, Eaton with the rated current of the input (the PDU's own percentage).
+- *PDU bank near breaker rating* (APC) and *PDU breaker near its rating* (Eaton): the same for banks and breaker groups.
+- *PDU overload* (APC, critical): a phase or bank reports overload by the PDU's own thresholds. *PDU breaker off*
+  (Eaton, critical): a breaker is off.
+- *PDU phases unbalanced*: (highest − lowest phase current) / average above 50 % for 15 minutes, from 2 A average on.
+- *PDU outlet switched off*: an outlet is off but was on at some point during the last 7 days. Outlets that are never
+  used stay quiet; the alert ends when the outlet is on again or after 7 days.
+- APC sensors: room temperature, humidity, water, smoke, door and sensor connection as for
+  [room sensors](#setting-up-room-sensors), by the sensor type the PDU reports. Eaton: *PDU unit not answering* when
+  the network module loses a daisy-chained unit.
+
+*Network device not responding* fires when the PDU does not answer. Energy is stored in Wh (`apc_rpdu_energy_wh`,
+`eaton_epdu_energy_wh`, also per outlet); the PDUs allow resetting the counters, which `increase()` handles.
+
+Raritan PDUs (PDU2-MIB) are not covered yet: their tables mix all measurements in one table indexed by sensor type
+and give the decimal places in a separate table, which the request engine cannot combine yet.
+
+### The dashboard "Power & room"
+
+The package *Power & room dashboard* adds the dashboard *Power & room* for the sensor, PDU and UPS packages: sensors
+above 30 °C, contacts in alarm, UPS devices on battery, breakers off, the highest temperature per site, all contacts
+with their state, the highest phase load per PDU, power per site, and the PDU energy of the last 30 days per tenant
+and site – a basis for allocating power costs. It has no devices of its own; panels of packages that are not
+installed stay empty.
 
 ### Setting up a Synology NAS
 

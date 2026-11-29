@@ -13,6 +13,30 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ### Added
 
+- **Own dashboards in the web UI** (#17): operators and administrators build dashboards with charts, numbers and
+  tables under *Dashboards* – guided (metric, systems, how the systems are combined) or with a MetricsQL/PromQL query,
+  with a preview before saving. Dashboards are private or shared with one tenant or all users; whoever looks at one
+  sees only the data of their own tenants, enforced on every query by the server. Shared dashboards are edited by
+  their owner and administrators, viewers only look. A dashboard can be exported as an extension package (YAML) and
+  the dashboards of a package imported. See [Using → Dashboards](docs/en/using.md#dashboards) ·
+  [Bedienung → Dashboards](docs/de/using.md#dashboards).
+- Extension packages for **room sensors** (#65): *Sensors (standard ENTITY-SENSOR-MIB)* reads every sensor of a
+  device with the ENTITY-SENSOR-MIB (RFC 3433) – sensor boxes, gateways, also switches and PDUs – with its name, and
+  converts the fixed-point values with the scale and precision the device reports. *APC environment sensors* reads
+  the temperature/humidity probes and dry contacts on the universal I/O ports of APC network management cards.
+  Alerts: room temperature above 30 °C (warning) and 35 °C (critical), humidity above 80 % or below 20 %, water and
+  smoke (critical, at once), door open for 10 minutes, contact in alarm, sensor not answering. Water, smoke and door
+  contacts are recognised by their names. See [Extensions → Room sensors](docs/en/extensions.md#setting-up-room-sensors).
+- Extension packages for **rack PDUs** (#66), strictly read-only: *APC rack PDU* (PowerNet-MIB rPDU2, also
+  daisy-chained units) and *Eaton ePDU* (EATON-EPDU-MIB). Power, energy, current, voltage and load per phase, bank or
+  breaker group and – where the model meters it – per outlet, rated currents, outlet states, inventory; APC also the
+  probes and door, smoke and leak sensors on the PDU. Alerts: phase, bank or breaker above 80 % of its rated current,
+  overload and breaker off, unbalanced phases, an outlet switched off that was on during the last 7 days, PDU unit
+  lost. Raritan PDUs are not covered yet. See [Extensions → Rack PDUs](docs/en/extensions.md#setting-up-rack-pdus).
+- Extension package **Power & room dashboard**: the dashboard *Power & room* over the sensor, PDU and UPS packages –
+  sensors above 30 °C, contacts in alarm, UPS devices on battery, breakers off, temperature per site, contact states,
+  phase load per PDU, power per site and PDU energy of the last 30 days per tenant and site. See
+  [Extensions → Power & room](docs/en/extensions.md#the-dashboard-power--room).
 - Extensions: **publisher signatures** for catalogs (#14). A catalog publisher signs `index.json` with Ed25519
   (detached `index.json.sig`, which also covers the packages through their checksums); administrators enter trusted
   publisher keys under *Catalog and network access*. The catalog and packages installed from it are labelled
@@ -27,6 +51,10 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   version shows the badge *Update to … available* and the new alert rule *Extension update available* (warning)
   notifies the administrators' channels once per new version – no repeats on later checks or while the catalog is
   unreachable or blocked. The check result is shared through the database, so several core instances agree.
+
+### Changed
+
+- The *Dashboards* menu is always shown (own dashboards); the dashboards of extensions are listed there as before.
 
 ## [0.1.34] - 2026-11-28
 

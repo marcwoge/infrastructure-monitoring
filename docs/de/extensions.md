@@ -532,6 +532,10 @@ dashboards:
 
 Panel-Typen: `stat` (eine Zahl), `table` (eine Zeile je Zeitreihe; Spalten sind Labels oder `value`), `chart`.
 
+In der Weboberfläche gebaute Dashboards nutzen dieselben Panels: **Exportieren** an einem solchen Dashboard
+schreibt ein Paket nur mit `dashboards`, **Importieren** unter *Dashboards* übernimmt die Dashboards eines Pakets –
+siehe [Bedienung → Dashboards](using.md#export-und-import).
+
 ### Grenzen
 
 Paket max. 256 KB, 20 Anfragen, 300 Metrik-Definitionen, Anfrage-Inhalt 64 KB, Antwort 4 MB, 10.000 Zeitreihen
@@ -668,6 +672,13 @@ signieren (`sign -out neu.sig`, dann dessen Zeile an `index.json.sig` anhängen)
   Metriken, ein aus zwei Flags berechneter Kennwert.
 - [eastron-sdm630.yaml](../../extensions/eastron-sdm630.yaml) – `format: modbus` mit float32-Input-Registern in
   mehreren Blöcken, festen `phase`-Labels und einer Pause für langsame Gateways.
+- [entity-sensor.yaml](../../extensions/entity-sensor.yaml) – SNMP-Tabelle mit Labels aus einer anderen MIB (gleicher
+  Index), Festkommawerte, deren Skalierung und Genauigkeit eigene Spalten sind, in PromQL mit `10 ^` verrechnet.
+- [apc-rpdu.yaml](../../extensions/apc-rpdu.yaml) – YAML-Anker für gemeinsame Label-Sätze, ein Verhältnis zweier
+  Tabellen, verknüpft `on` ein Label, eindeutige Alarm-Betreffe mit `label_join`, eine Regel, die mit
+  `max_over_time` 7 Tage zurückblickt.
+- [power-room.yaml](../../extensions/power-room.yaml) – ein Paket nur mit Dashboards, das die Metriken mehrerer
+  Pakete zusammenführt.
 - [guacamole.yaml](../../extensions/guacamole.yaml) – Anmeldung mit Formular-Body, Token in einem eigenen Header
   (`login.header`), Abmeldung mit `DELETE`, `each` über ein Objekt mit Kennungen als Schlüssel und `$key`.
 - [step-ca.yaml](../../extensions/step-ca.yaml) – öffentlicher Health-Endpunkt mit `map`, `optional`-Anfragen.
@@ -1083,6 +1094,100 @@ Energie wird in Wh gespeichert (`sdm630_import_energy_wh` usw.). Alarme: *Phasen
 *Netzfrequenz außerhalb des Bereichs* (mehr als 0,5 Hz von 50 Hz entfernt für 2 Minuten). Antwortet das Gateway
 nicht, meldet sich *Netzwerkgerät antwortet nicht*. Weitere Zähler lassen sich mit demselben Anfragetyp als eigene
 Pakete ergänzen, siehe [Modbus-Anfragen](#modbus-anfragen).
+
+### Raumsensoren einrichten
+
+Hitze, Wasser und offene Türen legen Serverräume und Netzwerkschränke öfter lahm als Software. Zwei Pakete lesen
+Raumsensoren über SNMP:
+
+- *Sensoren (Standard-ENTITY-SENSOR-MIB)* für jedes Gerät mit der ENTITY-SENSOR-MIB (RFC 3433) – Sensor-Boxen und
+  Gateways, aber auch Switches, Router und PDUs. Es liest jeden Sensor mit seinem Namen: Temperatur, Luftfeuchte,
+  Luftstrom, Spannung, Strom, Leistung und Kontaktsensoren (wahr/falsch), und rechnet die Festkommawerte mit der
+  Skalierung und Genauigkeit um, die das Gerät meldet.
+- *APC-Umgebungssensoren* für die Temperatur-/Feuchtefühler (AP9335T, AP9335TH) und Kontakte (AP9810) an den
+  Universal-I/O-Ports von APC-/Schneider-Electric-Netzwerkkarten (NMC 2 und 3, z. B. in USV-Anlagen).
+
+APC-Rack-PDUs melden eigene Fühler sowie Tür-, Rauch- und Leckagesensoren, siehe [Rack-PDUs](#rack-pdus-einrichten).
+
+1. Am Gerät SNMP aktivieren – am besten SNMPv3 mit einem Nur-Lese-Benutzer, sonst v1/v2c mit einer Lese-Community –
+   und den Zugriff von der Adresse des Collectors erlauben.
+2. Die Kontaktsensoren so benennen, dass man sieht, was sie sind: Die MIBs kennen nur „Kontakt“ und „wahr/falsch“,
+   deshalb erkennen die Regeln für Wasser, Rauch und Tür einen Sensor an einem ganzen Wort im Namen – *Wasser*,
+   *Wassermelder*, *Leck*, *Leckage* (auch *water*, *leak*, *leakage*, *flood*); *Rauch*, *Rauchmelder*, *Brandmelder*
+   (*smoke*, *fire alarm*); *Tür*, *Türkontakt* (*door*). „Firewall“ oder „Schranklüfter“ zählen nicht. Bei
+   APC-Karten zusätzlich den Normalzustand jedes Kontakts einstellen; die Karte meldet Alarm, wenn der Kontakt ihn
+   verlässt.
+3. In Ironwatch das Paket installieren, *Gerät hinzufügen*, unter *Abgefragt von* den Collector im Netz des Geräts
+   wählen, Adresse, SNMP-Version und Community bzw. v3-Benutzer eintragen, dann **Verbindung testen**.
+
+Alarme: *Raumtemperatur hoch* (über 30 °C für 5 Minuten) und *kritisch* (über 35 °C für 2 Minuten), *Luftfeuchte
+hoch* bzw. *niedrig* (über 80 % bzw. unter 20 % für 10 Minuten), *Wasser erkannt* und *Rauch erkannt* (kritisch,
+sofort), *Tür offen* (für 10 Minuten), *Kontakt im Alarm* (APC, übrige Kontakte) und *Sensor antwortet nicht* (das
+Gerät hat keinen Messwert oder den Fühler verloren, für 5 Minuten). Antwortet das Gerät selbst nicht, meldet sich
+*Netzwerkgerät antwortet nicht*. Schwellen und Dauern lassen sich in den Alarmregeln ändern.
+
+Bei der ENTITY-SENSOR-MIB zählen Messwerte nur, solange das Gerät den Sensor als in Ordnung meldet; ein nicht
+verfügbarer oder defekter Sensor löst *Sensor antwortet nicht* statt eines falschen Messwerts aus. Switches und Router
+führen ihre internen Sensoren (CPU, ASIC, Transceiver) in derselben Tabelle, und die sind deutlich wärmer als der Raum.
+Die Regeln für die Raumtemperatur und das Dashboard *Strom & Raum* nehmen deshalb nur Sensoren, deren Name sie als
+Raumsensor ausweist: ein Wort wie *Raum*, *Serverraum*, *Umgebung*, *Fühler*, *Rack* (*room*, *ambient*,
+*environment*, *probe*) oder ein Name, der nur *Temperature 2* oder *Sensor 1* lautet – die Vorgabe vieler
+Sensor-Boxen. Die Detailseite zeigt weiterhin alle Temperaturen.
+
+### Rack-PDUs einrichten
+
+Zwei Pakete lesen gemessene und schaltbare Rack-PDUs über SNMP – **nur lesend**: Sie schalten weder Steckdosen noch
+Sicherungen.
+
+- *APC-Rack-PDU* für APC-/Schneider-Electric-Rack-PDUs mit rPDU2-Firmware (PowerNet-MIB): Leistung, Scheinleistung,
+  Leistungsfaktor und Energie je PDU, Strom, Spannung und Leistung je Phase, Strom je Bank mit der Absicherung,
+  Steckdosenzustände, Strom und Energie je Steckdose (Modelle mit Messung je Steckdose) sowie die Fühler und Tür-,
+  Rauch-, Leckage-, Bewegungs- und Vibrationssensoren am Sensor-Port. Kaskadierte PDUs erscheinen mit ihrer Nummer in
+  der Kette.
+- *Eaton ePDU* für Eaton ePDU G3/G4 (EATON-EPDU-MIB): Spannung, Strom, Nennstrom und Last je Eingangsphase, Leistung,
+  Scheinleistung, Leistungsfaktor, Frequenz und Energie je Eingang, Strom, Last und Zustand je Sicherungsgruppe,
+  Steckdosenzustände, Strom, Leistung und Energie je Steckdose. Kaskadierte Einheiten erscheinen mit ihrem
+  Strapping-Index im Label `row` (z. B. `0.1.3` = Einheit 0, Eingang 1, Zeile 3).
+
+1. SNMP an der Netzwerkschnittstelle der PDU aktivieren (SNMPv3 mit Nur-Lese-Benutzer oder v1/v2c mit
+   Lese-Community) und den Zugriff von der Adresse des Collectors erlauben. Ein Nur-Lese-Benutzer genügt; die Pakete
+   schreiben nie.
+2. In Ironwatch das Paket installieren, *Gerät hinzufügen*, unter *Abgefragt von* den Collector im Netz der PDU
+   wählen, Adresse und SNMP-Zugang eintragen, dann **Verbindung testen**. Tabellen, die ein Modell nicht hat (Bänke,
+   Messung je Steckdose, schaltbare Steckdosen, Sensoren), sind optional und markieren die PDU nicht als gestört.
+
+Alarme:
+
+- *PDU-Phase nahe der Absicherung*: Der Strom einer Phase liegt 5 Minuten über 80 % ihres Nennstroms – bei dieser
+  Last löst eine beidseitig versorgte PDU aus, wenn die andere Seite ausfällt. APC vergleicht mit dem Nennstrom je
+  Phase der PDU, Eaton mit dem Nennstrom des Eingangs (Prozentwert der PDU).
+- *PDU-Bank nahe der Absicherung* (APC) und *PDU-Sicherung nahe ihrem Nennstrom* (Eaton): dasselbe für Bänke und
+  Sicherungsgruppen.
+- *PDU-Überlast* (APC, kritisch): Eine Phase oder Bank meldet Überlast nach den Schwellen der PDU. *PDU-Sicherung
+  ausgelöst* (Eaton, kritisch): Eine Sicherung ist aus.
+- *PDU-Phasen ungleich belastet*: (höchster − niedrigster Phasenstrom) / Mittelwert über 50 % für 15 Minuten, ab 2 A
+  mittlerer Last.
+- *PDU-Steckdose abgeschaltet*: Eine Steckdose ist aus, war aber in den letzten 7 Tagen irgendwann an. Nie genutzte
+  Steckdosen bleiben still; der Alarm endet, wenn die Steckdose wieder an ist, spätestens nach 7 Tagen.
+- APC-Sensoren: Raumtemperatur, Luftfeuchte, Wasser, Rauch, Tür und Sensorverbindung wie bei den
+  [Raumsensoren](#raumsensoren-einrichten), nach dem Sensortyp, den die PDU meldet. Eaton: *PDU-Einheit antwortet
+  nicht*, wenn das Netzwerkmodul eine kaskadierte Einheit verliert.
+
+Antwortet die PDU nicht, meldet sich *Netzwerkgerät antwortet nicht*. Energie wird in Wh gespeichert
+(`apc_rpdu_energy_wh`, `eaton_epdu_energy_wh`, auch je Steckdose); die PDUs erlauben das Zurücksetzen der Zähler, was
+`increase()` berücksichtigt.
+
+Raritan-PDUs (PDU2-MIB) sind noch nicht abgedeckt: Sie führen alle Messwerte in einer Tabelle, indiziert nach
+Sensortyp, und geben die Nachkommastellen in einer eigenen Tabelle an – das kann die Anfrage-Engine noch nicht
+zusammenführen.
+
+### Das Dashboard „Strom & Raum“
+
+Das Paket *Dashboard Strom & Raum* ergänzt das Dashboard *Strom & Raum* für die Sensor-, PDU- und USV-Pakete:
+Sensoren über 30 °C, Kontakte im Alarm, USV im Batteriebetrieb, ausgelöste Sicherungen, die höchste Temperatur je
+Standort, alle Kontakte mit Zustand, die höchste Phasenlast je PDU, die Leistung je Standort und die PDU-Energie der
+letzten 30 Tage je Mandant und Standort – eine Grundlage für die Verteilung der Stromkosten. Es hat keine eigenen
+Geräte; Felder von Paketen, die nicht installiert sind, bleiben leer.
 
 ### Synology-NAS einrichten
 

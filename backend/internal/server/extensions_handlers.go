@@ -1008,10 +1008,19 @@ func (s *Server) evalSeries(ctx context.Context, defs []extensions.ChartSeries, 
 		if err != nil {
 			return out, err
 		}
+		// one line per host across several tenants: the same host name may exist in each, name the tenant too
+		tenants := map[string]bool{}
+		for _, ser := range res {
+			tenants[ser.Labels["tenant"]] = true
+		}
 		for _, ser := range res {
 			name := d.Name
 			if d.Label != "" {
-				name = extensions.Text{"en": ser.Labels[d.Label]}
+				v := ser.Labels[d.Label]
+				if d.Label == "host" && len(tenants) > 1 && ser.Labels["tenant"] != "" {
+					v += " (" + ser.Labels["tenant"] + ")"
+				}
+				name = extensions.Text{"en": v}
 			}
 			out = append(out, chartSeriesTitled{Name: name, Values: g.align(ser)})
 		}
@@ -1038,25 +1047,34 @@ func (s *Server) extensionDashboard(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusNotFound, "not_found", "")
 		return
 	}
-	filter := scopeFilter(requestScope(r))
 	tr := parseRange(r, "24h")
 	g := newGrid(tr, time.Now())
-	panels := make([]panelData, len(dash.Panels))
+	panels := s.evalPanels(r.Context(), dash.Panels, g, scopeFilter(requestScope(r)))
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id": dash.ID, "title": dash.Title, "extension": man.ID, "range": tr.name,
+		"step": int64(g.step.Seconds()), "times": g.times(), "panels": panels,
+	})
+}
+
+// evalPanels evaluates dashboard panels (of a package or a user's dashboard) concurrently. filter restricts every
+// series selector of every query (extra_filters): the tenants of the user looking at the dashboard.
+func (s *Server) evalPanels(ctx context.Context, defs []extensions.Panel, g grid, filter string) []panelData {
+	panels := make([]panelData, len(defs))
 	var wg sync.WaitGroup
-	for i, p := range dash.Panels {
+	for i, p := range defs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			pd := panelData{Title: p.Title, Type: p.Type, Unit: p.Unit, Width: max(1, min(p.Width, 2)), Columns: p.Columns}
 			switch p.Type {
 			case "chart":
-				ser, err := s.evalSeries(r.Context(), p.Series, g, filter)
+				ser, err := s.evalSeries(ctx, p.Series, g, filter)
 				pd.Series = ser
 				if err != nil {
 					pd.Error = err.Error()
 				}
 			case "stat":
-				res, err := s.opt.Data.QueryFiltered(r.Context(), withWindowVar(p.Query, g), filter)
+				res, err := s.opt.Data.QueryFiltered(ctx, withWindowVar(p.Query, g), filter)
 				if err != nil {
 					pd.Error = err.Error()
 				} else if len(res) > 0 {
@@ -1064,7 +1082,7 @@ func (s *Server) extensionDashboard(w http.ResponseWriter, r *http.Request) {
 					pd.Value = &v
 				}
 			case "table":
-				res, err := s.opt.Data.QueryFiltered(r.Context(), withWindowVar(p.Query, g), filter)
+				res, err := s.opt.Data.QueryFiltered(ctx, withWindowVar(p.Query, g), filter)
 				if err != nil {
 					pd.Error = err.Error()
 				}
@@ -1074,10 +1092,7 @@ func (s *Server) extensionDashboard(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 	wg.Wait()
-	writeJSON(w, http.StatusOK, map[string]any{
-		"id": dash.ID, "title": dash.Title, "extension": man.ID, "range": tr.name,
-		"step": int64(g.step.Seconds()), "times": g.times(), "panels": panels,
-	})
+	return panels
 }
 
 func tableRows(samples []upstream.Sample) []map[string]string {

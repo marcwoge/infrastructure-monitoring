@@ -1,0 +1,353 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: APC / Schneider Electric metered and switched rack PDUs (AP8xxx, AP7xxx
+# with rPDU2 firmware, also daisy-chained units) – PowerNet-MIB, rPDU2 branch, over SNMP.
+# Strictly read-only: the package only reads status tables, it never switches outlets.
+# Enable SNMP on the PDU (Configuration → Network → SNMPv1 or SNMPv3).
+# Reference for the format: docs/en/extensions.md
+#
+# OIDs (PowerNet-MIB, rPDU2 = 1.3.6.1.4.1.318.1.1.26). Every table has a "Module" column with the
+# numeric ID of the PDU in a daisy chain; it becomes the label pdu.
+#   rPDU2IdentTable            .2.1    .2 Module  .3 Name  .6 FirmwareRev  .8 ModelNumber  .9 SerialNumber
+#   rPDU2DevicePropertiesTable .4.2.1  .2 Module  .12 MaxPhaseCurrentRating (A)
+#   rPDU2DeviceStatusTable     .4.3.1  .2 Module  .4 LoadState (1 lowLoad, 2 normal, 3 nearOverload, 4 overload, 5 notsupported)
+#                                      .5 Power (hundredths of kW)  .9 Energy (tenths of kWh, resettable)
+#                                      .16 ApparentPower (hundredths of kVA)  .17 PowerFactor (hundredths); -1 = not supported
+#   rPDU2PhaseStatusTable      .6.3.1  .2 Module  .3 Number  .4 LoadState (1–4 as above)  .5 Current (tenths of A)
+#                                      .6 Voltage (V, -1 = not supported)  .7 Power (hundredths of kW, -1 = not supported)
+#   rPDU2BankPropertiesTable   .8.2.1  .2 Module  .3 Number  .5 BreakerRating (A)
+#   rPDU2BankStatusTable       .8.3.1  .2 Module  .3 Number  .4 LoadState  .5 Current (tenths of A)
+#   rPDU2OutletSwitchedStatusTable .9.2.3.1  .2 Module  .3 Name  .4 Number  .5 State (1 off, 2 on)
+#   rPDU2OutletMeteredStatusTable  .9.4.3.1  .2 Module  .3 Name  .4 Number  .6 Current (tenths of A)  .11 Energy (tenths of kWh)
+#     (.7 Power is left out: the MIB does not state its unit)
+#   rPDU2SensorTempHumidityStatusTable .10.2.2.1  .2 Module  .3 Name  .4 Number
+#                                      .5 Type (1 temperatureOnly, 2 temperatureHumidity, 3 commsLost, 4 notInstalled)
+#                                      .6 CommStatus (1 notInstalled, 2 commsOK, 3 commsLost)
+#                                      .8 TempC (tenths of °C)  .10 RelativeHumidity (%RH)
+#   rPDU2SensorDiscreteStatusTable     .10.4.2.1  .2 Module  .3 Name  .4 Number
+#                                      .5 Type (1 notConnected, 2 doorContactSensor, 3 smokeSensor, 4 motionDetector,
+#                                               5 vibrationSensor, 6 dryContactSensor, 7 spotLeakSensor)
+#                                      .6 CommStatus  .8 AlarmState (1 normal, 2 alarm)
+ironwatch: 1
+id: apc-rpdu
+version: 1.0.0
+name: {en: APC rack PDU, de: APC-Rack-PDU}
+description:
+  en: Power, energy, current per phase, bank and outlet, breaker headroom, outlet states and the temperature, humidity, door, smoke and leak sensors of APC / Schneider Electric rack PDUs (PowerNet-MIB rPDU2 over SNMP, read-only).
+  de: Leistung, Energie, Strom je Phase, Bank und Steckdose, Reserve bis zur Absicherung, Steckdosenzustände sowie Temperatur-, Feuchte-, Tür-, Rauch- und Leckagesensoren von APC-/Schneider-Electric-Rack-PDUs (PowerNet-MIB rPDU2 über SNMP, nur lesend).
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: power
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="20" rx="1.5"/><circle cx="12" cy="7" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="17" r="1.2"/></svg>
+
+device:
+  class: network
+  # Address, SNMP version, community and SNMPv3 credentials are added automatically.
+  collect:
+    interval: 60s
+    timeout: 20s
+    requests:
+      - id: pdu
+        snmp: {}
+        metrics:
+          - name: apc_rpdu_info
+            walk: 1.3.6.1.4.1.318.1.1.26.2.1.8
+            const: 1
+            labels:
+              pdu: 1.3.6.1.4.1.318.1.1.26.2.1.2
+              name: 1.3.6.1.4.1.318.1.1.26.2.1.3
+              model: 1.3.6.1.4.1.318.1.1.26.2.1.8
+              serial: 1.3.6.1.4.1.318.1.1.26.2.1.9
+              firmware: 1.3.6.1.4.1.318.1.1.26.2.1.6
+          - {name: apc_rpdu_load_state, walk: 1.3.6.1.4.1.318.1.1.26.4.3.1.4, labels: {pdu: 1.3.6.1.4.1.318.1.1.26.4.3.1.2}}
+          - {name: apc_rpdu_power_watts, walk: 1.3.6.1.4.1.318.1.1.26.4.3.1.5, scale: 10, labels: {pdu: 1.3.6.1.4.1.318.1.1.26.4.3.1.2}}
+          - {name: apc_rpdu_energy_wh, walk: 1.3.6.1.4.1.318.1.1.26.4.3.1.9, scale: 100, labels: {pdu: 1.3.6.1.4.1.318.1.1.26.4.3.1.2}}
+          - name: apc_rpdu_phase_current_amperes
+            walk: 1.3.6.1.4.1.318.1.1.26.6.3.1.5
+            scale: 0.1
+            labels: &phase
+              pdu: 1.3.6.1.4.1.318.1.1.26.6.3.1.2
+              phase: 1.3.6.1.4.1.318.1.1.26.6.3.1.3
+          - {name: apc_rpdu_phase_load_state, walk: 1.3.6.1.4.1.318.1.1.26.6.3.1.4, labels: *phase}
+
+      # values older models report as -1 (not supported) or not at all
+      - id: details
+        snmp: {}
+        optional: true
+        metrics:
+          - {name: apc_rpdu_apparent_power_voltamperes, walk: 1.3.6.1.4.1.318.1.1.26.4.3.1.16, scale: 10, labels: {pdu: 1.3.6.1.4.1.318.1.1.26.4.3.1.2}}
+          - {name: apc_rpdu_power_factor, walk: 1.3.6.1.4.1.318.1.1.26.4.3.1.17, scale: 0.01, labels: {pdu: 1.3.6.1.4.1.318.1.1.26.4.3.1.2}}
+          - {name: apc_rpdu_phase_voltage_volts, walk: 1.3.6.1.4.1.318.1.1.26.6.3.1.6, labels: *phase}
+          - {name: apc_rpdu_phase_power_watts, walk: 1.3.6.1.4.1.318.1.1.26.6.3.1.7, scale: 10, labels: *phase}
+          # the MIB describes it as "the maximum current rating, measured in Amps"; per phase by its name
+          - {name: apc_rpdu_phase_rating_amperes, walk: 1.3.6.1.4.1.318.1.1.26.4.2.1.12, labels: {pdu: 1.3.6.1.4.1.318.1.1.26.4.2.1.2}}
+
+      # only models with banks (circuit breakers per outlet group)
+      - id: banks
+        snmp: {}
+        optional: true
+        metrics:
+          - name: apc_rpdu_bank_current_amperes
+            walk: 1.3.6.1.4.1.318.1.1.26.8.3.1.5
+            scale: 0.1
+            labels: &bank
+              pdu: 1.3.6.1.4.1.318.1.1.26.8.3.1.2
+              bank: 1.3.6.1.4.1.318.1.1.26.8.3.1.3
+          - {name: apc_rpdu_bank_load_state, walk: 1.3.6.1.4.1.318.1.1.26.8.3.1.4, labels: *bank}
+          - name: apc_rpdu_bank_breaker_rating_amperes
+            walk: 1.3.6.1.4.1.318.1.1.26.8.2.1.5
+            labels:
+              pdu: 1.3.6.1.4.1.318.1.1.26.8.2.1.2
+              bank: 1.3.6.1.4.1.318.1.1.26.8.2.1.3
+
+      # only switched models
+      - id: outlets_switched
+        snmp: {}
+        optional: true
+        metrics:
+          - name: apc_rpdu_outlet_on
+            walk: 1.3.6.1.4.1.318.1.1.26.9.2.3.1.5
+            map: {"2": 1, "*": 0}
+            labels:
+              pdu: 1.3.6.1.4.1.318.1.1.26.9.2.3.1.2
+              outlet: 1.3.6.1.4.1.318.1.1.26.9.2.3.1.4
+              name: 1.3.6.1.4.1.318.1.1.26.9.2.3.1.3
+
+      # only models with metering per outlet
+      - id: outlets_metered
+        snmp: {}
+        optional: true
+        metrics:
+          - name: apc_rpdu_outlet_current_amperes
+            walk: 1.3.6.1.4.1.318.1.1.26.9.4.3.1.6
+            scale: 0.1
+            labels: &outlet
+              pdu: 1.3.6.1.4.1.318.1.1.26.9.4.3.1.2
+              outlet: 1.3.6.1.4.1.318.1.1.26.9.4.3.1.4
+              name: 1.3.6.1.4.1.318.1.1.26.9.4.3.1.3
+          - {name: apc_rpdu_outlet_energy_wh, walk: 1.3.6.1.4.1.318.1.1.26.9.4.3.1.11, scale: 100, labels: *outlet}
+
+      # probes on the sensor port (AP9335T, AP9335TH) and discrete sensors (door, smoke, leak …)
+      - id: sensors
+        snmp: {}
+        optional: true
+        metrics:
+          - name: apc_rpdu_sensor_temperature_celsius
+            walk: 1.3.6.1.4.1.318.1.1.26.10.2.2.1.8
+            scale: 0.1
+            labels: &th
+              pdu: 1.3.6.1.4.1.318.1.1.26.10.2.2.1.2
+              sensor: 1.3.6.1.4.1.318.1.1.26.10.2.2.1.4
+              name: 1.3.6.1.4.1.318.1.1.26.10.2.2.1.3
+              sensor_type: 1.3.6.1.4.1.318.1.1.26.10.2.2.1.5
+          - {name: apc_rpdu_sensor_humidity_percent, walk: 1.3.6.1.4.1.318.1.1.26.10.2.2.1.10, labels: *th}
+          - {name: apc_rpdu_sensor_comm_lost, walk: 1.3.6.1.4.1.318.1.1.26.10.2.2.1.6, map: {"3": 1, "*": 0}, labels: *th}
+      - id: contacts
+        snmp: {}
+        optional: true
+        metrics:
+          - name: apc_rpdu_contact_alarm
+            walk: 1.3.6.1.4.1.318.1.1.26.10.4.2.1.8
+            map: {"2": 1, "*": 0}
+            labels: &discrete
+              pdu: 1.3.6.1.4.1.318.1.1.26.10.4.2.1.2
+              sensor: 1.3.6.1.4.1.318.1.1.26.10.4.2.1.4
+              name: 1.3.6.1.4.1.318.1.1.26.10.4.2.1.3
+              sensor_type: 1.3.6.1.4.1.318.1.1.26.10.4.2.1.5
+          - {name: apc_rpdu_contact_comm_lost, walk: 1.3.6.1.4.1.318.1.1.26.10.4.2.1.6, map: {"3": 1, "*": 0}, labels: *discrete}
+
+  views:
+    facts:
+      - {label: {en: Model, de: Modell}, query: apc_rpdu_info, field: model}
+      - {label: {en: Name, de: Name}, query: apc_rpdu_info, field: name}
+      - {label: {en: Serial number, de: Seriennummer}, query: apc_rpdu_info, field: serial}
+      - {label: {en: Firmware, de: Firmware}, query: apc_rpdu_info, field: firmware}
+      - {label: {en: Power, de: Leistung}, query: sum(apc_rpdu_power_watts >= 0), unit: W}
+      - {label: {en: Energy, de: Energie}, query: sum(apc_rpdu_energy_wh >= 0) / 1000, unit: kWh}
+      - label: {en: Highest phase load, de: Höchste Phasenlast}
+        query: max(100 * apc_rpdu_phase_current_amperes / on (tenant, site, host, pdu) group_left () (apc_rpdu_phase_rating_amperes > 0))
+        unit: "%"
+      - {label: {en: Highest phase current, de: Höchster Phasenstrom}, query: max(apc_rpdu_phase_current_amperes), unit: A}
+      - {label: {en: Outlets off, de: Steckdosen aus}, query: count(apc_rpdu_outlet_on == 0) or vector(0), unit: count}
+      - label: {en: Load state, de: Laststatus}
+        query: max(apc_rpdu_load_state)
+        unit: "map:1=low load,2=normal,3=near overload,4=overload,5=not supported"
+    charts:
+      - id: power
+        title: {en: Power, de: Leistung}
+        unit: W
+        series:
+          - {query: apc_rpdu_power_watts >= 0, label: pdu}
+      - id: phase_current
+        title: {en: Current per phase, de: Strom je Phase}
+        unit: A
+        series:
+          - {query: "label_join(apc_rpdu_phase_current_amperes, \"where\", \"/L\", \"pdu\", \"phase\")", label: where}
+      - id: phase_load
+        title: {en: Phase load of the rated current, de: Phasenlast bezogen auf den Nennstrom}
+        unit: "%"
+        series:
+          - {query: "label_join(100 * apc_rpdu_phase_current_amperes / on (tenant, site, host, pdu) group_left () (apc_rpdu_phase_rating_amperes > 0), \"where\", \"/L\", \"pdu\", \"phase\")", label: where}
+      - id: bank_load
+        title: {en: Bank load of the breaker rating, de: Banklast bezogen auf die Absicherung}
+        unit: "%"
+        series:
+          - {query: "label_join(100 * apc_rpdu_bank_current_amperes / on (tenant, site, host, pdu, bank) (apc_rpdu_bank_breaker_rating_amperes > 0), \"where\", \"/B\", \"pdu\", \"bank\")", label: where}
+      - id: voltage
+        title: {en: Voltage per phase, de: Spannung je Phase}
+        unit: V
+        series:
+          - {query: "label_join(apc_rpdu_phase_voltage_volts >= 0, \"where\", \"/L\", \"pdu\", \"phase\")", label: where}
+      - id: energy
+        title: {en: Energy per hour, de: Energie je Stunde}
+        unit: Wh
+        series:
+          - {query: "increase(apc_rpdu_energy_wh[1h]) >= 0", label: pdu}
+      - id: outlet_current
+        title: {en: Current per outlet, de: Strom je Steckdose}
+        unit: A
+        series:
+          - {query: apc_rpdu_outlet_current_amperes, label: name}
+      - id: temperature
+        title: {en: Temperature, de: Temperatur}
+        unit: "°C"
+        series:
+          - {query: "apc_rpdu_sensor_temperature_celsius and on (tenant, site, host, pdu, sensor) apc_rpdu_sensor_comm_lost == 0", label: name}
+
+  # Subjects name the PDU in the chain and the phase, bank or outlet, e.g. "1 phase 2".
+  # PDU not answering: the built-in rule "Network device not responding" covers it.
+  alerts:
+    - id: phase_load_high
+      name: {en: PDU phase near breaker rating, de: PDU-Phase nahe der Absicherung}
+      message: {en: "{host}: PDU {subject} at {value} of the rated current", de: "{host}: PDU {subject} bei {value} des Nennstroms"}
+      query: max by (tenant, site, host, where) (label_join(100 * apc_rpdu_phase_current_amperes / on (tenant, site, host, pdu) group_left () (apc_rpdu_phase_rating_amperes > 0), "where", " phase ", "pdu", "phase"))
+      subject: where
+      condition: above
+      threshold: 80
+      unit: "%"
+      severity: warning
+      for: 5m
+    - id: bank_load_high
+      name: {en: PDU bank near breaker rating, de: PDU-Bank nahe der Absicherung}
+      message: {en: "{host}: PDU {subject} at {value} of the breaker rating", de: "{host}: PDU {subject} bei {value} der Absicherung"}
+      query: max by (tenant, site, host, where) (label_join(100 * apc_rpdu_bank_current_amperes / on (tenant, site, host, pdu, bank) (apc_rpdu_bank_breaker_rating_amperes > 0), "where", " bank ", "pdu", "bank"))
+      subject: where
+      condition: above
+      threshold: 80
+      unit: "%"
+      severity: warning
+      for: 5m
+    - id: overload
+      name: {en: PDU overload, de: PDU-Überlast}
+      message: {en: "{host}: PDU {subject} reports overload", de: "{host}: PDU {subject} meldet Überlast"}
+      query: max by (tenant, site, host, where) (label_join(apc_rpdu_phase_load_state, "where", " phase ", "pdu", "phase") or label_join(apc_rpdu_bank_load_state, "where", " bank ", "pdu", "bank"))
+      subject: where
+      condition: above
+      threshold: 3
+      severity: critical
+      for: 1m
+    - id: phase_imbalance
+      name: {en: PDU phases unbalanced, de: PDU-Phasen ungleich belastet}
+      message: {en: "{host}: PDU {subject} phase currents differ by {value} of the average", de: "{host}: Phasenströme von PDU {subject} weichen um {value} vom Mittel ab"}
+      # (highest − lowest phase current) / average, only from 2 A average load on
+      query: (max by (tenant, site, host, pdu) (apc_rpdu_phase_current_amperes) - min by (tenant, site, host, pdu) (apc_rpdu_phase_current_amperes)) / (avg by (tenant, site, host, pdu) (apc_rpdu_phase_current_amperes) > 2) * 100
+      subject: pdu
+      condition: above
+      threshold: 50
+      unit: "%"
+      severity: warning
+      for: 15m
+    - id: outlet_off
+      name: {en: PDU outlet switched off, de: PDU-Steckdose abgeschaltet}
+      message: {en: "{host}: PDU {subject} is off (it was on during the last 7 days)", de: "{host}: PDU {subject} ist aus (war in den letzten 7 Tagen an)"}
+      # off now, but on at some point during the last 7 days – outlets that are never used stay quiet
+      query: max by (tenant, site, host, where) (label_join((1 - apc_rpdu_outlet_on) * max_over_time(apc_rpdu_outlet_on[7d]), "where", " outlet ", "pdu", "outlet"))
+      subject: where
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 2m
+    - id: temperature_warning
+      name: {en: Room temperature high, de: Raumtemperatur hoch}
+      message: {en: "{host}: {subject} at {value}", de: "{host}: {subject} bei {value}"}
+      query: max by (tenant, site, host, name) (apc_rpdu_sensor_temperature_celsius and on (tenant, site, host, pdu, sensor) apc_rpdu_sensor_comm_lost == 0)
+      subject: name
+      condition: above
+      threshold: 30
+      unit: "°C"
+      severity: warning
+      for: 5m
+    - id: temperature_critical
+      name: {en: Room temperature critical, de: Raumtemperatur kritisch}
+      message: {en: "{host}: {subject} at {value}", de: "{host}: {subject} bei {value}"}
+      query: max by (tenant, site, host, name) (apc_rpdu_sensor_temperature_celsius and on (tenant, site, host, pdu, sensor) apc_rpdu_sensor_comm_lost == 0)
+      subject: name
+      condition: above
+      threshold: 35
+      unit: "°C"
+      severity: critical
+      for: 2m
+    - id: humidity_high
+      name: {en: Humidity high, de: Luftfeuchte hoch}
+      message: {en: "{host}: {subject} at {value}", de: "{host}: {subject} bei {value}"}
+      query: max by (tenant, site, host, name) (apc_rpdu_sensor_humidity_percent{sensor_type="2"})
+      subject: name
+      condition: above
+      threshold: 80
+      unit: "%"
+      severity: warning
+      for: 10m
+    - id: humidity_low
+      name: {en: Humidity low, de: Luftfeuchte niedrig}
+      message: {en: "{host}: {subject} at {value}", de: "{host}: {subject} bei {value}"}
+      query: min by (tenant, site, host, name) (apc_rpdu_sensor_humidity_percent{sensor_type="2"})
+      subject: name
+      condition: below
+      threshold: 20
+      unit: "%"
+      severity: warning
+      for: 10m
+    - id: water
+      name: {en: Water detected, de: Wasser erkannt}
+      message: {en: "{host}: {subject} reports water", de: "{host}: {subject} meldet Wasser"}
+      query: max by (tenant, site, host, name) (apc_rpdu_contact_alarm{sensor_type="7"})
+      subject: name
+      condition: above
+      threshold: 0
+      severity: critical
+    - id: smoke
+      name: {en: Smoke detected, de: Rauch erkannt}
+      message: {en: "{host}: {subject} reports smoke", de: "{host}: {subject} meldet Rauch"}
+      query: max by (tenant, site, host, name) (apc_rpdu_contact_alarm{sensor_type="3"})
+      subject: name
+      condition: above
+      threshold: 0
+      severity: critical
+    - id: door_open
+      name: {en: Door open, de: Tür offen}
+      message: {en: "{host}: {subject} has been open for a while", de: "{host}: {subject} ist seit einer Weile offen"}
+      query: max by (tenant, site, host, name) (apc_rpdu_contact_alarm{sensor_type="2"})
+      subject: name
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 10m
+    - id: contact_alarm
+      name: {en: PDU sensor in alarm, de: PDU-Sensor im Alarm}
+      message: {en: "{host}: {subject} is in alarm", de: "{host}: {subject} meldet Alarm"}
+      query: max by (tenant, site, host, name) (apc_rpdu_contact_alarm{sensor_type=~"4|5|6"})
+      subject: name
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 1m
+    - id: sensor_lost
+      name: {en: Sensor not answering, de: Sensor antwortet nicht}
+      message: {en: "{host}: no connection to {subject}", de: "{host}: keine Verbindung zu {subject}"}
+      query: max by (tenant, site, host, name) (apc_rpdu_sensor_comm_lost or apc_rpdu_contact_comm_lost)
+      subject: name
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 5m
