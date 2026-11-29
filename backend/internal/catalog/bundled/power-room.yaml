@@ -3,7 +3,8 @@
 # PDU load, power, energy per tenant and site, and UPS devices on battery, across the facility packages.
 # It has no devices of its own; it shows what these packages collect:
 #   entity-sensor, apc-environment, apc-rpdu, eaton-epdu, apc-ups, ups-mib, nut-ups
-# Panels of packages that are not installed simply stay empty.
+# Panels of packages that are not installed simply stay empty. From entity-sensor only the room
+# temperature sensors and the water, smoke and door contacts count (by name, as in that package).
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: power-room
@@ -26,11 +27,11 @@ dashboards:
       - title: {en: Sensors above 30 °C, de: Sensoren über 30 °C}
         type: stat
         unit: count
-        query: count((apc_env_temperature_celsius and on (tenant, site, host, port, sensor) apc_env_sensor_comm_lost == 0) > 30 or (apc_rpdu_sensor_temperature_celsius and on (tenant, site, host, pdu, sensor) apc_rpdu_sensor_comm_lost == 0) > 30 or (entity_sensor_raw{sensor_type="8"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision)) > 30) or vector(0)
+        query: count(((apc_env_temperature_celsius and on (tenant, site, host, port, sensor) apc_env_sensor_comm_lost == 0) or (apc_rpdu_sensor_temperature_celsius and on (tenant, site, host, pdu, sensor) apc_rpdu_sensor_comm_lost == 0) or (entity_sensor_raw{sensor_type="8", name=~`(?i)(.*[^\p{L}\p{N}])?(room|ambient|environment|rack|raum|serverraum|umgebung|probe|fühler|fuehler)([^\p{L}\p{N}].*)?|(?i)(temp|temperature|temperatur|sensor)[ _-]*[0-9]*`} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision) and on (tenant, site, host, sensor) entity_sensor_status == 1)) > 30) or vector(0)
       - title: {en: Contacts in alarm, de: Kontakte im Alarm}
         type: stat
         unit: count
-        query: count(apc_env_contact_alarm == 1 or apc_rpdu_contact_alarm == 1 or entity_sensor_raw{sensor_type="12"} == 1) or vector(0)
+        query: count((apc_env_contact_alarm or apc_rpdu_contact_alarm or (entity_sensor_raw{sensor_type="12", name=~`(?i)(.*[^\p{L}\p{N}])?(water|leak|leakage|flood|flooding|wasser|wassermelder|leck|leckage|smoke|rauch|rauchmelder|brandmelder|fire[ _-]?alarm|door|doors|tür|tuer|türkontakt|tuerkontakt)([^\p{L}\p{N}].*)?`} == bool 1 and on (tenant, site, host, sensor) entity_sensor_status == 1)) == 1) or vector(0)
       - title: {en: UPS on battery, de: USV im Batteriebetrieb}
         type: stat
         unit: count
@@ -39,17 +40,17 @@ dashboards:
         type: stat
         unit: count
         query: count(eaton_epdu_group_breaker_status == 2) or vector(0)
-      - title: {en: Highest temperature per site, de: Höchste Temperatur je Standort}
+      - title: {en: Highest room temperature per site, de: Höchste Raumtemperatur je Standort}
         type: chart
         unit: "°C"
         width: 2
         series:
-          - query: max by (site) ((apc_env_temperature_celsius and on (tenant, site, host, port, sensor) apc_env_sensor_comm_lost == 0) or (apc_rpdu_sensor_temperature_celsius and on (tenant, site, host, pdu, sensor) apc_rpdu_sensor_comm_lost == 0) or (entity_sensor_raw{sensor_type="8"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision)))
+          - query: max by (tenant, site) ((apc_env_temperature_celsius and on (tenant, site, host, port, sensor) apc_env_sensor_comm_lost == 0) or (apc_rpdu_sensor_temperature_celsius and on (tenant, site, host, pdu, sensor) apc_rpdu_sensor_comm_lost == 0) or (entity_sensor_raw{sensor_type="8", name=~`(?i)(.*[^\p{L}\p{N}])?(room|ambient|environment|rack|raum|serverraum|umgebung|probe|fühler|fuehler)([^\p{L}\p{N}].*)?|(?i)(temp|temperature|temperatur|sensor)[ _-]*[0-9]*`} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision) and on (tenant, site, host, sensor) entity_sensor_status == 1))
             label: site
-      - title: {en: Contacts, de: Kontakte}
+      - title: {en: Water, smoke and door contacts, de: Wasser-, Rauch- und Türkontakte}
         type: table
         width: 2
-        query: max by (tenant, site, host, name) (apc_env_contact_alarm or apc_rpdu_contact_alarm or (entity_sensor_raw{sensor_type="12"} == bool 1))
+        query: max by (tenant, site, host, name) (apc_env_contact_alarm or apc_rpdu_contact_alarm or (entity_sensor_raw{sensor_type="12", name=~`(?i)(.*[^\p{L}\p{N}])?(water|leak|leakage|flood|flooding|wasser|wassermelder|leck|leckage|smoke|rauch|rauchmelder|brandmelder|fire[ _-]?alarm|door|doors|tür|tuer|türkontakt|tuerkontakt)([^\p{L}\p{N}].*)?`} == bool 1 and on (tenant, site, host, sensor) entity_sensor_status == 1))
         columns:
           - {label: {en: Site, de: Standort}, field: site}
           - {label: {en: Device, de: Gerät}, field: host}
@@ -67,7 +68,7 @@ dashboards:
         unit: W
         width: 2
         series:
-          - query: sum by (site) (apc_rpdu_power_watts >= 0 or eaton_epdu_power_watts >= 0)
+          - query: sum by (tenant, site) (apc_rpdu_power_watts >= 0 or eaton_epdu_power_watts >= 0)
             label: site
       - title: {en: PDU energy in the last 30 days (kWh), de: PDU-Energie der letzten 30 Tage (kWh)}
         type: table

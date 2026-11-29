@@ -11,7 +11,7 @@
       "version": "1.0.0",
       "category": "facility",
       "file": "apc-environment.yaml",
-      "sha256": "f860eeac0a219e70a1cf8bd1061a72ae623bf37fcc9d285e8fc4bef7d68b74fb"
+      "sha256": "89fd66913689415db8fd4c12fb287453c0b2a0b2db13f84e4688ffc88f8f340f"
     },
     {
       "id": "apc-rpdu",
@@ -23,7 +23,7 @@
       "version": "1.0.0",
       "category": "power",
       "file": "apc-rpdu.yaml",
-      "sha256": "8aa24a5395a81a2a96a02962639b08100c30a28a2380bbe623bc9b9435a36790"
+      "sha256": "a25417dfe4d88799cf62099482a8a7e45a0c0a46dfe43431567930d2d429f9fe"
     },
     {
       "id": "apc-ups",
@@ -71,7 +71,7 @@
       "version": "1.0.0",
       "category": "power",
       "file": "eaton-epdu.yaml",
-      "sha256": "cc09903ca0fdd183ee82acebd37527cc63649de1b75e7a8459c423fef56d96b3"
+      "sha256": "4eb997b052d1ceb6fc98f625935da8430985daa3f953c766bf4ea77746fd223a"
     },
     {
       "id": "elasticsearch",
@@ -95,7 +95,7 @@
       "version": "1.0.0",
       "category": "facility",
       "file": "entity-sensor.yaml",
-      "sha256": "ac46d3c9d80d6a39fb1bcb8539ce88a690b1c02bd96d6b15a80290e07bcf6582"
+      "sha256": "7bb52d0b66a5146f7856cc88fcb7c14dfb9169afe630bb1add089752e2caa48b"
     },
     {
       "id": "guacamole",
@@ -251,7 +251,7 @@
       "version": "1.0.0",
       "category": "facility",
       "file": "power-room.yaml",
-      "sha256": "3ec28dd0eb5ea959a0e6392bf0a2d7a82f5fb609f5298e6d88655a85ebcc15e8"
+      "sha256": "fd88c72c3caa3fcb4e9bfac8155f4c074ba0cff3a2155660f65d38a4cd505092"
     },
     {
       "id": "proxmox-backup-server",

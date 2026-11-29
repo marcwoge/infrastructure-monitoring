@@ -1039,8 +1039,9 @@ APC-Rack-PDUs melden eigene Fühler sowie Tür-, Rauch- und Leckagesensoren, sie
 1. Am Gerät SNMP aktivieren – am besten SNMPv3 mit einem Nur-Lese-Benutzer, sonst v1/v2c mit einer Lese-Community –
    und den Zugriff von der Adresse des Collectors erlauben.
 2. Die Kontaktsensoren so benennen, dass man sieht, was sie sind: Die MIBs kennen nur „Kontakt“ und „wahr/falsch“,
-   deshalb erkennen die Regeln für Wasser, Rauch und Tür einen Sensor an seinem Namen – *Wasser*, *Leck*, *Feucht*
-   (auch *water*, *leak*, *flood*); *Rauch*, *Brand* (*smoke*, *fire*); *Tür*, *Schrank* (*door*, *cabinet*). Bei
+   deshalb erkennen die Regeln für Wasser, Rauch und Tür einen Sensor an einem ganzen Wort im Namen – *Wasser*,
+   *Wassermelder*, *Leck*, *Leckage* (auch *water*, *leak*, *leakage*, *flood*); *Rauch*, *Rauchmelder*, *Brandmelder*
+   (*smoke*, *fire alarm*); *Tür*, *Türkontakt* (*door*). „Firewall“ oder „Schranklüfter“ zählen nicht. Bei
    APC-Karten zusätzlich den Normalzustand jedes Kontakts einstellen; die Karte meldet Alarm, wenn der Kontakt ihn
    verlässt.
 3. In Ironwatch das Paket installieren, *Gerät hinzufügen*, unter *Abgefragt von* den Collector im Netz des Geräts
@@ -1052,8 +1053,13 @@ sofort), *Tür offen* (für 10 Minuten), *Kontakt im Alarm* (APC, übrige Kontak
 Gerät hat keinen Messwert oder den Fühler verloren, für 5 Minuten). Antwortet das Gerät selbst nicht, meldet sich
 *Netzwerkgerät antwortet nicht*. Schwellen und Dauern lassen sich in den Alarmregeln ändern.
 
-Bei Switches und Routern listet die ENTITY-SENSOR-MIB auch die internen Sensoren (CPU, Transceiver), die deutlich
-wärmer als der Raum sind: für solche Geräte die Temperaturschwellen anheben oder das Paket nur für Sensor-Boxen nutzen.
+Bei der ENTITY-SENSOR-MIB zählen Messwerte nur, solange das Gerät den Sensor als in Ordnung meldet; ein nicht
+verfügbarer oder defekter Sensor löst *Sensor antwortet nicht* statt eines falschen Messwerts aus. Switches und Router
+führen ihre internen Sensoren (CPU, ASIC, Transceiver) in derselben Tabelle, und die sind deutlich wärmer als der Raum.
+Die Regeln für die Raumtemperatur und das Dashboard *Strom & Raum* nehmen deshalb nur Sensoren, deren Name sie als
+Raumsensor ausweist: ein Wort wie *Raum*, *Serverraum*, *Umgebung*, *Fühler*, *Rack* (*room*, *ambient*,
+*environment*, *probe*) oder ein Name, der nur *Temperature 2* oder *Sensor 1* lautet – die Vorgabe vieler
+Sensor-Boxen. Die Detailseite zeigt weiterhin alle Temperaturen.
 
 ### Rack-PDUs einrichten
 

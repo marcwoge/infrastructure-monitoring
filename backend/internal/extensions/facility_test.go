@@ -66,6 +66,17 @@ func entitySensorCase() facilityCase {
 		{"1006", 8, 8, 0, 36500, 1, "Rack 3 exhaust"}, // milli: 36.5 °C
 		{"1007", 8, 9, 0, 0, 2, "Probe 2"},            // unavailable
 		{"1008", 9, 9, 0, 40, 1, "Hall humidity"},
+		{"1009", 9, 9, 0, 0, 2, "Humidity 2"},                          // unavailable, reads 0: only "not answering"
+		{"1010", 8, 9, 0, 61, 1, "CPU"},                                // switch internals: no room rule
+		{"1011", 8, 9, 1, 452, 1, "Te1/0/1 Module Temperature Sensor"}, // transceiver, 45.2 °C
+		{"1012", 8, 9, 0, 33, 1, "Temperature 2"},                      // default name of a sensor box
+		{"1013", 12, 9, 0, 1, 1, "Firewall 1 power"},                   // not smoke
+		{"1014", 12, 9, 0, 1, 1, "Cabinet fan"},                        // not a door
+		{"1015", 12, 9, 0, 1, 1, "Feuchte Keller"},                     // not water
+		{"1016", 12, 9, 0, 1, 1, "Leckage Keller"},
+		{"1017", 12, 9, 0, 1, 1, "Türkontakt Rack 2"},
+		{"1018", 12, 9, 0, 1, 2, "Water sensor 2"}, // unavailable: no water alarm
+		{"1019", 8, 9, 0, 40, 2, "Room probe 2"},   // unavailable: no temperature alarm
 	} {
 		pdus = append(pdus,
 			snmpInt(v+"1."+s.idx, s.typ), snmpInt(v+"2."+s.idx, s.scale), snmpInt(v+"3."+s.idx, s.precision),
@@ -86,6 +97,8 @@ func entitySensorCase() facilityCase {
 			"temperature_warning/Room temperature #1001", "temperature_warning/Rack 3 exhaust #1006",
 			"temperature_critical/Rack 3 exhaust #1006", "humidity_high/Room humidity #1002",
 			"water/Water leak floor #1003", "door_open/Door front #1004", "sensor_failed/Probe 2 #1007",
+			"sensor_failed/Humidity 2 #1009", "temperature_warning/Temperature 2 #1012", "water/Leckage Keller #1016",
+			"door_open/Türkontakt Rack 2 #1017", "sensor_failed/Water sensor 2 #1018", "sensor_failed/Room probe 2 #1019",
 		},
 	}
 }
@@ -111,6 +124,8 @@ func apcEnvironmentCase() facilityCase {
 		{"1.2", "Door rack 1", 2, 2, 2},
 		{"1.3", "Generator running", 1, 1, 2},
 		{"1.4", "Fire panel", 1, 1, 2},
+		{"1.5", "Firewall power", 1, 2, 2}, // general contact alarm, not smoke
+		{"1.6", "Rauchmelder Flur", 2, 3, 2},
 	} {
 		port, id, _ := strings.Cut(k.idx, ".")
 		pi, _ := strconv.Atoi(port)
@@ -133,6 +148,7 @@ func apcEnvironmentCase() facilityCase {
 		},
 		firing: []string{
 			"temperature_warning/Port 1 Temp 1", "water/Water leak", "door_open/Door rack 1", "sensor_lost/Port 2 Temp 1",
+			"contact_alarm/Firewall power", "smoke/Rauchmelder Flur",
 		},
 	}
 }
@@ -227,10 +243,14 @@ func eatonEPDUCase() facilityCase {
 	}
 	for i, p := range []struct {
 		cur, load int
-	}{{13500, 84}, {9000, 56}, {8000, 50}} {
+	}{{13500, 84}, {9000, 56}, {8000, 90}} {
 		idx := "0.1." + strconv.Itoa(i+1)
+		designator := "L" + strconv.Itoa(i+1)
+		if i == 2 {
+			designator = "" // some firmware leaves it empty: the queries fall back to the measurement type
+		}
 		pdus = append(pdus, snmpInt(e+"3.3.1.2."+idx, 3+i), snmpInt(e+"3.3.1.3."+idx, 16000), snmpInt(e+"3.3.1.4."+idx, p.cur),
-			snmpInt(e+"3.3.1.11."+idx, p.load), snmpStr(e+"3.3.1.12."+idx, "L"+strconv.Itoa(i+1)),
+			snmpInt(e+"3.3.1.11."+idx, p.load), snmpStr(e+"3.3.1.12."+idx, designator),
 			snmpInt(e+"3.2.1.2."+idx, 2+i), snmpInt(e+"3.2.1.3."+idx, 230100))
 	}
 	for i, g := range []struct {
@@ -275,7 +295,7 @@ func eatonEPDUCase() facilityCase {
 		},
 		history: []Sample{on("0.1", "1"), on("0.2", "2"), on("0.3", "3")}, // outlet 4 was never on
 		firing: []string{
-			"phase_load_high/L1 #0.1.1", "breaker_load_high/A #0.1", "breaker_off/C #0.3", "phase_imbalance/0.1", "outlet_off/2 #0.2",
+			"phase_load_high/L1 #0.1.1", "phase_load_high/L3 #0.1.3", "breaker_load_high/A #0.1", "breaker_off/C #0.3", "phase_imbalance/0.1", "outlet_off/2 #0.2",
 		},
 	}
 }

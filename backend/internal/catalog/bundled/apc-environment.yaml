@@ -18,9 +18,9 @@
 #     .7 CommStatus (1 notInstalled, 2 commsOK, 3 commsLost)
 #
 # The card decides from the configured normal state whether a contact is in alarm. Which contact is a
-# water, smoke or door sensor is only known from its name, so the water, smoke and door rules look at
-# the contact name (e.g. "Water leak", "Smoke", "Door rack 4"); other contacts in alarm raise the
-# general contact rule.
+# water, smoke or door sensor is only known from its name, so the water, smoke and door rules look for
+# whole words in the contact name (e.g. "Water leak", "Rauchmelder", "Door rack 4"); other contacts in
+# alarm raise the general contact rule.
 ironwatch: 1
 id: apc-environment
 version: 1.0.0
@@ -141,7 +141,7 @@ device:
     - id: water
       name: {en: Water detected, de: Wasser erkannt}
       message: {en: "{host}: {subject} reports water", de: "{host}: {subject} meldet Wasser"}
-      query: max by (tenant, site, host, name) (apc_env_contact_alarm{name=~"(?i).*(water|leak|flood|wasser|leck|feucht).*"})
+      query: max by (tenant, site, host, name) (apc_env_contact_alarm{name=~`(?i)(.*[^\p{L}\p{N}])?(water|leak|leakage|flood|flooding|wasser|wassermelder|leck|leckage)([^\p{L}\p{N}].*)?`})
       subject: name
       condition: above
       threshold: 0
@@ -149,7 +149,7 @@ device:
     - id: smoke
       name: {en: Smoke detected, de: Rauch erkannt}
       message: {en: "{host}: {subject} reports smoke", de: "{host}: {subject} meldet Rauch"}
-      query: max by (tenant, site, host, name) (apc_env_contact_alarm{name=~"(?i).*(smoke|fire|rauch|brand).*"})
+      query: max by (tenant, site, host, name) (apc_env_contact_alarm{name=~`(?i)(.*[^\p{L}\p{N}])?(smoke|rauch|rauchmelder|brandmelder|fire[ _-]?alarm)([^\p{L}\p{N}].*)?`})
       subject: name
       condition: above
       threshold: 0
@@ -157,7 +157,7 @@ device:
     - id: door_open
       name: {en: Door open, de: Tür offen}
       message: {en: "{host}: {subject} has been open for a while", de: "{host}: {subject} ist seit einer Weile offen"}
-      query: max by (tenant, site, host, name) (apc_env_contact_alarm{name=~"(?i).*(door|tür|tuer|cabinet|schrank).*"})
+      query: max by (tenant, site, host, name) (apc_env_contact_alarm{name=~`(?i)(.*[^\p{L}\p{N}])?(door|doors|tür|tuer|türkontakt|tuerkontakt)([^\p{L}\p{N}].*)?`})
       subject: name
       condition: above
       threshold: 0
@@ -166,7 +166,7 @@ device:
     - id: contact_alarm
       name: {en: Contact in alarm, de: Kontakt im Alarm}
       message: {en: "{host}: contact {subject} is in alarm", de: "{host}: Kontakt {subject} meldet Alarm"}
-      query: max by (tenant, site, host, name) (apc_env_contact_alarm{name!~"(?i).*(water|leak|flood|wasser|leck|feucht|smoke|fire|rauch|brand|door|tür|tuer|cabinet|schrank).*"})
+      query: max by (tenant, site, host, name) (apc_env_contact_alarm{name!~`(?i)(.*[^\p{L}\p{N}])?(water|leak|leakage|flood|flooding|wasser|wassermelder|leck|leckage|smoke|rauch|rauchmelder|brandmelder|fire[ _-]?alarm|door|doors|tür|tuer|türkontakt|tuerkontakt)([^\p{L}\p{N}].*)?`})
       subject: name
       condition: above
       threshold: 0

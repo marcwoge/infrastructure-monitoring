@@ -1009,8 +1009,9 @@ APC rack PDUs report their own probes and door, smoke and leak sensors, see [rac
 1. On the device enable SNMP – preferably SNMPv3 with a read-only user, otherwise v1/v2c with a read community – and
    allow access from the collector's address.
 2. Give the contact sensors names that say what they are: the MIBs only know "contact" and "true/false", so the
-   water, smoke and door rules recognise a sensor by its name – *water*, *leak*, *flood* (also *Wasser*, *Leck*);
-   *smoke*, *fire* (*Rauch*, *Brand*); *door*, *cabinet* (*Tür*, *Schrank*). On APC cards set the normal state of each
+   water, smoke and door rules recognise a sensor by a whole word in its name – *water*, *leak*, *leakage*, *flood*
+   (also *Wasser*, *Wassermelder*, *Leck*, *Leckage*); *smoke*, *fire alarm* (*Rauch*, *Rauchmelder*, *Brandmelder*);
+   *door* (*Tür*, *Türkontakt*). "Firewall" or "Cabinet fan" do not count. On APC cards set the normal state of each
    contact as well; the card reports an alarm when the contact leaves it.
 3. In Ironwatch install the package, *Add device*, choose the collector in the device's network under *Polled by*,
    enter the address, the SNMP version and the community or the v3 user, then **Test connection**.
@@ -1021,8 +1022,12 @@ high* and *low* (above 80 % or below 20 % for 10 minutes), *Water detected* and 
 reading or lost the probe, for 5 minutes). *Network device not responding* fires when the device itself does not
 answer. Thresholds and durations can be changed in the alert rules.
 
-On switches and routers the ENTITY-SENSOR-MIB also lists the internal sensors (CPU, transceivers), which run well
-above room temperature: raise the temperature thresholds for such devices or use the package for sensor boxes only.
+With the ENTITY-SENSOR-MIB, readings only count while the device reports the sensor as ok; an unavailable or broken
+sensor raises *Sensor not answering* instead of a wrong reading. Switches and routers list their internal sensors
+(CPU, ASIC, transceivers) in the same table, and these run well above room temperature. The room temperature rules and
+the dashboard *Power & room* therefore only take sensors whose name marks a room sensor: a word such as *room*,
+*ambient*, *environment*, *rack*, *probe* (*Raum*, *Serverraum*, *Umgebung*, *Fühler*), or a name that is just
+*Temperature 2* or *Sensor 1*, the defaults of many sensor boxes. The detail page still shows all temperatures.
 
 ### Setting up rack PDUs
 

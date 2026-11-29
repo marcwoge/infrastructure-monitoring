@@ -16,7 +16,8 @@
 #   inputCurrentTable  .3.3.1   .2 inputCurrentMeasType (1 singlePhase, 2 neutral, 3 phase1, 4 phase2, 5 phase3)
 #                               .3 inputCurrentCapacity (mA, rated; negative = unknown)  .4 inputCurrent (mA)
 #                               .11 inputCurrentPercentLoad (% of the rated capacity, negative = not available)
-#                               .12 inputPhaseDesignator (e.g. L1)
+#                               .12 inputPhaseDesignator (e.g. L1; when a PDU leaves it empty, the queries derive
+#                                   L, N, L1, L2, L3 from inputCurrentMeasType)
 #   inputTotalPowerTable .3.5.1 .3 inputTotalVA (VA)  .4 inputTotalWatts (W)  .5 inputTotalWh (Wh, resettable)
 #                               .7 inputTotalPowerFactor (thousandths); negative = not available
 #   groupTable         .5.1.1   .2 groupID  .3 groupName  .4 groupType (1–3 breaker1pole…3pole, 4 outletSection, 5 userDefined)
@@ -149,12 +150,12 @@ device:
         title: {en: Current per phase, de: Strom je Phase}
         unit: A
         series:
-          - {query: "label_join(eaton_epdu_input_current_amperes, \"where\", \" #\", \"phase\", \"row\")", label: where}
+          - {query: "label_join((eaton_epdu_input_current_amperes{phase!=\"\"} or label_replace(label_replace(label_replace(label_replace(label_replace(eaton_epdu_input_current_amperes{phase=\"\"}, \"phase\", \"L\", \"meas\", \"1\"), \"phase\", \"N\", \"meas\", \"2\"), \"phase\", \"L1\", \"meas\", \"3\"), \"phase\", \"L2\", \"meas\", \"4\"), \"phase\", \"L3\", \"meas\", \"5\")), \"where\", \" #\", \"phase\", \"row\")", label: where}
       - id: load
         title: {en: Load of the rated current, de: Last bezogen auf den Nennstrom}
         unit: "%"
         series:
-          - {query: "label_join(eaton_epdu_input_load_percent >= 0, \"where\", \" #\", \"phase\", \"row\")", label: where}
+          - {query: "label_join((eaton_epdu_input_load_percent{phase!=\"\"} or label_replace(label_replace(label_replace(label_replace(label_replace(eaton_epdu_input_load_percent{phase=\"\"}, \"phase\", \"L\", \"meas\", \"1\"), \"phase\", \"N\", \"meas\", \"2\"), \"phase\", \"L1\", \"meas\", \"3\"), \"phase\", \"L2\", \"meas\", \"4\"), \"phase\", \"L3\", \"meas\", \"5\")) >= 0, \"where\", \" #\", \"phase\", \"row\")", label: where}
           - {query: "label_join(eaton_epdu_group_load_percent >= 0, \"where\", \" #\", \"group\", \"row\")", label: where}
       - id: voltage
         title: {en: Voltage, de: Spannung}
@@ -178,7 +179,7 @@ device:
     - id: phase_load_high
       name: {en: PDU phase near breaker rating, de: PDU-Phase nahe der Absicherung}
       message: {en: "{host}: input {subject} at {value} of the rated current", de: "{host}: Eingang {subject} bei {value} des Nennstroms"}
-      query: 'max by (tenant, site, host, where) (label_join(eaton_epdu_input_load_percent, "where", " #", "phase", "row"))'
+      query: 'max by (tenant, site, host, where) (label_join((eaton_epdu_input_load_percent{phase!=""} or label_replace(label_replace(label_replace(label_replace(label_replace(eaton_epdu_input_load_percent{phase=""}, "phase", "L", "meas", "1"), "phase", "N", "meas", "2"), "phase", "L1", "meas", "3"), "phase", "L2", "meas", "4"), "phase", "L3", "meas", "5")), "where", " #", "phase", "row"))'
       subject: where
       condition: above
       threshold: 80

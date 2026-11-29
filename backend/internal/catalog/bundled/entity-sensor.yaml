@@ -12,10 +12,15 @@
 # entPhySensorType says what is measured: 8 celsius, 9 percentRH, 12 truthvalue (1 true, 2 false),
 # 3 voltsAC, 4 voltsDC, 5 amperes, 6 watts, 7 hertz, 10 rpm, 11 cmm (airflow), 1 other, 2 unknown.
 #
+# Readings count only while entPhySensorOperStatus is ok (1); other states raise "Sensor not answering".
+#
 # The MIB has no notion of "water", "door" or "smoke": contact sensors are truthvalue sensors. The
-# water, smoke and door rules therefore look at the sensor name (entPhysicalName), e.g. "Water leak
-# rack 3", "Door front", "Smoke detector". Rename the sensors on the device or edit the rules if the
-# names differ.
+# water, smoke and door rules therefore look for whole words in the sensor name (entPhysicalName),
+# e.g. "Water leak rack 3", "Door front", "Rauchmelder". Switches and routers list CPU, ASIC and
+# transceiver temperatures in the same table, so the room temperature rules only take sensors whose
+# name marks a room sensor: a word such as room, ambient, rack, probe, Raum, Umgebung, Fühler, or a
+# name that is just "Temperature 2" / "Sensor 1" (the defaults of sensor boxes). Rename the sensors on
+# the device or edit the rules if the names differ.
 ironwatch: 1
 id: entity-sensor
 version: 1.0.0
@@ -41,7 +46,7 @@ device:
         snmp: {}
         metrics:
           # entPhySensorValue (…99.1.1.1.4), with entPhySensorType (.1) and entPhySensorUnitsDisplay (.6)
-          # of the same row and entPhysicalName/entPhysicalDescr (ENTITY-MIB …47.1.1.1.1.7 / .2)
+          # of the same row and entPhysicalName (ENTITY-MIB …47.1.1.1.1.7)
           - name: entity_sensor_raw
             walk: 1.3.6.1.2.1.99.1.1.1.4
             labels:
@@ -49,7 +54,6 @@ device:
               sensor_type: 1.3.6.1.2.1.99.1.1.1.1
               units: 1.3.6.1.2.1.99.1.1.1.6
               name: 1.3.6.1.2.1.47.1.1.1.1.7
-              descr: 1.3.6.1.2.1.47.1.1.1.1.2
           # entPhySensorScale (.2): yocto(1) 10^-24 … units(9) 10^0 … yotta(17) 10^24
           - name: entity_sensor_scale_exponent
             walk: 1.3.6.1.2.1.99.1.1.1.2
@@ -72,45 +76,49 @@ device:
       - {label: {en: Sensors, de: Sensoren}, query: count(entity_sensor_status), unit: count}
       - {label: {en: Sensors not OK, de: Sensoren gestört}, query: count(entity_sensor_status > 1) or vector(0), unit: count}
       - label: {en: Highest temperature, de: Höchste Temperatur}
-        query: max(entity_sensor_raw{sensor_type="8"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision))
+        query: max(entity_sensor_raw{sensor_type="8"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision) and on (tenant, site, host, sensor) entity_sensor_status == 1)
+        unit: "°C"
+      - label: {en: Highest room temperature, de: Höchste Raumtemperatur}
+        query: max(entity_sensor_raw{sensor_type="8", name=~`(?i)(.*[^\p{L}\p{N}])?(room|ambient|environment|rack|raum|serverraum|umgebung|probe|fühler|fuehler)([^\p{L}\p{N}].*)?|(?i)(temp|temperature|temperatur|sensor)[ _-]*[0-9]*`} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision) and on (tenant, site, host, sensor) entity_sensor_status == 1)
         unit: "°C"
       - label: {en: Humidity, de: Luftfeuchte}
-        query: max(entity_sensor_raw{sensor_type="9"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision))
+        query: max(entity_sensor_raw{sensor_type="9"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision) and on (tenant, site, host, sensor) entity_sensor_status == 1)
         unit: "%"
       - label: {en: Active contacts, de: Aktive Kontakte}
-        query: count(entity_sensor_raw{sensor_type="12"} == 1) or vector(0)
+        query: count(entity_sensor_raw{sensor_type="12"} == 1 and on (tenant, site, host, sensor) entity_sensor_status == 1) or vector(0)
         unit: count
     charts:
       - id: temperature
-        title: {en: Temperature, de: Temperatur}
+        title: {en: Temperature (all sensors), de: Temperatur (alle Sensoren)}
         unit: "°C"
         series:
-          - query: entity_sensor_raw{sensor_type="8"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision)
+          - query: entity_sensor_raw{sensor_type="8"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision) and on (tenant, site, host, sensor) entity_sensor_status == 1
             label: name
       - id: humidity
         title: {en: Humidity, de: Luftfeuchte}
         unit: "%"
         series:
-          - query: entity_sensor_raw{sensor_type="9"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision)
+          - query: entity_sensor_raw{sensor_type="9"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision) and on (tenant, site, host, sensor) entity_sensor_status == 1
             label: name
       - id: airflow
         title: {en: Airflow, de: Luftstrom}
         unit: "m³/min"
         series:
-          - query: entity_sensor_raw{sensor_type="11"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision)
+          - query: entity_sensor_raw{sensor_type="11"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision) and on (tenant, site, host, sensor) entity_sensor_status == 1
             label: name
       - id: contacts
-        title: {en: Contacts (1 = active), de: Kontakte (1 = aktiv)}
+        title: {en: Contacts (1 = true), de: Kontakte (1 = wahr)}
         unit: count
         series:
-          - {query: "entity_sensor_raw{sensor_type=\"12\"} == bool 1", label: name}
+          - query: entity_sensor_raw{sensor_type="12"} == bool 1 and on (tenant, site, host, sensor) entity_sensor_status == 1
+            label: name
 
   # Subjects are "<name> #<index>", so sensors with the same name stay apart.
   alerts:
     - id: temperature_warning
       name: {en: Room temperature high, de: Raumtemperatur hoch}
       message: {en: "{host}: {subject} at {value}", de: "{host}: {subject} bei {value}"}
-      query: 'max by (tenant, site, host, sensor_name) (label_join(entity_sensor_raw{sensor_type="8"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision), "sensor_name", " #", "name", "sensor"))'
+      query: 'max by (tenant, site, host, sensor_name) (label_join(entity_sensor_raw{sensor_type="8", name=~`(?i)(.*[^\p{L}\p{N}])?(room|ambient|environment|rack|raum|serverraum|umgebung|probe|fühler|fuehler)([^\p{L}\p{N}].*)?|(?i)(temp|temperature|temperatur|sensor)[ _-]*[0-9]*`} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision) and on (tenant, site, host, sensor) entity_sensor_status == 1, "sensor_name", " #", "name", "sensor"))'
       subject: sensor_name
       condition: above
       threshold: 30
@@ -120,7 +128,7 @@ device:
     - id: temperature_critical
       name: {en: Room temperature critical, de: Raumtemperatur kritisch}
       message: {en: "{host}: {subject} at {value}", de: "{host}: {subject} bei {value}"}
-      query: 'max by (tenant, site, host, sensor_name) (label_join(entity_sensor_raw{sensor_type="8"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision), "sensor_name", " #", "name", "sensor"))'
+      query: 'max by (tenant, site, host, sensor_name) (label_join(entity_sensor_raw{sensor_type="8", name=~`(?i)(.*[^\p{L}\p{N}])?(room|ambient|environment|rack|raum|serverraum|umgebung|probe|fühler|fuehler)([^\p{L}\p{N}].*)?|(?i)(temp|temperature|temperatur|sensor)[ _-]*[0-9]*`} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision) and on (tenant, site, host, sensor) entity_sensor_status == 1, "sensor_name", " #", "name", "sensor"))'
       subject: sensor_name
       condition: above
       threshold: 35
@@ -130,7 +138,7 @@ device:
     - id: humidity_high
       name: {en: Humidity high, de: Luftfeuchte hoch}
       message: {en: "{host}: {subject} at {value}", de: "{host}: {subject} bei {value}"}
-      query: 'max by (tenant, site, host, sensor_name) (label_join(entity_sensor_raw{sensor_type="9"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision), "sensor_name", " #", "name", "sensor"))'
+      query: 'max by (tenant, site, host, sensor_name) (label_join(entity_sensor_raw{sensor_type="9"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision) and on (tenant, site, host, sensor) entity_sensor_status == 1, "sensor_name", " #", "name", "sensor"))'
       subject: sensor_name
       condition: above
       threshold: 80
@@ -140,7 +148,7 @@ device:
     - id: humidity_low
       name: {en: Humidity low, de: Luftfeuchte niedrig}
       message: {en: "{host}: {subject} at {value}", de: "{host}: {subject} bei {value}"}
-      query: 'min by (tenant, site, host, sensor_name) (label_join(entity_sensor_raw{sensor_type="9"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision), "sensor_name", " #", "name", "sensor"))'
+      query: 'min by (tenant, site, host, sensor_name) (label_join(entity_sensor_raw{sensor_type="9"} * on (tenant, site, host, sensor) group_left () 10 ^ (entity_sensor_scale_exponent - entity_sensor_precision) and on (tenant, site, host, sensor) entity_sensor_status == 1, "sensor_name", " #", "name", "sensor"))'
       subject: sensor_name
       condition: below
       threshold: 20
@@ -150,7 +158,7 @@ device:
     - id: water
       name: {en: Water detected, de: Wasser erkannt}
       message: {en: "{host}: {subject} reports water", de: "{host}: {subject} meldet Wasser"}
-      query: 'max by (tenant, site, host, sensor_name) (label_join(entity_sensor_raw{sensor_type="12", name=~"(?i).*(water|leak|flood|wasser|leck|feucht).*"} == bool 1, "sensor_name", " #", "name", "sensor"))'
+      query: 'max by (tenant, site, host, sensor_name) (label_join(entity_sensor_raw{sensor_type="12", name=~`(?i)(.*[^\p{L}\p{N}])?(water|leak|leakage|flood|flooding|wasser|wassermelder|leck|leckage)([^\p{L}\p{N}].*)?`} == bool 1 and on (tenant, site, host, sensor) entity_sensor_status == 1, "sensor_name", " #", "name", "sensor"))'
       subject: sensor_name
       condition: above
       threshold: 0
@@ -158,7 +166,7 @@ device:
     - id: smoke
       name: {en: Smoke detected, de: Rauch erkannt}
       message: {en: "{host}: {subject} reports smoke", de: "{host}: {subject} meldet Rauch"}
-      query: 'max by (tenant, site, host, sensor_name) (label_join(entity_sensor_raw{sensor_type="12", name=~"(?i).*(smoke|fire|rauch|brand).*"} == bool 1, "sensor_name", " #", "name", "sensor"))'
+      query: 'max by (tenant, site, host, sensor_name) (label_join(entity_sensor_raw{sensor_type="12", name=~`(?i)(.*[^\p{L}\p{N}])?(smoke|rauch|rauchmelder|brandmelder|fire[ _-]?alarm)([^\p{L}\p{N}].*)?`} == bool 1 and on (tenant, site, host, sensor) entity_sensor_status == 1, "sensor_name", " #", "name", "sensor"))'
       subject: sensor_name
       condition: above
       threshold: 0
@@ -166,7 +174,7 @@ device:
     - id: door_open
       name: {en: Door open, de: Tür offen}
       message: {en: "{host}: {subject} has been open for a while", de: "{host}: {subject} ist seit einer Weile offen"}
-      query: 'max by (tenant, site, host, sensor_name) (label_join(entity_sensor_raw{sensor_type="12", name=~"(?i).*(door|tür|tuer|cabinet|schrank).*"} == bool 1, "sensor_name", " #", "name", "sensor"))'
+      query: 'max by (tenant, site, host, sensor_name) (label_join(entity_sensor_raw{sensor_type="12", name=~`(?i)(.*[^\p{L}\p{N}])?(door|doors|tür|tuer|türkontakt|tuerkontakt)([^\p{L}\p{N}].*)?`} == bool 1 and on (tenant, site, host, sensor) entity_sensor_status == 1, "sensor_name", " #", "name", "sensor"))'
       subject: sensor_name
       condition: above
       threshold: 0
