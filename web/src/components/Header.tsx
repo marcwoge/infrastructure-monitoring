@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { api, type User } from "../api";
 import { url } from "../base";
 import { useBranding } from "../branding";
-import { useExtensionViews } from "../extViews";
 import { LANGUAGES } from "../i18n";
 
 type Theme = "light" | "dark";
@@ -23,7 +22,6 @@ export function Header({ user, route, onLogout }: { user: User; route: string; o
   const { t, i18n } = useTranslation();
   const b = useBranding();
   const [theme, setTheme] = useState<Theme>(initialTheme);
-  const views = useExtensionViews();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -54,9 +52,8 @@ export function Header({ user, route, onLogout }: { user: User; route: string; o
     { href: "#/services", label: t("nav.services"), active: route === "/services" },
     { href: "#/reports", label: t("nav.reports"), active: route === "/reports" },
     ...(security ? [{ href: "#/security", label: t("nav.security"), active: route.startsWith("/security") }] : []),
-    ...(views.extensions.some((x) => x.dashboards.length > 0)
-      ? [{ href: "#/dashboards", label: t("nav.dashboards"), active: route.startsWith("/dashboards") }]
-      : []),
+    // own dashboards for everyone, plus those of extension packages
+    { href: "#/dashboards", label: t("nav.dashboards"), active: route.startsWith("/dashboards") },
     ...(user.role === "admin" ? [{ href: "#/settings/users", label: t("nav.settings"), active: route.startsWith("/settings") }] : []),
   ];
 
