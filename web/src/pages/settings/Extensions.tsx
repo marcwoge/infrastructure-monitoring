@@ -246,6 +246,9 @@ export function ExtensionsSettings() {
                       <td className="actions">
                         {have && have.version === c.version ? (
                           <span className="badge badge-up">{t("settings.extensions.installed")}</span>
+                        ) : have && !catalog.updates?.[c.id] ? (
+                          // the installed version is newer: the catalog never downgrades
+                          <span className="badge badge-info">{t("settings.extensions.newerInstalled", { version: have.version })}</span>
                         ) : (
                           <button
                             type="button"
@@ -718,6 +721,7 @@ function CatalogSettings({ value, onSaved }: { value: ExtensionSettings; onSaved
             <input type="checkbox" checked={!!v.requireSignature} onChange={(e) => setV({ ...v, requireSignature: e.target.checked })} />
             {t("settings.extensions.requireSignature")}
           </label>
+          {!v.requireSignature && parseKeys(keys).length > 0 && <p className="warn-text small">{t("settings.extensions.labelOnlyHint")}</p>}
         </Field>
         <button className="btn" disabled={save.busy}>
           {t("common.save")}

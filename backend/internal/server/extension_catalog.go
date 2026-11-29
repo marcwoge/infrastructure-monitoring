@@ -6,11 +6,11 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"ironwatch/internal/alerting"
@@ -27,6 +27,8 @@ type catalogSignature struct {
 	// Blocked: nothing may be installed or updated from the catalog (invalid signature, or unsigned while the
 	// administrator requires a signature).
 	Blocked bool `json:"blocked"`
+	// key is the trusted public key that verified the signature.
+	key string
 }
 
 // signatureURL is the detached signature next to the catalog index ("…/index.json.sig", query kept).
@@ -77,7 +79,7 @@ func verifyCatalog(ctx context.Context, st ExtensionSettings, index []byte) cata
 	if name == "" {
 		name = shortKey(key.PublicKey)
 	}
-	return catalogSignature{Status: catalog.StatusVerified, Publisher: name}
+	return catalogSignature{Status: catalog.StatusVerified, Publisher: name, key: key.PublicKey}
 }
 
 // shortKey identifies an unnamed key by the start of its base64 text.
@@ -98,24 +100,34 @@ type loadedCatalog struct {
 	at       time.Time
 }
 
-// catalogCache keeps the last load for the update check, so the alert engine (every 30 s) does not fetch the
-// catalog each time. good is the last load without error: a catalog that is unreachable for a while keeps the
-// update alerts as they are instead of resolving and re-notifying them.
-type catalogCache struct {
-	mu   sync.Mutex
-	last *loadedCatalog
-	good *loadedCatalog
+// catalogStateKey stores the state of the update check in the settings table. Every core instance reads it, so
+// several instances agree on the available updates (an instance with an older in-memory copy would resolve the
+// alert another instance just opened, and both would notify again and again).
+const catalogStateKey = "extension_catalog_state"
+
+// catalogState is the result of the last catalog check, shared by all core instances.
+type catalogState struct {
+	// Key identifies the settings the state belongs to (another catalog or other keys: check again).
+	Key       string    `json:"key"`
+	CheckedAt time.Time `json:"checkedAt"`
+	// Error: the last check failed or the catalog was blocked (Blocked); the update check then keeps the alerts
+	// as they are.
+	Error   string `json:"error,omitempty"`
+	Blocked bool   `json:"blocked,omitempty"`
+	// Versions is the newest version per package of the last good load (neither failed nor blocked).
+	GoodAt   time.Time         `json:"goodAt,omitzero"`
+	Versions map[string]string `json:"versions,omitempty"`
 }
 
 // catalog check intervals (variables for tests)
 var (
-	// catalogCheckInterval: how old the cached catalog may be for the update check.
+	// catalogCheckInterval: how old the stored check may be for the update check.
 	catalogCheckInterval = time.Hour
-	// catalogRetryInterval: how soon a failed load is retried.
+	// catalogRetryInterval: how soon a failed or blocked check is retried.
 	catalogRetryInterval = 10 * time.Minute
 )
 
-// cacheKey identifies the settings a cached load belongs to (another catalog or other keys: load again).
+// cacheKey identifies the settings a check belongs to.
 func cacheKey(st ExtensionSettings) string {
 	var b strings.Builder
 	b.WriteString(st.CatalogURL)
@@ -128,61 +140,72 @@ func cacheKey(st ExtensionSettings) string {
 	return b.String()
 }
 
-// remember stores a load in the cache.
-func (c *catalogCache) remember(l *loadedCatalog) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.last = l
-	if l.err == nil {
-		c.good = l
-	}
+func (s *Server) catalogState(ctx context.Context) catalogState {
+	var cs catalogState
+	_ = s.opt.Store.GetSetting(ctx, catalogStateKey, &cs) // missing: zero state
+	return cs
 }
 
-// cachedCatalog returns the catalog for the update check: from the cache while it is recent enough, otherwise
-// loaded again. After a failed load the last good load of the same settings is used.
-func (s *Server) cachedCatalog(ctx context.Context) *loadedCatalog {
+// rememberCatalog stores the result of a load as shared state. A failed or blocked load keeps the versions of
+// the last good load.
+func (s *Server) rememberCatalog(ctx context.Context, l *loadedCatalog) catalogState {
+	key := cacheKey(l.settings)
+	cs := s.catalogState(ctx)
+	if cs.Key != key {
+		cs = catalogState{Key: key}
+	}
+	cs.CheckedAt, cs.Error, cs.Blocked = l.at, "", false
+	switch {
+	case l.err != nil:
+		cs.Error = l.err.Error()
+	case l.sig.Blocked:
+		cs.Error, cs.Blocked = l.sig.Error, true
+	default:
+		cs.GoodAt, cs.Versions = l.at, availableVersions(l.entries)
+	}
+	if err := s.opt.Store.PutSetting(ctx, catalogStateKey, cs, nil); err != nil && s.log != nil {
+		s.log.Warn("catalog check not stored", "err", err)
+	}
+	return cs
+}
+
+// updateState returns the shared catalog state for the update check: as stored while it is recent enough,
+// otherwise after loading the catalog again.
+func (s *Server) updateState(ctx context.Context) catalogState {
 	st := s.extensionSettings(ctx)
-	key := cacheKey(st)
-	now := time.Now()
-	s.catalog.mu.Lock()
-	last, good := s.catalog.last, s.catalog.good
-	s.catalog.mu.Unlock()
-	if last != nil && cacheKey(last.settings) == key {
+	cs := s.catalogState(ctx)
+	if cs.Key == cacheKey(st) {
 		maxAge := catalogCheckInterval
-		if last.err != nil {
+		if cs.Error != "" {
 			maxAge = min(maxAge, catalogRetryInterval)
 		}
-		if now.Sub(last.at) < maxAge {
-			if last.err != nil && good != nil && cacheKey(good.settings) == key {
-				return good
-			}
-			return last
+		if time.Since(cs.CheckedAt) < maxAge {
+			return cs
 		}
 	}
 	l := s.loadCatalog(ctx)
-	if l.err != nil && good != nil && cacheKey(good.settings) == key {
-		return good
-	}
-	return l
+	return s.rememberCatalog(ctx, l)
 }
 
 // ExtensionUpdates lists installed packages with a newer version in the catalog (alert rule "extension update").
-// A catalog that is blocked (invalid signature, unsigned although required) offers no updates.
+// A failed or blocked check returns an error: the engine then keeps the open alerts instead of resolving them and
+// notifying them again once the catalog is back.
 func (s *Server) ExtensionUpdates(ctx context.Context) ([]alerting.ExtensionUpdate, error) {
 	if s.opt.Extensions == nil {
 		return nil, nil
 	}
-	l := s.cachedCatalog(ctx)
-	if l.err != nil {
-		return nil, l.err
+	cs := s.updateState(ctx)
+	if cs.Error != "" {
+		return nil, errors.New(cs.Error)
 	}
-	if l.sig.Blocked {
-		return nil, nil
+	// the installed versions from the database, the same for every instance
+	installed, err := s.opt.Store.ListExtensions(ctx)
+	if err != nil {
+		return nil, err
 	}
-	avail := availableVersions(l.entries)
 	var out []alerting.ExtensionUpdate
-	for _, i := range s.opt.Extensions.List() {
-		if v, ok := avail[i.ID]; ok && catalog.Newer(v, i.Version) {
+	for _, i := range installed {
+		if v, ok := cs.Versions[i.ID]; ok && catalog.Newer(v, i.Version) {
 			out = append(out, alerting.ExtensionUpdate{ID: i.ID, Installed: i.Version, Available: v})
 		}
 	}
@@ -202,19 +225,44 @@ func availableVersions(entries []catalogEntry) map[string]string {
 }
 
 // availableUpdates maps installed package ids to the newer catalog version (for the badge in the settings),
-// from the cached catalog only: the list of installed packages never waits for the catalog.
-func (s *Server) availableUpdates(st ExtensionSettings) map[string]string {
-	s.catalog.mu.Lock()
-	l := s.catalog.good
-	s.catalog.mu.Unlock()
+// from the stored check only: the list of installed packages never waits for the catalog. A blocked catalog
+// offers no updates.
+func (s *Server) availableUpdates(ctx context.Context, st ExtensionSettings) map[string]string {
+	cs := s.catalogState(ctx)
 	out := map[string]string{}
-	if l == nil || l.sig.Blocked || cacheKey(l.settings) != cacheKey(st) {
+	if cs.Key != cacheKey(st) || cs.Blocked {
 		return out
 	}
-	for id, v := range availableVersions(l.entries) {
+	for id, v := range cs.Versions {
 		if i, ok := s.opt.Extensions.Get(id); ok && catalog.Newer(v, i.Version) {
 			out[id] = v
 		}
 	}
 	return out
+}
+
+// catalogSerialsKey stores the highest index serial seen per catalog and publisher key (rollback protection).
+const catalogSerialsKey = "extension_catalog_serials"
+
+// checkSerial rejects a signed index whose serial is lower than one seen before from the same catalog and
+// publisher key (an old, validly signed index served again) and remembers a higher one.
+func (s *Server) checkSerial(ctx context.Context, st ExtensionSettings, sig *catalogSignature, publicKey string, serial int64) {
+	if sig.Status != catalog.StatusVerified || serial <= 0 {
+		return
+	}
+	s.serialMu.Lock()
+	defer s.serialMu.Unlock()
+	seen := map[string]int64{}
+	_ = s.opt.Store.GetSetting(ctx, catalogSerialsKey, &seen)
+	k := st.CatalogURL + "|" + publicKey
+	switch {
+	case serial < seen[k]:
+		*sig = catalogSignature{Status: catalog.StatusInvalid, Blocked: true,
+			Error: fmt.Sprintf("the signed catalog is older than one seen before (serial %d, seen %d) - possibly an old index served again", serial, seen[k])}
+	case serial > seen[k]:
+		seen[k] = serial
+		if err := s.opt.Store.PutSetting(ctx, catalogSerialsKey, seen, nil); err != nil && s.log != nil {
+			s.log.Warn("catalog serial not stored", "err", err)
+		}
+	}
 }

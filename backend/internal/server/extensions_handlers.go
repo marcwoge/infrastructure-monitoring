@@ -195,7 +195,7 @@ func (s *Server) listExtensions(w http.ResponseWriter, r *http.Request) {
 		count[i.ExtensionID]++
 	}
 	settings := s.extensionSettings(r.Context())
-	updates := s.availableUpdates(settings)
+	updates := s.availableUpdates(r.Context(), settings)
 	out := []extensionView{}
 	for _, i := range s.opt.Extensions.List() {
 		v := viewOf(i, count[i.ID])
@@ -383,9 +383,19 @@ func (s *Server) extensionSettings(ctx context.Context) ExtensionSettings {
 }
 
 func (s *Server) putExtensionSettings(w http.ResponseWriter, r *http.Request) {
-	var req ExtensionSettings
-	if !decodeJSON(w, r, &req) {
+	var body struct {
+		ExtensionSettings
+		// missing (older clients, partial updates): the stored value is kept
+		RequireSignature *bool `json:"requireSignature"`
+	}
+	if !decodeJSON(w, r, &body) {
 		return
+	}
+	req := body.ExtensionSettings
+	if body.RequireSignature != nil {
+		req.RequireSignature = *body.RequireSignature
+	} else {
+		req.RequireSignature = s.extensionSettings(r.Context()).RequireSignature
 	}
 	def := DefaultExtensionSettings()
 	if strings.TrimSpace(req.CatalogURL) == "" {
@@ -540,12 +550,11 @@ func catalogPackage(ctx context.Context, st ExtensionSettings, name string) ([]b
 	return fetch(ctx, file, extensions.MaxManifestSize+1)
 }
 
-// loadCatalog fetches the catalog index and checks its signature; the result also updates the cache of the
-// update check.
+// loadCatalog fetches the catalog index and checks its signature (callers store the result for the update
+// check with rememberCatalog).
 func (s *Server) loadCatalog(ctx context.Context) *loadedCatalog {
 	st := s.extensionSettings(ctx)
 	l := &loadedCatalog{settings: st, at: time.Now(), entries: []catalogEntry{}}
-	defer s.catalog.remember(l)
 	if u, err := url.Parse(st.CatalogURL); err != nil || u.Scheme != "https" {
 		// stored before https was required
 		l.err = errors.New("the catalog URL must use https - change it under the catalog source")
@@ -559,12 +568,15 @@ func (s *Server) loadCatalog(ctx context.Context) *loadedCatalog {
 	}
 	var idx struct {
 		Extensions []catalogEntry `json:"extensions"`
+		// Serial of a signed index: must not go down (rollback protection, see checkSerial)
+		Serial int64 `json:"serial"`
 	}
 	if err := json.Unmarshal(data, &idx); err != nil {
 		l.err = fmt.Errorf("catalog is not valid JSON: %w", err)
 		return l
 	}
 	l.sig = verifyCatalog(ctx, st, data)
+	s.checkSerial(ctx, st, &l.sig, l.sig.key, idx.Serial)
 	if idx.Extensions != nil {
 		l.entries = idx.Extensions
 	}
@@ -573,12 +585,13 @@ func (s *Server) loadCatalog(ctx context.Context) *loadedCatalog {
 
 func (s *Server) extensionCatalog(w http.ResponseWriter, r *http.Request) {
 	l := s.loadCatalog(r.Context())
+	s.rememberCatalog(r.Context(), l)
 	resp := map[string]any{"settings": l.settings, "extensions": l.entries, "signature": l.sig, "updates": map[string]string{}}
 	if l.err != nil {
 		resp["error"] = l.err.Error()
 		resp["extensions"] = []catalogEntry{}
 	} else if s.opt.Extensions != nil {
-		resp["updates"] = s.availableUpdates(l.settings)
+		resp["updates"] = s.availableUpdates(r.Context(), l.settings)
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -587,6 +600,7 @@ func (s *Server) extensionCatalog(w http.ResponseWriter, r *http.Request) {
 // carries source, signature and publisher for the installation.
 func (s *Server) fetchCatalogPackage(w http.ResponseWriter, r *http.Request) ([]byte, store.ExtensionRecord, bool) {
 	l := s.loadCatalog(r.Context())
+	s.rememberCatalog(r.Context(), l)
 	origin := store.ExtensionRecord{Source: "catalog", Signature: l.sig.Status, Publisher: l.sig.Publisher}
 	if l.err != nil {
 		apiError(w, http.StatusBadGateway, "catalog_unavailable", l.err.Error())
@@ -619,6 +633,15 @@ func (s *Server) fetchCatalogPackage(w http.ResponseWriter, r *http.Request) ([]
 		if want, _ := hex.DecodeString(e.SHA256); !bytes.Equal(sum[:], want) {
 			apiError(w, http.StatusBadGateway, "catalog_unavailable", "the checksum of the package does not match the catalog")
 			return nil, origin, false
+		}
+		// no downgrade from the catalog: an old (validly signed) index served again must not replace a newer
+		// package; an older version can still be uploaded by hand
+		if man, err := extensions.Parse(data); err == nil {
+			if prev, ok := s.opt.Extensions.Get(man.ID); ok && catalog.Newer(prev.Version, man.Version) {
+				apiError(w, http.StatusConflict, "downgrade",
+					fmt.Sprintf("version %s in the catalog is older than the installed version %s", man.Version, prev.Version))
+				return nil, origin, false
+			}
 		}
 		return data, origin, true
 	}

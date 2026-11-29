@@ -14,6 +14,7 @@ package main
 
 import (
 	"crypto/ed25519"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -114,8 +115,17 @@ func sign(args []string, stdout, stderr io.Writer) error {
 	if target == "" {
 		target = fs.Arg(0) + catalog.SignatureSuffix
 	}
+	var doc struct {
+		Serial int64 `json:"serial"`
+	}
+	if err := json.Unmarshal(index, &doc); err != nil {
+		return fmt.Errorf("%s is not valid JSON: %w", fs.Arg(0), err)
+	}
 	if err := os.WriteFile(target, catalog.Sign(priv, index), 0o644); err != nil {
 		return err
+	}
+	if doc.Serial <= 0 {
+		fmt.Fprintln(stderr, `note: the index has no "serial" - add one and increase it with every release, so Ironwatch refuses an old index served again`)
 	}
 	fmt.Fprintf(stdout, "signature written to %s (public key %s)\n", target, catalog.FormatPublicKey(priv.Public().(ed25519.PublicKey)))
 	return nil

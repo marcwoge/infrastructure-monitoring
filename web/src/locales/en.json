@@ -922,7 +922,9 @@
       },
       "trustedKeys": "Trusted publisher keys",
       "trustedKeysHint": "Ed25519 public keys of the catalog publisher, one per line: “ed25519:<key> Name”. Ironwatch checks the signature index.json.sig next to the catalog. An invalid signature always blocks installing and updating.",
-      "requireSignature": "Require a valid signature (unsigned catalogs are blocked)"
+      "requireSignature": "Require a valid signature (unsigned catalogs are blocked)",
+      "newerInstalled": "Installed: {{version}} (newer)",
+      "labelOnlyHint": "Without this option a trusted key only labels the catalog: if the signature file is removed, packages can still be installed – as “Unsigned”. Switch it on to enforce signatures."
     },
     "watchdog": {
       "title": "Watchdog",

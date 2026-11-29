@@ -6,12 +6,15 @@ package alerting
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"ironwatch/internal/notify"
+	"ironwatch/internal/vault"
 )
 
 // updateSource reports extension updates that the test changes.
@@ -80,9 +83,14 @@ func TestExtensionUpdateNotifiedOncePerVersion(t *testing.T) {
 		t.Fatalf("%+v", firing)
 	}
 
-	// installed: resolved, nothing open
+	// installed: resolved after the resolve delay, nothing open
 	src.set(nil, nil)
 	f.now = f.now.Add(time.Minute)
+	f.eval()
+	if o := f.open(); len(o) == 0 {
+		t.Fatal("resolved before the resolve delay")
+	}
+	f.now = f.now.Add(extensionUpdateResolveDelay)
 	f.eval()
 	if o := f.open(); len(o) != 0 {
 		t.Fatalf("%+v", o)
@@ -97,5 +105,47 @@ func TestExtensionUpdateMessage(t *testing.T) {
 	}
 	if Unit(KindExtensionUpdate) != "" {
 		t.Error("extension updates have no threshold")
+	}
+}
+
+// Two core instances on one database: one already sees the update, the other briefly not (e.g. right after a
+// catalog change). The alert must neither resolve nor be notified again while they disagree.
+func TestExtensionUpdateTwoInstances(t *testing.T) {
+	f := newFixture(t)
+	srcA := &updateSource{fakeSource: f.src}
+	srcB := &updateSource{fakeSource: &fakeSource{}}
+	f.engine.src = srcA
+	v, _ := vault.New(testKey)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	n := NewNotifier(f.st, v, notify.Options{}, log)
+	n.now = func() time.Time { return f.now }
+	engineB := NewEngine(f.st, srcB, n, log)
+	engineB.now = func() time.Time { return f.now }
+
+	srcA.set([]ExtensionUpdate{{ID: "demo-api", Installed: "1.0.0", Available: "1.1.0"}}, nil)
+	for i := range 20 { // 10 minutes, both engines every 30 s
+		f.now = f.now.Add(30 * time.Second)
+		eng := f.engine
+		if i%2 == 1 {
+			eng = engineB
+		}
+		if err := eng.Evaluate(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if m := f.all.take(); len(m) != 1 || m[0].Status != notify.StatusFiring {
+		t.Fatalf("want exactly one message, got %+v", m)
+	}
+	if o := f.open(); len(o) != 1 {
+		t.Fatalf("%+v", o)
+	}
+	// B catches up: still the same alert, no message
+	srcB.set(srcA.updates, nil)
+	f.now = f.now.Add(30 * time.Second)
+	if err := engineB.Evaluate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if m := f.all.take(); len(m) != 0 {
+		t.Fatalf("%+v", m)
 	}
 }

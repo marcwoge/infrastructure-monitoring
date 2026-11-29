@@ -123,6 +123,9 @@ func ResolveDelay(kind string) time.Duration {
 	if kind == KindVulnExploited || kind == KindSoftwareEOL {
 		return inventoryResolveDelay
 	}
+	if kind == KindExtensionUpdate {
+		return extensionUpdateResolveDelay
+	}
 	return 0
 }
 

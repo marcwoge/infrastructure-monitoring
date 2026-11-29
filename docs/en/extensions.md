@@ -31,8 +31,9 @@ are stored encrypted.
 - **Update available:** Ironwatch compares the installed packages with the catalog once an hour. A package with a
   newer version gets the badge *Update to … available* on its card, and the alert rule *Extension update
   available* (warning, under *Settings → Alert rules*) notifies the administrators' channels **once per new
-  version** – not again on every check, not again while the catalog is unreachable. The alert resolves when the
-  update is installed; a later version notifies again. Tenant channels never receive it.
+  version** – not again on every check, not again while the catalog is unreachable or its signature is invalid.
+  The alert resolves (15 minutes) after the update is installed; a later version notifies again. Tenant channels
+  never receive it. With several core instances the check result is shared through the database.
 - **Publisher signature:** the catalog section shows whether the catalog is *Built into this release*, from a
   *Verified publisher*, *Unsigned* or has an *invalid signature* – see
   [Signed catalogs](#signed-catalogs). The card of a package installed from the catalog shows the same label.
@@ -568,7 +569,22 @@ publisher*). Ironwatch then fetches `index.json.sig` with the catalog and shows:
 | *Signature invalid* | signature file present but not valid for any trusted key (wrong key, changed index, malformed or unreachable signature file) | **always blocked** |
 
 With *Require a valid signature* an unsigned catalog is blocked as well (at least one trusted key is required).
-A blocked catalog offers no updates either. Packages uploaded by hand are not affected.
+**Without it a trusted key only labels the catalog:** if someone removes `index.json.sig`, packages can still be
+installed, as *Unsigned*. A blocked catalog offers no updates either. Packages uploaded by hand are not affected.
+
+**Old indexes (rollback):** a valid signature does not say how recent an index is – an attacker who controls the
+catalog's server (or a mirror) could serve an older, validly signed index. Ironwatch therefore
+
+- never installs an older version from the catalog over a newer installed one (*downgrade* refused; an older
+  version can still be uploaded by hand), and
+- checks the optional field `"serial"` of a signed index: Ironwatch remembers the highest serial seen per catalog
+  and publisher key and treats a lower one as *Signature invalid*. Add `"serial": 1` to `index.json` and increase it
+  with every signed release (the signing tool warns when it is missing). A new publisher key starts with its own
+  serial.
+
+Not detected: an index that is **frozen** at its latest signed state (the server keeps serving the same index and
+signature, so new versions are withheld). Signatures carry no expiry date; compare the catalog with the
+publisher's release notes if that matters to you.
 
 **Keys and signing** – with the tool `ironwatch-catalog-sign` (in `backend/`, needs Go):
 

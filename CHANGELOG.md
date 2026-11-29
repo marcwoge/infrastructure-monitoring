@@ -18,13 +18,15 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   publisher keys under *Catalog and network access*. The catalog and packages installed from it are labelled
   *Built into this release*, *Verified publisher*, *Unsigned* or *Signature invalid*. An invalid signature always
   blocks installing and updating from the catalog; unsigned catalogs stay allowed unless *Require a valid
-  signature* is switched on. New tool `ironwatch-catalog-sign` (`keygen`, `sign`, `verify`). See
+  signature* is switched on. Rollback protection: the catalog never installs an older version over a newer one,
+  and a signed index with a lower `serial` than seen before counts as invalid. New tool `ironwatch-catalog-sign`
+  (`keygen`, `sign`, `verify`). See
   [Extensions → Signed catalogs](docs/en/extensions.md#signed-catalogs) ·
   [Erweiterungen → Signierte Kataloge](docs/de/extensions.md#signierte-kataloge).
 - Extensions: **update notifications** (#14). Installed packages are compared with the catalog hourly; a newer
   version shows the badge *Update to … available* and the new alert rule *Extension update available* (warning)
   notifies the administrators' channels once per new version – no repeats on later checks or while the catalog is
-  unreachable.
+  unreachable or blocked. The check result is shared through the database, so several core instances agree.
 
 ## [0.1.34] - 2026-11-28
 

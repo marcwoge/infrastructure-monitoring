@@ -33,8 +33,9 @@ dem Formular werden verschlüsselt gespeichert.
   mit neuerer Version bekommt auf seiner Karte das Kennzeichen *Update auf … verfügbar*, und die Alarmregel
   *Erweiterungs-Update verfügbar* (Warnung, unter *Einstellungen → Alarmregeln*) meldet es den Kanälen der
   Administratoren **einmal je neuer Version** – nicht bei jeder Prüfung erneut und auch nicht erneut, wenn der
-  Katalog zwischendurch nicht erreichbar ist. Der Alarm endet, sobald das Update installiert ist; eine spätere
-  Version wird wieder gemeldet. Mandanten-Kanäle bekommen ihn nie.
+  Katalog zwischendurch nicht erreichbar oder seine Signatur ungültig ist. Der Alarm endet (nach 15 Minuten),
+  sobald das Update installiert ist; eine spätere Version wird wieder gemeldet. Mandanten-Kanäle bekommen ihn nie.
+  Bei mehreren Core-Instanzen teilen sie das Prüfergebnis über die Datenbank.
 - **Herausgeber-Signatur:** Der Katalog-Abschnitt zeigt, ob der Katalog *In diese Version eingebaut* ist, von
   einem *Verifizierten Herausgeber* stammt, *Unsigniert* ist oder eine *ungültige Signatur* hat – siehe
   [Signierte Kataloge](#signierte-kataloge). Die Karte eines aus dem Katalog installierten Pakets zeigt dieselbe
@@ -584,8 +585,23 @@ Katalog auch `index.json.sig` und zeigt:
 | *Signatur ungültig* | Signaturdatei vorhanden, aber für keinen vertrauenswürdigen Schlüssel gültig (falscher Schlüssel, geänderter Index, fehlerhafte oder nicht abrufbare Signaturdatei) | **immer blockiert** |
 
 Mit *Gültige Signatur verlangen* wird auch ein unsignierter Katalog blockiert (mindestens ein vertrauenswürdiger
-Schlüssel ist dafür nötig). Ein blockierter Katalog meldet auch keine Updates. Von Hand hochgeladene Pakete sind
-nicht betroffen.
+Schlüssel ist dafür nötig). **Ohne diese Option kennzeichnet ein Schlüssel den Katalog nur:** Entfernt jemand
+`index.json.sig`, lassen sich Pakete weiterhin installieren – als *Unsigniert*. Ein blockierter Katalog meldet auch
+keine Updates. Von Hand hochgeladene Pakete sind nicht betroffen.
+
+**Alte Indizes (Rollback):** Eine gültige Signatur sagt nichts darüber, wie aktuell ein Index ist – wer den Server
+des Katalogs (oder einen Spiegel) kontrolliert, könnte einen älteren, gültig signierten Index ausliefern. Ironwatch
+
+- installiert aus dem Katalog nie eine ältere Version über eine neuere installierte (*Downgrade* abgelehnt; eine
+  ältere Version lässt sich weiterhin von Hand hochladen) und
+- prüft das optionale Feld `"serial"` eines signierten Index: Ironwatch merkt sich je Katalog und
+  Herausgeber-Schlüssel die höchste gesehene Nummer und behandelt eine niedrigere als *Signatur ungültig*.
+  `"serial": 1` in `index.json` aufnehmen und bei jeder signierten Veröffentlichung erhöhen (das Signierwerkzeug
+  weist auf ein fehlendes Feld hin). Ein neuer Herausgeber-Schlüssel beginnt mit eigener Nummer.
+
+Nicht erkannt wird ein **eingefrorener** Index (der Server liefert weiter den letzten signierten Stand samt
+Signatur aus und hält so neue Versionen zurück). Signaturen haben kein Ablaufdatum; wer das ausschließen muss,
+gleicht den Katalog mit den Release-Notes des Herausgebers ab.
 
 **Schlüssel und Signieren** – mit dem Werkzeug `ironwatch-catalog-sign` (im Ordner `backend/`, braucht Go):
 
