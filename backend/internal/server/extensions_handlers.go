@@ -918,10 +918,19 @@ func (s *Server) evalSeries(ctx context.Context, defs []extensions.ChartSeries, 
 		if err != nil {
 			return out, err
 		}
+		// one line per host across several tenants: the same host name may exist in each, name the tenant too
+		tenants := map[string]bool{}
+		for _, ser := range res {
+			tenants[ser.Labels["tenant"]] = true
+		}
 		for _, ser := range res {
 			name := d.Name
 			if d.Label != "" {
-				name = extensions.Text{"en": ser.Labels[d.Label]}
+				v := ser.Labels[d.Label]
+				if d.Label == "host" && len(tenants) > 1 && ser.Labels["tenant"] != "" {
+					v += " (" + ser.Labels["tenant"] + ")"
+				}
+				name = extensions.Text{"en": v}
 			}
 			out = append(out, chartSeriesTitled{Name: name, Values: g.align(ser)})
 		}

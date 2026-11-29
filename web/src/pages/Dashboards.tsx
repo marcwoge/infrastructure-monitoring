@@ -147,7 +147,7 @@ export function CustomDashboardPage({ id }: { id: number }) {
         {meta && <span className="muted small">{sharingText(t, meta)}</span>}
         <span className="toolbar-spacer" />
         <RangePicker value={range} onChange={setRange} />
-        {meta && !empty && (
+        {meta && !empty && !meta.configHidden && (
           <a className="btn" href={url(`/api/v1/dashboards/${id}/export`)} title={t("dashboards.exportHint")}>
             {t("dashboards.export")}
           </a>

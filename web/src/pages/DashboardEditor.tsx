@@ -12,6 +12,7 @@ import {
   defaultColumns,
   forSave,
   MAX_PANELS,
+  keepHosts,
   movePanel,
   newPanel,
   PANEL_TYPES,
@@ -71,10 +72,13 @@ export function DashboardEditor({ id }: { id?: number }) {
   const input = (): DashboardInput => ({ title, tenant, shared, panels: panels.map(forSave) });
   const metrics = meta?.metrics ?? [];
   const firstMetric = metrics[0]?.id;
-  const hostNames = useMemo(
-    () => [...new Set(hosts.filter((h) => !tenant || h.tenant === tenant).map((h) => h.host))].sort((a, b) => a.localeCompare(b)),
-    [hosts, tenant],
-  );
+  const hostsOf = (tn: string) => [...new Set(hosts.filter((h) => !tn || h.tenant === tn).map((h) => h.host))].sort((a, b) => a.localeCompare(b));
+  const hostNames = useMemo(() => hostsOf(tenant), [hosts, tenant]);
+  // systems chosen for another tenant can no longer be picked: drop them
+  const changeTenant = (tn: string) => {
+    setTenant(tn);
+    if (hosts.length > 0) setPanels((ps) => keepHosts(ps, hostsOf(tn)));
+  };
   const problems = panels.map(panelProblem);
   const update = (i: number, p: PanelDef) => setPanels((ps) => ps.map((x, j) => (j === i ? p : x)));
 
@@ -110,7 +114,7 @@ export function DashboardEditor({ id }: { id?: number }) {
             <input value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
           </Field>
           <Field label={t("dashboards.fieldTenant")} hint={t("dashboards.tenantHint")} error={save.field === "tenant" ? save.error : undefined}>
-            <select value={tenant} onChange={(e) => setTenant(e.target.value)}>
+            <select value={tenant} onChange={(e) => changeTenant(e.target.value)}>
               <option value="">{meta.allTenants ? t("dashboards.allTenants") : t("dashboards.myTenants")}</option>
               {meta.tenants.map((x) => (
                 <option key={x.slug} value={x.slug}>

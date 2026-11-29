@@ -211,9 +211,11 @@ A new dashboard is **private**: only you see it. With **Share** it is visible to
 - **without a tenant**: to all users (only users who are not restricted to tenants can share like this).
 
 Whoever looks at a dashboard always sees only the data of their own tenants – Ironwatch restricts every query when it
-runs, whatever the panel asks for. A shared dashboard can be changed by its owner and by administrators; others see
-it read-only. When a user is deleted, their private dashboards are deleted too, shared ones stay (administrators can
-edit them).
+runs, whatever the panel asks for. Users restricted to tenants see the data of a dashboard someone else built, but
+not its queries and chosen systems (they could name systems of other tenants), and cannot export it. A shared
+dashboard can be changed by its owner and by administrators; others see it read-only. When a user is deleted, their
+private dashboards are deleted too, shared ones stay; the first administrator who edits such a dashboard takes it
+over.
 
 ### Export and import
 

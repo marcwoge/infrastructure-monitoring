@@ -958,6 +958,8 @@ export type CustomDashboard = {
   updatedAt: string;
   canEdit: boolean;
   own: boolean;
+  /** queries and chosen systems are not shown to this user (they may name other tenants' systems) */
+  configHidden: boolean;
 };
 export type DashboardInput = { title: string; tenant: string; shared: boolean; panels: PanelDef[] };
 export type DashboardMeta = { metrics: MetricRef[]; tenants: { slug: string; name: string }[]; allTenants: boolean };

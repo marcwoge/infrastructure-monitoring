@@ -220,9 +220,11 @@ Ein neues Dashboard ist **privat**: Nur Sie sehen es. Mit **Teilen** wird es fü
 - **ohne Mandant**: für alle Benutzer (so teilen können nur Benutzer, die nicht auf Mandanten beschränkt sind).
 
 Wer ein Dashboard ansieht, sieht immer nur die Daten seiner eigenen Mandanten – Ironwatch beschränkt jede Abfrage
-beim Ausführen, egal was das Panel abfragt. Ein geteiltes Dashboard ändern sein Besitzer und Administratoren; andere
-sehen es nur an. Wird ein Benutzer gelöscht, werden seine privaten Dashboards mitgelöscht, geteilte bleiben
-(Administratoren können sie bearbeiten).
+beim Ausführen, egal was das Panel abfragt. Auf Mandanten beschränkte Benutzer sehen bei Dashboards anderer die
+Daten, aber nicht die Abfragen und gewählten Systeme (sie könnten Systeme anderer Mandanten nennen), und können sie
+nicht exportieren. Ein geteiltes Dashboard ändern sein Besitzer und Administratoren; andere sehen es nur an. Wird ein
+Benutzer gelöscht, werden seine privaten Dashboards mitgelöscht, geteilte bleiben; der erste Administrator, der ein
+solches Dashboard bearbeitet, übernimmt es.
 
 ### Export und Import
 

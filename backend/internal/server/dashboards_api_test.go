@@ -6,6 +6,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -111,8 +112,63 @@ func TestDashboardsRolesAndSharing(t *testing.T) {
 	if _, err := e.st.GetDashboard(context.Background(), int64(priv.body["id"].(float64))); err == nil {
 		t.Fatal("private dashboard kept after deleting the owner")
 	}
+	// an admin editing the orphaned dashboard takes it over: it stays reachable when no longer shared
+	dash["shared"] = false
+	if r := a.expect("PUT", "/api/v1/dashboards/"+id, dash, 200); r.body["ownerId"] == nil || r.body["own"] != true {
+		t.Fatalf("orphaned dashboard after an admin's edit: %s", r.raw)
+	}
+	a.expect("GET", "/api/v1/dashboards/"+id, nil, 200)
+	viewer.expect("GET", "/api/v1/dashboards/"+id, nil, 404)
 	a.expect("DELETE", "/api/v1/dashboards/"+id, nil, 204)
 	a.expect("GET", "/api/v1/dashboards/"+id, nil, 404)
+}
+
+// TestDashboardsConfigHidden: users restricted to some tenants do not see the queries and chosen systems of
+// dashboards others built (they may name systems of other tenants), only the data of their own tenants.
+func TestDashboardsConfigHidden(t *testing.T) {
+	e := newEnv(t)
+	a := e.adminClient()
+	a.expect("POST", "/api/v1/tenants", map[string]string{"slug": "acme", "name": "Acme"}, 201)
+	a.expect("POST", "/api/v1/tenants", map[string]string{"slug": "other", "name": "Other"}, 201)
+	op := e.loginAs(a, "op", "operator", nil)
+	viewer := e.loginAs(a, "view", "viewer", nil)
+	acmeViewer := e.loginAs(a, "acme-view", "viewer", []string{"acme"})
+	acmeOp := e.loginAs(a, "acme-op", "operator", []string{"acme"})
+
+	secret := `max(up{host="db.other.example.org"})`
+	for _, tenant := range []string{"", "acme"} {
+		r := op.expect("POST", "/api/v1/dashboards", map[string]any{"title": "Shared " + tenant, "tenant": tenant, "shared": true, "panels": []any{
+			map[string]any{"type": "chart", "guided": map[string]any{"metric": "cpu", "hosts": []string{"db.other.example.org"}}},
+			map[string]any{"title": "x", "type": "stat", "query": secret},
+		}}, 201)
+		id := itoa(int64(r.body["id"].(float64)))
+
+		got := acmeViewer.expect("GET", "/api/v1/dashboards/"+id, nil, 200)
+		if got.body["configHidden"] != true || strings.Contains(string(got.raw), "other.example.org") || len(got.body["panels"].([]any)) != 2 {
+			t.Fatalf("tenant %q: configuration shown to a restricted user: %s", tenant, got.raw)
+		}
+		acmeViewer.expect("GET", "/api/v1/dashboards/"+id+"/export", nil, 403)
+		acmeViewer.expect("GET", "/api/v1/dashboards/"+id+"/data", nil, 200)
+		if r := acmeViewer.expect("GET", "/api/v1/dashboards", nil, 200); strings.Contains(string(r.raw), "other.example.org") {
+			t.Fatalf("list: %s", r.raw)
+		}
+
+		// unrestricted users see the configuration
+		for _, c := range []*client{viewer, a} {
+			if r := c.expect("GET", "/api/v1/dashboards/"+id, nil, 200); r.body["configHidden"] != false || !strings.Contains(string(r.raw), "db.other.example.org") {
+				t.Fatalf("configuration hidden from an unrestricted user: %s", r.raw)
+			}
+			c.expect("GET", "/api/v1/dashboards/"+id+"/export", nil, 200)
+		}
+	}
+
+	// a restricted user sees the configuration of their own dashboards
+	r := acmeOp.expect("POST", "/api/v1/dashboards", map[string]any{"title": "Mine", "panels": []any{map[string]any{"title": "x", "type": "stat", "query": "max(up)"}}}, 201)
+	id := itoa(int64(r.body["id"].(float64)))
+	if r := acmeOp.expect("GET", "/api/v1/dashboards/"+id, nil, 200); r.body["configHidden"] != false || !strings.Contains(string(r.raw), "max(up)") {
+		t.Fatalf("own dashboard: %s", r.raw)
+	}
+	acmeOp.expect("GET", "/api/v1/dashboards/"+id+"/export", nil, 200)
 }
 
 // TestDashboardsTenantIsolation: whatever a panel queries, the data is restricted to the tenants of the user
@@ -210,6 +266,18 @@ func TestDashboardsExportImport(t *testing.T) {
 	// import: viewers cannot, operators get private copies
 	viewer.expect("POST", "/api/v1/dashboards/import", ex.raw, 403)
 	op.expect("POST", "/api/v1/dashboards/import", []byte("ironwatch: 1\nid: x\n"), 422)
+	// titles are checked like in the editor, and the number of dashboards per package is limited
+	blank := strings.Replace(string(ex.raw), "title:\n      en: 'Fleet: overview'", "title:\n      en: \"  \"", 1)
+	if blank == string(ex.raw) {
+		t.Fatalf("export layout changed:\n%s", ex.raw)
+	}
+	op.expect("POST", "/api/v1/dashboards/import", []byte(blank), 422)
+	var many strings.Builder
+	many.WriteString("ironwatch: 1\nid: many\nversion: 1.0.0\nname: Many\ndashboards:\n")
+	for i := 0; i <= maxImportDashboards; i++ {
+		fmt.Fprintf(&many, "  - {id: d%d, title: D%d, panels: [{title: Up, type: stat, query: \"count(up)\"}]}\n", i, i)
+	}
+	op.expect("POST", "/api/v1/dashboards/import", []byte(many.String()), 422)
 	imp := op.expect("POST", "/api/v1/dashboards/import", ex.raw, 201)
 	created := imp.body["dashboards"].([]any)
 	if len(created) != 1 || created[0].(map[string]any)["title"] != "Fleet: overview" {

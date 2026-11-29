@@ -67,10 +67,11 @@ func (s *Store) CreateDashboard(ctx context.Context, d Dashboard) (int64, error)
 	return id, mapErr(err)
 }
 
-// UpdateDashboard replaces title, tenant, sharing and panels (the owner stays).
+// UpdateDashboard replaces title, tenant, sharing and panels; an owner is only set where there is none.
 func (s *Store) UpdateDashboard(ctx context.Context, d Dashboard) error {
-	return affected(s.pool.Exec(ctx, `UPDATE dashboards SET title = $2, tenant = $3, shared = $4, panels = $5, updated_at = now()
-		WHERE id = $1`, d.ID, d.Title, d.Tenant, d.Shared, d.Panels))
+	return affected(s.pool.Exec(ctx, `UPDATE dashboards SET title = $2, tenant = $3, shared = $4, panels = $5,
+		owner_id = COALESCE(owner_id, $6), updated_at = now()
+		WHERE id = $1`, d.ID, d.Title, d.Tenant, d.Shared, d.Panels, d.OwnerID))
 }
 
 func (s *Store) DeleteDashboard(ctx context.Context, id int64) error {

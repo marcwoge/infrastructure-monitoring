@@ -28,10 +28,14 @@ export const PANEL_TYPES: readonly PanelType[] = ["chart", "stat", "table"];
 export const AGGS: readonly Agg[] = ["", "avg", "max", "min", "sum"];
 export const MAX_PANELS = 40;
 
-/** Sets the text of one language; the first text also becomes the English fallback. Empty texts are dropped. */
+/**
+ * Sets the text of one language. While the English text is missing or was taken over from this language, it
+ * follows the typed text (the English fallback); an English text of its own stays. Empty texts are dropped.
+ */
 export function setText(t: Text | undefined, lang: string, value: string): Text {
-  const next: Text = { ...(t ?? {}), [lang]: value };
-  if (lang !== "en" && !next.en) next.en = value;
+  const prev = t ?? {};
+  const next: Text = { ...prev, [lang]: value };
+  if (lang !== "en" && (!prev.en || prev.en === prev[lang])) next.en = value;
   for (const k of Object.keys(next)) if (!next[k]) delete next[k];
   return next;
 }
@@ -79,11 +83,25 @@ export function changeType(p: PanelDef, type: PanelType): PanelDef {
   return advancedShape({ ...p, type });
 }
 
-/** Picks another metric; a title that was the old metric's name (set by the server) follows the new metric. */
+/**
+ * Picks another metric. A title that is still the old metric's name (set by the server in every language) follows
+ * the new metric; a title the user typed stays.
+ */
 export function changeMetric(p: PanelDef, metric: string, metrics: MetricRef[]): PanelDef {
   const old = metrics.find((m) => m.id === p.guided?.metric);
-  const autoTitle = !p.title.en || (old !== undefined && p.title.en === old.name.en);
+  const entries = Object.entries(p.title).filter(([, v]) => v);
+  const autoTitle = entries.length === 0 || (old !== undefined && entries.every(([k, v]) => old.name[k] === v));
   return { ...p, title: autoTitle ? {} : p.title, guided: { ...p.guided, metric } };
+}
+
+/** Drops chosen systems that can no longer be picked (e.g. after choosing another tenant). */
+export function keepHosts(panels: PanelDef[], allowed: string[]): PanelDef[] {
+  const ok = new Set(allowed);
+  return panels.map((p) => {
+    const hosts = p.guided?.hosts;
+    if (!p.guided || !hosts?.length || hosts.every((h) => ok.has(h))) return p;
+    return { ...p, guided: { ...p.guided, hosts: hosts.filter((h) => ok.has(h)) } };
+  });
 }
 
 export function movePanel<T>(list: T[], i: number, delta: number): T[] {

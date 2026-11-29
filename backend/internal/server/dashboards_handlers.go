@@ -26,12 +26,13 @@ import (
 // query in a panel cannot widen it.
 
 const (
-	maxDashboardPanels = 40
-	maxPanelQuery      = 4000
-	maxPanelSeries     = 10
-	maxPanelColumns    = 12
-	maxDashboardTitle  = 120
-	maxGuidedHosts     = 50
+	maxDashboardPanels  = 40
+	maxPanelQuery       = 4000
+	maxPanelSeries      = 10
+	maxPanelColumns     = 12
+	maxDashboardTitle   = 120
+	maxGuidedHosts      = 50
+	maxImportDashboards = 20
 )
 
 // customPanel is a panel of a user's dashboard: a package panel plus, when built with the guided editor, the
@@ -315,6 +316,40 @@ type dashboardView struct {
 	store.Dashboard
 	CanEdit bool `json:"canEdit"`
 	Own     bool `json:"own"`
+	// ConfigHidden: the queries and chosen systems are not shown (see configVisible); the data is.
+	ConfigHidden bool `json:"configHidden"`
+}
+
+// configVisible: the configuration of a dashboard (queries, chosen systems) may name systems of tenants the user
+// may not see – a dashboard shared with all users, or one a user without restriction built for a tenant. Users
+// restricted to some tenants see it only for their own dashboards; the evaluated data is restricted anyway.
+func configVisible(u store.User, d store.Dashboard) bool {
+	return ownsDashboard(u, d) || userScope(u).all
+}
+
+// dashboardViewFor returns the dashboard as the user may see it.
+func dashboardViewFor(u store.User, d store.Dashboard) dashboardView {
+	v := dashboardView{Dashboard: d, CanEdit: dashboardEditable(u, d), Own: ownsDashboard(u, d)}
+	if !configVisible(u, d) && d.Panels != nil {
+		v.ConfigHidden = true
+		var panels []customPanel
+		if json.Unmarshal(d.Panels, &panels) == nil {
+			for i := range panels {
+				p := &panels[i]
+				p.Query = ""
+				for j := range p.Series {
+					p.Series[j].Query = ""
+				}
+				if p.Guided != nil {
+					p.Guided.Hosts = nil
+				}
+			}
+			v.Panels, _ = json.Marshal(panels)
+		} else {
+			v.Panels = json.RawMessage("[]")
+		}
+	}
+	return v
 }
 
 func (s *Server) listDashboards(w http.ResponseWriter, r *http.Request) {
@@ -328,7 +363,7 @@ func (s *Server) listDashboards(w http.ResponseWriter, r *http.Request) {
 	for _, d := range list {
 		if dashboardVisible(u, d) {
 			d.Panels = nil
-			out = append(out, dashboardView{Dashboard: d, CanEdit: dashboardEditable(u, d), Own: ownsDashboard(u, d)})
+			out = append(out, dashboardViewFor(u, d))
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"dashboards": out, "canCreate": canWriteDashboards(u)})
@@ -361,8 +396,7 @@ func (s *Server) getDashboard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	u := currentUser(r)
-	writeJSON(w, http.StatusOK, dashboardView{Dashboard: d, CanEdit: dashboardEditable(u, d), Own: ownsDashboard(u, d)})
+	writeJSON(w, http.StatusOK, dashboardViewFor(currentUser(r), d))
 }
 
 type dashboardInput struct {
@@ -443,8 +477,7 @@ func (s *Server) respondDashboard(w http.ResponseWriter, r *http.Request, id int
 		s.internalError(w, err)
 		return
 	}
-	u := currentUser(r)
-	writeJSON(w, status, dashboardView{Dashboard: d, CanEdit: dashboardEditable(u, d), Own: ownsDashboard(u, d)})
+	writeJSON(w, status, dashboardViewFor(currentUser(r), d))
 }
 
 func (s *Server) updateDashboard(w http.ResponseWriter, r *http.Request) {
@@ -461,6 +494,12 @@ func (s *Server) updateDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.Title, d.Tenant, d.Shared = in.Title, in.Tenant, in.Shared
+	if d.OwnerID == nil {
+		// the owner was deleted: the editing admin takes the dashboard over (else it could not be found again
+		// once it is no longer shared)
+		u := currentUser(r)
+		d.OwnerID = &u.ID
+	}
 	d.Panels, _ = json.Marshal(in.Panels)
 	if err := s.opt.Store.UpdateDashboard(r.Context(), d); err != nil {
 		s.internalError(w, err)
@@ -537,6 +576,11 @@ func (s *Server) exportDashboard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !configVisible(currentUser(r), d) {
+		// a package without its queries would be no package
+		apiError(w, http.StatusForbidden, "forbidden", "")
+		return
+	}
 	var panels []customPanel
 	if err := json.Unmarshal(d.Panels, &panels); err != nil {
 		s.internalError(w, err)
@@ -575,6 +619,10 @@ func (s *Server) importDashboard(w http.ResponseWriter, r *http.Request) {
 		fieldError(w, "manifest", "the package has no dashboards")
 		return
 	}
+	if len(man.Dashboards) > maxImportDashboards {
+		fieldError(w, "manifest", fmt.Sprintf("at most %d dashboards per import", maxImportDashboards))
+		return
+	}
 	u := currentUser(r)
 	lang := "en"
 	if u.Locale != nil && *u.Locale != "" {
@@ -586,9 +634,10 @@ func (s *Server) importDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	var todo []store.Dashboard
 	for _, db := range man.Dashboards {
-		title := db.Title.Get(lang)
-		if utf8.RuneCountInString(title) > maxDashboardTitle {
-			title = string([]rune(title)[:maxDashboardTitle])
+		title := strings.TrimSpace(db.Title.Get(lang))
+		if title == "" || utf8.RuneCountInString(title) > maxDashboardTitle {
+			fieldError(w, "manifest", fmt.Sprintf("dashboard %s: title of 1-%d characters", db.ID, maxDashboardTitle))
+			return
 		}
 		panels := make([]customPanel, len(db.Panels))
 		for i, p := range db.Panels {
