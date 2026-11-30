@@ -71,7 +71,7 @@
       "version": "1.0.0",
       "category": "power",
       "file": "dse-genset.yaml",
-      "sha256": "65f0ec492f91ea052d17525b6d1103bd8ab165784cc9e2aeedecacdf6ae165ba"
+      "sha256": "cfe803ff8620da01f5f407b154f3985c873feb90a6d2b2b83b07a9172c40807b"
     },
     {
       "id": "eastron-sdm630",
@@ -107,7 +107,7 @@
       "version": "1.0.0",
       "category": "power",
       "file": "eaton-ups.yaml",
-      "sha256": "247e624e3758053e78142bc8f06358ab2b03a30b2f206592af793c0220270752"
+      "sha256": "1f960f64c9b49b319ade81ef12f745d8e7343206db6593f5e3c3824bf170bdea"
     },
     {
       "id": "elasticsearch",
@@ -311,7 +311,7 @@
       "version": "1.0.0",
       "category": "facility",
       "file": "power-supply.yaml",
-      "sha256": "8bbd641c9efe55e9ca0d6195308c0093e728d48245885f6283abb8c4a5e09fc5"
+      "sha256": "4fd812c7decd9167aa4b493f6cf80c90530ab77b58a64077c591b746e42486ca"
     },
     {
       "id": "proxmox-backup-server",

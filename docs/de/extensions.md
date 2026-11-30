@@ -1259,19 +1259,24 @@ Betriebsart-Tasten und die Systemsteuerungs-Seite werden nie angesprochen.
    Register, die die Steuerung nicht kennt, zeigen den GenComm-Wert „nicht implementiert“ (z. B. `0xFFFF`) und
    fehlen in Fakten, Diagrammen und Alarmen.
 
-Werte: Betriebsart, Flags für Abschaltalarm, elektrische Auslösung und Warnalarm, Motordrehzahl,
+Werte: Betriebsart, Flags für Abschaltalarm, kontrollierte Abschaltung, elektrische Auslösung und Warnalarm, Motordrehzahl,
 Kühlmitteltemperatur, Öldruck, Tankfüllstand, Spannung der Starterbatterie, Generator- und Netzspannung (L-N je
 Phase) und -frequenz, Generatorleistung sowie (Seite 7 der Familien 8xxx/7xxx/6xxx/L40x/4xxx) Betriebsstunden, Anzahl
-der Starts und die Zeit bis zur nächsten Wartung.
+der Starts und die Zeit bis zur nächsten Wartung. Die Familien 3xx und Exxx belegen Seite 7 anders: Dort sind
+Betriebsstunden, Starts, *Generator-Wartung fällig* und *Generator-Probelauf überfällig* nicht gültig – diese beiden
+Regeln für solche Steuerungen unter *Einstellungen → Alarmregeln* abschalten.
 
-Alarme: *Generator nicht in AUTO* (kritisch, 15 Minuten in STOP, OFF, MANUELL oder Test – der klassische Fehler nach
-einer Wartung; *AUTO mit manueller Rückschaltung* zählt als automatisch), *Generator-Abschaltalarm* (kritisch:
-Abschaltalarm, elektrische Auslösung oder Steuerungsfehler – ein Startversagen erscheint hier als der
-Abschaltalarm, den die Steuerung auslöst), *Netzausfall am Generator* (kritisch, eine Netzphase eine Minute unter
+Alarme: *Generator nicht in AUTO* (kritisch, 15 Minuten in STOP, OFF, MANUELL, Test ohne Last oder
+Konfigurationsmodus – der klassische Fehler nach einer Wartung; *AUTO mit manueller Rückschaltung* zählt als
+automatisch, und *Test mit Last* löst nicht aus, weil der monatliche Lasttest in dieser Betriebsart mit Personal vor
+Ort läuft; ein vergessener Test zeigt sich als *Generator läuft*), *Generator-Abschaltalarm* (kritisch:
+Abschaltalarm, kontrollierte Abschaltung, elektrische Auslösung oder Steuerungsfehler – ein Startversagen erscheint
+hier als der Abschaltalarm, den die Steuerung auslöst), *Netzausfall am Generator* (kritisch, eine Netzphase eine Minute unter
 80 V; es zählen nur Phasen, die in den letzten 7 Tagen über 150 V hatten – einphasige oder nicht angeschlossene
 Netzmessung löst keinen Alarm aus), *Generator läuft* (der Motor dreht eine Minute – bei Netzausfall und bei
-Probeläufen), *Generator-Warnalarm*, *Generator-Kraftstoff niedrig* (unter 30 %), *Generator-Starterbatterie
-schwach* (unter 12 V je 12 V für 10 Minuten; über 18 V gilt die Batterie als 24-V-Batterie), *Generator-Wartung
+geplanten Probeläufen in AUTO; nicht in den manuellen Testbetriebsarten *Test mit Last* und *Test ohne Last*), *Generator-Warnalarm*, *Generator-Kraftstoff niedrig* (unter 30 %), *Generator-Starterbatterie
+schwach* (unter 12 V je 12 V für 10 Minuten; eine Batterie, die in den letzten 7 Tagen über 18 V hatte, gilt
+als 24-V-Batterie), *Generator-Wartung
 fällig* und *Generator-Probelauf überfällig* (die Motorlaufzeit ist seit mehr als 30 Tagen nicht gewachsen; der
 Schwellwert lässt sich bis 45 Tage, das Fenster der Regel, erhöhen; ein neues Gerät zählt nur die Tage, die
 Ironwatch es kennt).

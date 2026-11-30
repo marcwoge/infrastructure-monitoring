@@ -19,7 +19,9 @@
 #   engine run time instead.
 # - the software version (page 11): the standard describes its encoding in two contradicting ways.
 # Page 7 (maintenance, run time, starts) follows the table of the 8xxx/7xxx/6xxx/L40x/4xxx families; the 3xx and
-# Exxx families use other offsets there, so it is an optional request.
+# Exxx families use other offsets there, so it is an optional request – on those controllers its values (and the
+# rules "maintenance due" and "test run overdue") are not valid. Where offsets 2–7 are unimplemented the
+# controller returns the 32-bit sentinel 0xFFFFFFF8–0xFFFFFFFF, read as -8 … -1: the queries leave these out.
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: dse-genset
@@ -61,6 +63,8 @@ device:
             - {name: shutdown_alarm, function: holding, address: 774, type: bits, bit: 12}
             - {name: electrical_trip, function: holding, address: 774, type: bits, bit: 11}
             - {name: warning_alarm, function: holding, address: 774, type: bits, bit: 10}
+            # bit 7/16 "controlled shutdown alarm active" (newer GenComm versions; older ones return 0)
+            - {name: controlled_shutdown, function: holding, address: 774, type: bits, bit: 6}
             # page 4 – basic instrumentation
             - {name: oil_pressure, function: holding, address: 1024, type: uint16}            # kPa, 0–10000
             - {name: coolant_temperature, function: holding, address: 1025, type: int16}      # °C, -50–200
@@ -82,14 +86,16 @@ device:
             const: 1
             labels: {manufacturer_code: manufacturer, model_code: model, serial: serial}
           - {name: dse_genset_control_mode, value: control_mode}
-          # 1 = the controller is not in an automatic mode (auto, auto with manual restore); unknown = 0
-          - {name: dse_genset_not_auto, value: control_mode, map: {"1": 0, "4": 0, "65535": 0, "*": 1}}
+          # 1 = the controller is not in an automatic mode (auto, auto with manual restore) and not in "test on
+          # load" (3, the monthly load test with staff on site); unknown = 0
+          - {name: dse_genset_not_auto, value: control_mode, map: {"1": 0, "3": 0, "4": 0, "65535": 0, "*": 1}}
           - {name: dse_genset_flags_unimplemented, value: flags_unimplemented}
           - {name: dse_genset_not_configured, value: not_configured}
           - {name: dse_genset_control_failure, value: control_failure}
           - {name: dse_genset_shutdown_alarm, value: shutdown_alarm}
           - {name: dse_genset_electrical_trip, value: electrical_trip}
           - {name: dse_genset_warning_alarm, value: warning_alarm}
+          - {name: dse_genset_controlled_shutdown, value: controlled_shutdown}
           - {name: dse_genset_oil_pressure_kpa, value: oil_pressure}
           - {name: dse_genset_coolant_temperature_celsius, value: coolant_temperature}
           - {name: dse_genset_fuel_level_percent, value: fuel_level}
@@ -129,7 +135,7 @@ device:
         query: (dse_genset_engine_speed_rpm <= 6000) > bool 0
         unit: "map:0=stopped,1=running"
       - label: {en: Alarms, de: Alarme}
-        query: (dse_genset_shutdown_alarm * 4 + dse_genset_electrical_trip * 2 + dse_genset_warning_alarm) and on (tenant, site, host) dse_genset_flags_unimplemented == 0
+        query: (clamp_max(dse_genset_shutdown_alarm + dse_genset_controlled_shutdown, 1) * 4 + dse_genset_electrical_trip * 2 + dse_genset_warning_alarm) and on (tenant, site, host) dse_genset_flags_unimplemented == 0
         unit: "map:0=none,1=warning,2=electrical trip,3=trip and warning,4=shutdown,5=shutdown and warning,6=shutdown and trip,7=shutdown, trip and warning"
       - {label: {en: Fuel level, de: Tankfüllstand}, query: dse_genset_fuel_level_percent <= 130, unit: "%"}
       - {label: {en: Starter battery, de: Starterbatterie}, query: dse_genset_battery_voltage_volts <= 40, unit: V}
@@ -139,9 +145,10 @@ device:
       - {label: {en: Generator power, de: Generatorleistung}, query: dse_genset_power_watts and abs(dse_genset_power_watts) <= 99999999, unit: W}
       - {label: {en: Lowest mains phase, de: Niedrigste Netzphase}, query: min(dse_genset_mains_voltage_volts <= 18000), unit: V}
       - {label: {en: Run hours, de: Betriebsstunden}, query: (dse_genset_run_time_seconds < 4294967288) / 3600, unit: h}
+      # page 7 values: 8xxx/7xxx/6xxx/L40x/4xxx families only (the Exxx table has the starts at another offset)
       - {label: {en: Starts, de: Starts}, query: dse_genset_starts < 4294967288, unit: count}
-      - {label: {en: Next maintenance in, de: Nächste Wartung in}, query: dse_genset_maintenance_due_seconds < 2147483640, unit: duration}
-      - {label: {en: Last engine run, de: Letzter Motorlauf}, query: "(time() - tlast_change_over_time(dse_genset_run_time_seconds[45d])) and on (tenant, site, host) dse_genset_run_time_seconds < 4294967288", unit: duration}
+      - {label: {en: Next maintenance in, de: Nächste Wartung in}, query: "(dse_genset_maintenance_due_seconds < 2147483640 and dse_genset_maintenance_due_seconds < -8 or dse_genset_maintenance_due_seconds >= 0 and dse_genset_maintenance_due_seconds < 2147483640)", unit: duration}
+      - {label: {en: Last engine run, de: Letzter Motorlauf}, query: "((time() - tlast_change_over_time(dse_genset_run_time_seconds[45d])) or lifetime(dse_genset_run_time_seconds[45d])) and on (tenant, site, host) dse_genset_run_time_seconds < 4294967288", unit: duration}
     charts:
       - id: voltage
         title: {en: Mains and generator voltage, de: Netz- und Generatorspannung}
@@ -181,8 +188,8 @@ device:
       for: 15m
     - id: shutdown
       name: {en: Generator shutdown alarm, de: Generator-Abschaltalarm}
-      message: {en: "{host}: shutdown alarm or electrical trip active (e.g. fail to start)", de: "{host}: Abschaltalarm oder elektrische Auslösung aktiv (z. B. Startversagen)"}
-      query: max by (tenant, site, host) ({__name__=~"dse_genset_shutdown_alarm|dse_genset_electrical_trip|dse_genset_control_failure"} and on (tenant, site, host) dse_genset_flags_unimplemented == 0)
+      message: {en: "{host}: shutdown alarm, controlled shutdown or electrical trip active (e.g. fail to start)", de: "{host}: Abschaltalarm, kontrollierte Abschaltung oder elektrische Auslösung aktiv (z. B. Startversagen)"}
+      query: max by (tenant, site, host) ({__name__=~"dse_genset_shutdown_alarm|dse_genset_controlled_shutdown|dse_genset_electrical_trip|dse_genset_control_failure"} and on (tenant, site, host) dse_genset_flags_unimplemented == 0)
       condition: above
       threshold: 0
       severity: critical
@@ -203,11 +210,12 @@ device:
       unit: "%"
       severity: warning
       for: 5m
-    # 12 V and 24 V starter batteries: the voltage is compared per 12 V (above 18 V the battery counts as 24 V)
+    # 12 V and 24 V starter batteries: the voltage is compared per 12 V; a battery that showed more than 18 V in
+    # the last 7 days counts as 24 V (so a drained 24 V battery is not taken for a healthy 12 V one)
     - id: battery_low
       name: {en: Generator starter battery low, de: Generator-Starterbatterie schwach}
       message: {en: "{host}: starter battery at {value} per 12 V", de: "{host}: Starterbatterie bei {value} je 12 V"}
-      query: min by (tenant, site, host) ((dse_genset_battery_voltage_volts <= 40) / (1 + ((dse_genset_battery_voltage_volts <= 40) > bool 18)))
+      query: min by (tenant, site, host) ((dse_genset_battery_voltage_volts <= 40) / (1 + (max_over_time((dse_genset_battery_voltage_volts <= 40)[7d:5m]) > bool 18)))
       condition: below
       threshold: 12
       unit: V
@@ -216,7 +224,7 @@ device:
     - id: maintenance_due
       name: {en: Generator maintenance due, de: Generator-Wartung fällig}
       message: {en: "{host}: the engine maintenance is due", de: "{host}: Die Motorwartung ist fällig"}
-      query: min by (tenant, site, host) (dse_genset_maintenance_due_seconds < 2147483640)
+      query: min by (tenant, site, host) (dse_genset_maintenance_due_seconds < 2147483640 and dse_genset_maintenance_due_seconds < -8 or dse_genset_maintenance_due_seconds >= 0 and dse_genset_maintenance_due_seconds < 2147483640)
       condition: below
       threshold: 0
       unit: s
@@ -235,7 +243,8 @@ device:
     - id: generator_running
       name: {en: Generator running, de: Generator läuft}
       message: {en: "{host}: the engine runs at {value}", de: "{host}: Der Motor läuft mit {value}"}
-      query: max by (tenant, site, host) (dse_genset_engine_speed_rpm <= 6000)
+      # not during a manual test (control mode 3 or 6) – scheduled test runs in AUTO and real operation report
+      query: max by (tenant, site, host) ((dse_genset_engine_speed_rpm <= 6000) unless on (tenant, site, host) (dse_genset_control_mode == 3 or dse_genset_control_mode == 6))
       condition: above
       threshold: 0
       unit: rpm

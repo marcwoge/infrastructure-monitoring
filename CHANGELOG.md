@@ -21,8 +21,9 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   - *Generator controller Deep Sea Electronics (Modbus)*: DSE controllers over Modbus TCP, read-only, after the
     GenComm standard – control mode, shutdown, electrical trip and warning alarms, fuel, starter battery, engine
     speed, coolant temperature, oil pressure, generator and mains voltage and frequency, power, run hours, starts and
-    maintenance. Alerts *Generator not in AUTO* (critical), *Generator shutdown alarm* (critical), *Mains failure at
-    the generator* (critical), *Generator running*, *Generator warning alarm*, *Generator fuel low* (below 30 %),
+    maintenance. Alerts *Generator not in AUTO* (critical; *test on load* does not count), *Generator shutdown
+    alarm* (critical, also controlled shutdown), *Mains failure at the generator* (critical), *Generator running*
+    (not in the manual test modes), *Generator warning alarm*, *Generator fuel low* (below 30 %),
     *Generator starter battery low*, *Generator maintenance due* and *Generator test run overdue* (no engine run for
     30 days). Registers a controller does not implement (GenComm sentinel values) never raise an alarm. Named alarms,
     the date of the last test run and "generator on load" are not in the public standard and are left out.
@@ -45,6 +46,9 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   new alerts *UPS on bypass*, *UPS overloaded*, *Short UPS runtime*, *High UPS battery temperature* (a missing sensor,
   reported as 255, gives no alarm) and *UPS self-test disabled*.
 - *UPS (Network UPS Tools)* 1.1.0: alerts *UPS on bypass* and *High UPS battery temperature*.
+- The new rule *Short UPS runtime* (ups-mib, apc-ups; below 600 s for 2 minutes, warning) also fires on mains when
+  an aged battery or a high load leaves less than 10 minutes. Change the threshold or switch the rule off under
+  *Settings → Alert rules* if your UPS is sized for shorter runtimes.
 - *Power & room dashboard* 1.0.1: Eaton UPS devices count in *UPS on battery*.
 
 ### Fixed

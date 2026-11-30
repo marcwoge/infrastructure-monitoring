@@ -1,6 +1,7 @@
 # Holding registers of a GenComm controller that implements none of the read values: every register returns the
 # "unimplemented" sentinel of its type (16-bit unsigned 0xFFFF, 16-bit signed 0x7FFF, 32-bit 0xFFFFFFFF /
-# 0x7FFFFFFF). Status flags 0xFFFF (bit 15/16 "unimplemented" set). Nothing may raise an alert.
+# 0x7FFFFFFF); the time to the next maintenance reads 0xFFFFFFFF as on controllers without page 7 offsets 2–7
+# (3xx family), i.e. -1 as int32. Status flags 0xFFFF (bit 15/16 "unimplemented" set). Nothing may raise an alert.
 768 0xFFFF
 769 0xFFFF
 770 0xFFFF
@@ -31,7 +32,7 @@
 1065 0xFFFF
 1536 0x7FFF
 1537 0xFFFF
-1794 0x7FFF
+1794 0xFFFF
 1795 0xFFFF
 1798 0xFFFF
 1799 0xFFFF

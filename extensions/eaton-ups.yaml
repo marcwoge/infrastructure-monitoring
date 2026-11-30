@@ -250,7 +250,8 @@ device:
     - id: selftest_failed
       name: {en: UPS battery test failed, de: USV-Batterietest fehlgeschlagen}
       message: {en: "{host}: the last battery test failed", de: "{host}: Der letzte Batterietest ist fehlgeschlagen"}
-      query: max by (tenant, site, host) ({__name__=~"eaton_ups_selftest_failed|eaton_ups_alarm_test_failed"})
+      # not while "battery failure" reports the same fault
+      query: max by (tenant, site, host) ({__name__=~"eaton_ups_selftest_failed|eaton_ups_alarm_test_failed"}) unless on (tenant, site, host) max by (tenant, site, host) ({__name__=~"eaton_ups_battery_failure|eaton_ups_battery_not_present"}) == 1
       condition: above
       threshold: 0
       severity: warning

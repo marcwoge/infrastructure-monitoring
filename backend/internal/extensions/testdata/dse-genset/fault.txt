@@ -1,6 +1,6 @@
 # Holding registers (function code 3) of a DSE generator controller, GenComm register map (page × 256 + offset,
 # protocol addresses). Invented values, not recorded from a real controller: the generator was left in MANUAL
-# after a mains failure, a shutdown and a warning alarm are active, fuel 25 %, 24 V starter battery at 23.0 V,
+# after a mains failure, a shutdown, a controlled shutdown and a warning alarm are active, fuel 25 %, 24 V starter battery drained to 17.0 V,
 # maintenance overdue by one hour. Mains L2/L3 return the 32-bit "unimplemented" sentinel (single-phase sensing).
 # Format: address value (decimal or 0x…), one 16-bit register per line.
 # page 3 – status
@@ -10,14 +10,14 @@
 771 0x614E
 773 0xFFFF
 772 2
-774 0x1400
+774 0x1440
 # page 4 – instrumentation
 1024 350
 1025 82
 1026 0x7FFF
 1027 25
 1028 0xFFFF
-1029 230
+1029 170
 1030 1500
 1031 500
 1032 0

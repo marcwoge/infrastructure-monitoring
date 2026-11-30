@@ -160,7 +160,8 @@ func powerModbusCases() []powerCase {
 				{"dse_genset_electrical_trip", nil, 0},
 				{"dse_genset_warning_alarm", nil, 1},
 				{"dse_genset_flags_unimplemented", nil, 0},
-				{"dse_genset_battery_voltage_volts", nil, 23},
+				{"dse_genset_battery_voltage_volts", nil, 17},
+				{"dse_genset_controlled_shutdown", nil, 1},
 				{"dse_genset_generator_voltage_volts", []string{"phase", "L1"}, 230.1},
 				{"dse_genset_mains_voltage_volts", []string{"phase", "L2"}, 429496729.5},
 				{"dse_genset_power_watts", nil, 45000},
@@ -168,8 +169,8 @@ func powerModbusCases() []powerCase {
 				{"dse_genset_run_time_seconds", nil, 3600000},
 				{"dse_genset_starts", nil, 250},
 			},
-			// mains was there two hours ago; the run time has not changed for 40 days
-			history: []Sample{mainsL1(230.2), runTime(3600000)},
+			// mains was there two hours ago, the 24 V battery was charged; the run time has not changed for 40 days
+			history: []Sample{mainsL1(230.2), runTime(3600000), {Name: "dse_genset_battery_voltage_volts", Value: 27.2}},
 			old:     []Sample{mainsL1(229.8), runTime(3600000)},
 			firing: []string{"not_auto/", "shutdown/", "warning_alarm/", "fuel_low/", "battery_low/", "maintenance_due/",
 				"mains_failure/", "generator_running/", "test_run_overdue/"},
@@ -186,12 +187,23 @@ func powerModbusCases() []powerCase {
 			old:     []Sample{runTime(3598200)},
 		},
 		{
+			// the monthly load test: neither "not in AUTO" nor "generator running"
+			name: "dse-load-test", file: "dse-genset.yaml", regs: "load-test.txt",
+			checks: []facilityCheck{
+				{"dse_genset_control_mode", nil, 3},
+				{"dse_genset_not_auto", nil, 0},
+				{"dse_genset_engine_speed_rpm", nil, 1500},
+				{"dse_genset_power_watts", nil, 52000},
+			},
+		},
+		{
 			name: "dse-unimplemented", file: "dse-genset.yaml", regs: "unimplemented.txt",
 			checks: []facilityCheck{
 				{"dse_genset_control_mode", nil, 65535},
 				{"dse_genset_not_auto", nil, 0},
 				{"dse_genset_flags_unimplemented", nil, 1},
 				{"dse_genset_coolant_temperature_celsius", nil, 32767},
+				{"dse_genset_maintenance_due_seconds", nil, -1},
 			},
 			old: []Sample{runTime(4294967295)},
 		},
@@ -331,6 +343,26 @@ func TestPowerAlertsVictoriaMetrics(t *testing.T) {
 			}
 		})
 	}
+	// a UPS of a package version without the bypass series still shows up in the dashboard
+	legacy := "legacy-ups-" + run
+	importSamples(t, vm, legacy, []Sample{{Name: "apc_ups_on_battery", Value: 0}})
+	t.Run("legacy UPS", func(t *testing.T) {
+		raw, err := os.ReadFile("../../../extensions/power-supply.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range m.Dashboards[0].Panels {
+			if p.Type == "table" && strings.Contains(p.Query, "on_battery") {
+				if got := evalAlert(t, vm, legacy, Alert{ID: "source", Query: p.Query, Condition: "above", Threshold: -1, Subject: "host"}); len(got) != 1 {
+					t.Errorf("%v: legacy UPS missing (%v)", p.Title, got)
+				}
+			}
+		}
+	})
 	for _, file := range []string{"power-supply.yaml", "ups-mib.yaml", "apc-ups.yaml", "eaton-ups.yaml", "nut-ups.yaml", "dse-genset.yaml"} {
 		t.Run("dashboards "+file, func(t *testing.T) {
 			raw, err := os.ReadFile("../../../extensions/" + file)

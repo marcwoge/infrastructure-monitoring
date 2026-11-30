@@ -42,7 +42,7 @@ dashboards:
       - title: {en: UPS power source, de: USV-Stromquelle}
         type: table
         width: 2
-        query: max by (tenant, site, host) ({__name__=~"ups_on_battery|apc_ups_on_battery|eaton_ups_on_battery|nut_ups_on_battery"}) + 2 * max by (tenant, site, host) ({__name__=~"ups_on_bypass|apc_ups_on_bypass|eaton_ups_on_bypass|nut_ups_bypass"})
+        query: max by (tenant, site, host) ({__name__=~"ups_on_battery|apc_ups_on_battery|eaton_ups_on_battery|nut_ups_on_battery"}) + 2 * (max by (tenant, site, host) ({__name__=~"ups_on_bypass|apc_ups_on_bypass|eaton_ups_on_bypass|nut_ups_bypass"}) or 0 * max by (tenant, site, host) ({__name__=~"ups_on_battery|apc_ups_on_battery|eaton_ups_on_battery|nut_ups_on_battery"}))
         columns:
           - {label: {en: Site, de: Standort}, field: site}
           - {label: {en: UPS, de: USV}, field: host}

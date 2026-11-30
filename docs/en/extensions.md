@@ -1222,18 +1222,23 @@ control page are never touched.
    controller does not implement show the GenComm "unimplemented" value (e.g. `0xFFFF`) and are left out of facts,
    charts and alerts.
 
-Values: control mode, shutdown/electrical trip/warning alarm flags, engine speed, coolant temperature, oil pressure,
+Values: control mode, shutdown/controlled shutdown/electrical trip/warning alarm flags, engine speed, coolant temperature, oil pressure,
 fuel level, starter battery voltage, generator and mains voltage (L-N per phase) and frequency, generator power, and
 (page 7 of the 8xxx/7xxx/6xxx/L40x/4xxx families) run hours, number of starts and the time to the next maintenance.
+The 3xx and Exxx families lay out page 7 differently: there run hours, starts, *maintenance due* and *test run
+overdue* are not valid – switch these two rules off under *Settings → Alert rules* for such controllers.
 
-Alerts: *Generator not in AUTO* (critical, 15 minutes in STOP, OFF, MANUAL or test – the classic failure after
-maintenance; *AUTO with manual restore* counts as automatic), *Generator shutdown alarm* (critical: shutdown alarm,
-electrical trip or controller failure – a failed start shows up here as the shutdown alarm the controller raises),
+Alerts: *Generator not in AUTO* (critical, 15 minutes in STOP, OFF, MANUAL, test off load or configuration mode –
+the classic failure after maintenance; *AUTO with manual restore* counts as automatic, and *test on load* does not
+alarm, because the monthly load test runs in that mode with staff on site; a test left running shows up as
+*Generator running*), *Generator shutdown alarm* (critical: shutdown alarm, controlled shutdown, electrical trip or
+controller failure – a failed start shows up here as the shutdown alarm the controller raises),
 *Mains failure at the generator* (critical, a mains phase below 80 V for a minute; only phases that carried more than
 150 V in the last 7 days count, so single-phase or unwired mains sensing gives no alarm), *Generator running* (the
-engine turns for a minute – on mains failure and during test runs), *Generator warning alarm*, *Generator fuel low*
-(below 30 %), *Generator starter battery low* (below 12 V per 12 V for 10 minutes; above 18 V the battery counts as
-24 V), *Generator maintenance due* and *Generator test run overdue* (the engine run time has not grown for more than
+engine turns for a minute – on mains failure and during scheduled test runs in AUTO; not in the manual test modes
+*test on load* and *test off load*), *Generator warning alarm*, *Generator fuel low*
+(below 30 %), *Generator starter battery low* (below 12 V per 12 V for 10 minutes; a battery that showed more than 18 V
+in the last 7 days counts as 24 V), *Generator maintenance due* and *Generator test run overdue* (the engine run time has not grown for more than
 30 days; the threshold can be raised up to 45 days, the window of the rule; a new device only counts the days
 Ironwatch has seen it).
 
