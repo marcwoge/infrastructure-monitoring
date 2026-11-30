@@ -36,6 +36,23 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   incident, next to *Acknowledge* in the alert list. See
   [Using → Public messages](docs/en/using.md#public-messages-for-customers) ·
   [Bedienung → Öffentliche Meldungen](docs/de/using.md#öffentliche-meldungen-für-kunden).
+- **Network discovery** (#26): site collectors sweep the configured ranges of their network on a schedule and list
+  the devices they find – ICMP echo, TCP connection attempts on a short port list, the collector's ARP table, reverse
+  DNS and the SNMP system group with the configured read credentials (v1/v2c/v3), all in Ironwatch's own Go code (no
+  external scanner). Per collector under *Settings → Network discovery*: ranges (private IPv4 per RFC 1918 only, at most /22 each),
+  excluded addresses, ports, probe rate and schedule (default daily, *Run now*). Ironwatch adds the vendor of the MAC
+  address from the bundled IEEE OUI registry, guesses the device type and the matching extension package (by
+  sysObjectID, vendor and open ports) and recognises devices that are already monitored. The device list shows first
+  and last seen, address, MAC, vendor, DNS name, open ports and SNMP identity, scoped to the user's tenants, with the
+  actions *Monitor* (opens the package's or the SNMP device form pre-filled), *Known* and *Ignore*. New alert rule
+  *Unknown device in network* (warning), off per collector until switched on; one alert per device, not per run. Only
+  scan networks you are permitted to – see [Connecting → Network discovery](docs/en/connecting.md#network-discovery)
+  · [Anbinden → Netzwerk-Erkennung](docs/de/connecting.md#netzwerk-erkennung).
+
+### Upgrade notes
+
+- Network discovery runs in the runner of site collectors: run the collector's install command again to update the
+  runner. Database migration `0038` adds the tables for discovery configurations and discovered devices.
 
 ### Changed
 

@@ -783,6 +783,10 @@
         "extension_update": {
           "name": "Extension update available",
           "desc": "The extension catalog offers a newer version of an installed package – notified once per new version"
+        },
+        "unknown_device": {
+          "name": "Unknown device in network",
+          "desc": "Network discovery found a device that is neither monitored nor marked as known or ignored (only collectors with the alert switched on)"
         }
       },
       "fromExtension": "from the extension “{{id}}”"
@@ -969,7 +973,8 @@
       "requireSignature": "Require a valid signature (unsigned catalogs are blocked)",
       "newerInstalled": "Installed: {{version}} (newer)",
       "labelOnlyHint": "Without this option a trusted key only labels the catalog: if the signature file is removed, packages can still be installed – as “Unsigned”. Switch it on to enforce signatures.",
-      "installedVersion": "Installed: {{version}}"
+      "installedVersion": "Installed: {{version}}",
+      "installFirst": "The package “{{id}}” is not installed: install it from the catalog below, then click “Monitor” in the network discovery again."
     },
     "watchdog": {
       "title": "Watchdog",
@@ -1207,6 +1212,111 @@
         "failed": "failed"
       }
     },
+    "netDiscovery": {
+      "nav": "Network discovery",
+      "title": "Network discovery",
+      "intro": "Site collectors sweep the configured ranges of their network on a schedule – ICMP echo, TCP connection attempts on a few ports, the ARP table, the SNMP system group with your read credentials and reverse DNS – and list the devices they find. Collectors need Ironwatch 0.1.36 or later.",
+      "legal": "Only scan networks you operate or that the customer has permitted you to scan in writing. Intrusion detection systems may report the sweep as a port scan – tell the network's operators beforehand or allow the collector's address there.",
+      "noSites": "No collector has network discovery configured yet.",
+      "noCollectors": "Network discovery runs on site collectors. Install a site collector first (Settings → Devices).",
+      "add": "Configure a collector …",
+      "subnets": "Ranges",
+      "subnetsHint": "One IPv4 range per line (CIDR), private networks only, at most /22 each.",
+      "exclude": "Excluded",
+      "excludeHint": "Addresses or ranges that are never probed, one per line.",
+      "ports": "TCP ports",
+      "portsHint": "Comma-separated, at most 32. Connection attempts on these ports show hosts and their management interfaces.",
+      "rate": "Probes per second",
+      "rateHint": "Upper limit for connection attempts, echo requests and SNMP queries together.",
+      "interval": "Schedule",
+      "everyHours_one": "every hour",
+      "everyHours_other": "every {{count}} hours",
+      "enabled": "Discovery enabled",
+      "disabled": "off",
+      "alertUnknown": "Alert on unknown devices",
+      "alertHint": "Fires the rule “Unknown device in network” for devices that are neither monitored nor marked as known or ignored and were seen within the last two runs – once per device (by MAC address, else by address), not on every run. Review the first run (“Mark all as known”) before switching it on.",
+      "snmpTitle": "SNMP read credentials",
+      "snmpHint": "Tried in this order on every host found, to read its name, description and sysObjectID. Use read-only credentials.",
+      "replaceSnmp_one": "Replace the stored credential (1)",
+      "replaceSnmp_other": "Replace the {{count}} stored credentials",
+      "snmpVersion": "SNMP version",
+      "community": "Community",
+      "user": "User",
+      "authProtocol": "Authentication protocol",
+      "authPassword": "Authentication password",
+      "privProtocol": "Privacy protocol",
+      "privPassword": "Privacy password",
+      "addCredential": "Add credential",
+      "removeCredential": "Remove",
+      "formTitle": "Network discovery on {{collector}}",
+      "lastRun": "Last run",
+      "lastRunText": "{{time}}: {{found}} devices in {{scanned}} addresses",
+      "never": "not run yet",
+      "running": "running …",
+      "requested": "starts within a minute",
+      "runNow": "Run now",
+      "confirmDelete": "Delete the network discovery of {{collector}} and its device list?",
+      "devicesTitle": "Discovered devices",
+      "devicesIntro": "Greyed out: not found by the last run. “Monitor” opens the form of the matching extension package (or of an SNMP device) with address and collector filled in.",
+      "allSites": "All collectors",
+      "filter": "Filter",
+      "filters": {
+        "open": "To review",
+        "all": "All",
+        "new": "New",
+        "known": "Known",
+        "ignored": "Ignored",
+        "monitored": "Monitored"
+      },
+      "acknowledgeAll": "Mark all as known",
+      "noDevices": "No devices.",
+      "col": {
+        "address": "Address",
+        "mac": "MAC / vendor",
+        "name": "Name (DNS)",
+        "ports": "Open ports",
+        "snmp": "SNMP identity",
+        "type": "Type / package",
+        "seen": "Seen",
+        "status": "Status"
+      },
+      "firstSeen": "first {{time}}",
+      "lastSeen": "last {{time}}",
+      "status": {
+        "new": "New",
+        "known": "Known",
+        "ignored": "Ignored"
+      },
+      "monitored": "Monitored",
+      "monitor": "Monitor",
+      "markKnown": "Known",
+      "ignore": "Ignore",
+      "reset": "Reset",
+      "notInstalled": "not installed",
+      "types": {
+        "firewall": "Firewall",
+        "router": "Router",
+        "network": "Network device",
+        "ups": "UPS",
+        "pdu": "PDU",
+        "sensor": "Sensor",
+        "nas": "NAS",
+        "hypervisor": "Hypervisor",
+        "backup": "Backup server",
+        "bmc": "Management controller (BMC)",
+        "server": "Server",
+        "windows": "Windows",
+        "linux": "Linux/Unix",
+        "printer": "Printer",
+        "camera": "Camera",
+        "phone": "IP phone",
+        "industrial": "Modbus/industrial",
+        "vm": "Virtual machine",
+        "unknown": "Unknown"
+      },
+      "lost": "no report from the collector (lost) – it runs again within a minute",
+      "randomMac": "randomised MAC – identified by its address"
+    },
     "statusPages": {
       "title": "Status pages",
       "add": "New status page",
@@ -1418,7 +1528,8 @@
     "disk_io_unusual": "{{host}}: disks unusually busy – {{value}}, usually {{baseline}} at this time",
     "network_unusual": "{{host}}: unusually high network traffic – {{value}}, usually {{baseline}} at this time",
     "check_latency_unusual": "Check “{{subject}}” unusually slow – {{value}}, usually {{baseline}} at this time",
-    "extension_update": "Extension {{host}}: version {{subject}} is available in the catalog"
+    "extension_update": "Extension {{host}}: version {{subject}} is available in the catalog",
+    "unknown_device": "{{host}}: unknown device {{subject}} in the network"
   },
   "channelTypes": {
     "email": "E-mail",

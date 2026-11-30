@@ -7,7 +7,7 @@ import { ErrorBanner, useAction } from "../../ui";
 import { LogRulesCard } from "./LogRules";
 
 const SEVERITIES: Severity[] = ["info", "warning", "critical"];
-const ORDER = ["host_down", "cpu_high", "memory_high", "disk_full", "disk_critical", "cpu_unusual", "memory_unusual", "disk_io_unusual", "network_unusual", "database_down", "redis_memory", "redis_persistence", "container_down", "service_down", "web_errors", "proxy_backend_down", "proxy_server_down", "disk_smart", "disk_sectors", "disk_wear", "disk_temperature", "raid_degraded", "raid_rebuild", "ad_replication", "ad_sysvol", "dhcp_scope_full", "dhcp_failover", "hyperv_replication", "vm_heartbeat", "hyperv_checkpoint", "role_query_failed", "security_event", "vuln_exploited", "software_eol", "device_down", "check_failed", "check_latency_unusual", "cert_expiry", "platform_component", "extension_update"];
+const ORDER = ["host_down", "cpu_high", "memory_high", "disk_full", "disk_critical", "cpu_unusual", "memory_unusual", "disk_io_unusual", "network_unusual", "database_down", "redis_memory", "redis_persistence", "container_down", "service_down", "web_errors", "proxy_backend_down", "proxy_server_down", "disk_smart", "disk_sectors", "disk_wear", "disk_temperature", "raid_degraded", "raid_rebuild", "ad_replication", "ad_sysvol", "dhcp_scope_full", "dhcp_failover", "hyperv_replication", "vm_heartbeat", "hyperv_checkpoint", "role_query_failed", "security_event", "vuln_exploited", "software_eol", "device_down", "check_failed", "check_latency_unusual", "cert_expiry", "unknown_device", "platform_component", "extension_update"];
 
 export function RulesSettings() {
   const { t, i18n } = useTranslation();

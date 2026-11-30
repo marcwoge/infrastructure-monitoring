@@ -783,6 +783,10 @@
         "extension_update": {
           "name": "Erweiterungs-Update verfügbar",
           "desc": "Der Erweiterungskatalog bietet eine neuere Version eines installierten Pakets – einmal je neuer Version gemeldet"
+        },
+        "unknown_device": {
+          "name": "Unbekanntes Gerät im Netzwerk",
+          "desc": "Die Netzwerk-Erkennung hat ein Gerät gefunden, das weder überwacht noch als bekannt oder ignoriert markiert ist (nur Collectoren mit eingeschaltetem Alarm)"
         }
       },
       "fromExtension": "aus der Erweiterung „{{id}}“"
@@ -969,7 +973,8 @@
       "requireSignature": "Gültige Signatur verlangen (unsignierte Kataloge werden blockiert)",
       "newerInstalled": "Installiert: {{version}} (neuer)",
       "labelOnlyHint": "Ohne diese Option kennzeichnet ein vertrauenswürdiger Schlüssel den Katalog nur: Fehlt die Signaturdatei, lassen sich Pakete weiterhin installieren – als „Unsigniert“. Zum Erzwingen der Signatur einschalten.",
-      "installedVersion": "Installiert: {{version}}"
+      "installedVersion": "Installiert: {{version}}",
+      "installFirst": "Das Paket „{{id}}“ ist nicht installiert: Installieren Sie es unten aus dem Katalog und klicken Sie dann in der Netzwerk-Erkennung erneut auf „Überwachen“."
     },
     "watchdog": {
       "title": "Watchdog",
@@ -1207,6 +1212,111 @@
         "failed": "fehlgeschlagen"
       }
     },
+    "netDiscovery": {
+      "nav": "Netzwerk-Erkennung",
+      "title": "Netzwerk-Erkennung",
+      "intro": "Standort-Collectoren durchsuchen die eingetragenen Bereiche ihres Netzwerks nach Zeitplan – ICMP-Echo, TCP-Verbindungsversuche auf wenige Ports, ARP-Tabelle, SNMP-Systemgruppe mit Ihren Lese-Zugangsdaten und Reverse-DNS – und listen die gefundenen Geräte auf. Collectoren brauchen Ironwatch 0.1.36 oder neuer.",
+      "legal": "Durchsuchen Sie nur Netzwerke, die Sie selbst betreiben oder für die der Kunde es Ihnen schriftlich erlaubt hat. Systeme zur Angriffserkennung (IDS) können den Suchlauf als Portscan melden – informieren Sie die Betreiber des Netzwerks vorher oder lassen Sie die Adresse des Collectors dort zu.",
+      "noSites": "Noch kein Collector hat eine Netzwerk-Erkennung.",
+      "noCollectors": "Die Netzwerk-Erkennung läuft auf Standort-Collectoren. Installieren Sie zuerst einen Standort-Collector (Einstellungen → Geräte).",
+      "add": "Collector einrichten …",
+      "subnets": "Bereiche",
+      "subnetsHint": "Ein IPv4-Bereich je Zeile (CIDR), nur private Netze, je höchstens /22.",
+      "exclude": "Ausgenommen",
+      "excludeHint": "Adressen oder Bereiche, die nie geprüft werden, eine je Zeile.",
+      "ports": "TCP-Ports",
+      "portsHint": "Durch Kommas getrennt, höchstens 32. Verbindungsversuche auf diese Ports zeigen Hosts und ihre Verwaltungsoberflächen.",
+      "rate": "Prüfungen je Sekunde",
+      "rateHint": "Obergrenze für Verbindungsversuche, Echo-Anfragen und SNMP-Abfragen zusammen.",
+      "interval": "Zeitplan",
+      "everyHours_one": "stündlich",
+      "everyHours_other": "alle {{count}} Stunden",
+      "enabled": "Erkennung eingeschaltet",
+      "disabled": "aus",
+      "alertUnknown": "Bei unbekannten Geräten alarmieren",
+      "alertHint": "Löst die Regel „Unbekanntes Gerät im Netzwerk“ für Geräte aus, die weder überwacht noch als bekannt oder ignoriert markiert sind und in den letzten zwei Läufen gesehen wurden – einmal je Gerät (nach MAC-Adresse, sonst nach Adresse), nicht bei jedem Lauf. Prüfen Sie den ersten Lauf („Alle als bekannt markieren“), bevor Sie dies einschalten.",
+      "snmpTitle": "SNMP-Lese-Zugangsdaten",
+      "snmpHint": "Werden in dieser Reihenfolge an jedem gefundenen Host versucht, um Name, Beschreibung und sysObjectID zu lesen. Verwenden Sie Zugangsdaten nur zum Lesen.",
+      "replaceSnmp_one": "Gespeicherte Zugangsdaten ersetzen (1)",
+      "replaceSnmp_other": "Die {{count}} gespeicherten Zugangsdaten ersetzen",
+      "snmpVersion": "SNMP-Version",
+      "community": "Community",
+      "user": "Benutzer",
+      "authProtocol": "Authentifizierungsprotokoll",
+      "authPassword": "Authentifizierungspasswort",
+      "privProtocol": "Verschlüsselungsprotokoll",
+      "privPassword": "Verschlüsselungspasswort",
+      "addCredential": "Zugangsdaten hinzufügen",
+      "removeCredential": "Entfernen",
+      "formTitle": "Netzwerk-Erkennung auf {{collector}}",
+      "lastRun": "Letzter Lauf",
+      "lastRunText": "{{time}}: {{found}} Geräte in {{scanned}} Adressen",
+      "never": "noch nicht gelaufen",
+      "running": "läuft …",
+      "requested": "startet innerhalb einer Minute",
+      "runNow": "Jetzt starten",
+      "confirmDelete": "Netzwerk-Erkennung von {{collector}} samt Geräteliste löschen?",
+      "devicesTitle": "Gefundene Geräte",
+      "devicesIntro": "Ausgegraut: im letzten Lauf nicht gefunden. „Überwachen“ öffnet das Formular des passenden Erweiterungspakets (oder eines SNMP-Geräts) mit Adresse und Collector.",
+      "allSites": "Alle Collectoren",
+      "filter": "Filter",
+      "filters": {
+        "open": "Zu prüfen",
+        "all": "Alle",
+        "new": "Neu",
+        "known": "Bekannt",
+        "ignored": "Ignoriert",
+        "monitored": "Überwacht"
+      },
+      "acknowledgeAll": "Alle als bekannt markieren",
+      "noDevices": "Keine Geräte.",
+      "col": {
+        "address": "Adresse",
+        "mac": "MAC / Hersteller",
+        "name": "Name (DNS)",
+        "ports": "Offene Ports",
+        "snmp": "SNMP-Identität",
+        "type": "Typ / Paket",
+        "seen": "Gesehen",
+        "status": "Status"
+      },
+      "firstSeen": "zuerst {{time}}",
+      "lastSeen": "zuletzt {{time}}",
+      "status": {
+        "new": "Neu",
+        "known": "Bekannt",
+        "ignored": "Ignoriert"
+      },
+      "monitored": "Überwacht",
+      "monitor": "Überwachen",
+      "markKnown": "Bekannt",
+      "ignore": "Ignorieren",
+      "reset": "Zurücksetzen",
+      "notInstalled": "nicht installiert",
+      "types": {
+        "firewall": "Firewall",
+        "router": "Router",
+        "network": "Netzwerkgerät",
+        "ups": "USV",
+        "pdu": "PDU",
+        "sensor": "Sensor",
+        "nas": "NAS",
+        "hypervisor": "Hypervisor",
+        "backup": "Backup-Server",
+        "bmc": "Management-Controller (BMC)",
+        "server": "Server",
+        "windows": "Windows",
+        "linux": "Linux/Unix",
+        "printer": "Drucker",
+        "camera": "Kamera",
+        "phone": "IP-Telefon",
+        "industrial": "Modbus/Industrie",
+        "vm": "Virtuelle Maschine",
+        "unknown": "Unbekannt"
+      },
+      "lost": "keine Rückmeldung vom Collector (verloren) – läuft innerhalb einer Minute erneut",
+      "randomMac": "zufällige MAC – erkannt an der Adresse"
+    },
     "statusPages": {
       "title": "Statusseiten",
       "add": "Neue Statusseite",
@@ -1418,7 +1528,8 @@
     "disk_io_unusual": "{{host}}: Festplatten ungewöhnlich ausgelastet – {{value}}, üblich um diese Zeit {{baseline}}",
     "network_unusual": "{{host}}: ungewöhnlich viel Netzwerkverkehr – {{value}}, üblich um diese Zeit {{baseline}}",
     "check_latency_unusual": "Prüfung „{{subject}}“ ungewöhnlich langsam – {{value}}, üblich um diese Zeit {{baseline}}",
-    "extension_update": "Erweiterung {{host}}: Version {{subject}} ist im Katalog verfügbar"
+    "extension_update": "Erweiterung {{host}}: Version {{subject}} ist im Katalog verfügbar",
+    "unknown_device": "{{host}}: unbekanntes Gerät {{subject}} im Netzwerk"
   },
   "channelTypes": {
     "email": "E-Mail",

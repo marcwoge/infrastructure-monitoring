@@ -1102,6 +1102,92 @@ export function tr(text: Text | undefined, lang: string | undefined): string {
   return text[lang ?? "en"] || text.en || Object.values(text)[0] || "";
 }
 
+/** SNMP read credentials tried by network discovery (never returned by the API). */
+export type DiscoverySNMP = {
+  version: string;
+  community?: string;
+  user?: string;
+  authProtocol?: string;
+  authPassword?: string;
+  privProtocol?: string;
+  privPassword?: string;
+  context?: string;
+};
+
+/** Network discovery configuration of a site collector. */
+export type DiscoverySite = {
+  id: number;
+  tenant: string;
+  collector: string;
+  enabled: boolean;
+  subnets: string[];
+  exclude: string[];
+  ports: number[];
+  rate: number;
+  intervalHours: number;
+  hasSnmp: boolean;
+  snmpCount: number;
+  alertUnknown: boolean;
+  runStartedAt: string | null;
+  runRequested: boolean;
+  /** claimed, no report yet */
+  running: boolean;
+  /** claimed hours ago without a report: lost (it is handed out again) */
+  runLost: boolean;
+  lastRunAt: string | null;
+  lastCompleteAt: string | null;
+  lastScanned: number;
+  lastFound: number;
+  lastError: string;
+};
+
+export type DiscoverySiteInput = {
+  tenant?: string;
+  collector?: string;
+  enabled: boolean;
+  subnets: string[];
+  exclude: string[];
+  ports: number[];
+  rate: number;
+  intervalHours: number;
+  alertUnknown: boolean;
+  /** replaces the stored credentials; omitted = keep them, [] = remove them */
+  snmp?: DiscoverySNMP[];
+};
+
+export type DiscoveryCollector = { tenant: string; collector: string; site: string; version: string };
+
+/** A device found by network discovery. */
+export type DiscoveredDevice = {
+  id: number;
+  site: number;
+  tenant: string;
+  collector: string;
+  /** MAC address, or "ip:" and the address (no or a randomised MAC address) */
+  ident: string;
+  ip: string;
+  mac: string;
+  /** locally administered (randomised) MAC address: the device is identified by its address */
+  randomMac: boolean;
+  vendor: string;
+  hostname: string;
+  ports: number[];
+  snmpName: string;
+  snmpDescr: string;
+  snmpObjectId: string;
+  firstSeen: string;
+  lastSeen: string;
+  status: "new" | "ignored" | "known";
+  statusBy: string;
+  statusAt: string | null;
+  inLastRun: boolean;
+  /** guessed device type ("" = unknown) */
+  type: string;
+  /** catalog packages that fit; port = where its web interface or API answered */
+  packages: { id: string; port?: number }[];
+  monitored: boolean;
+};
+
 /** Error returned by the API: `code` is stable and translated via `errors.<code>`. */
 export class ApiError extends Error {
   constructor(
@@ -1224,6 +1310,17 @@ export const api = {
   deleteExtInstance: (id: number) => request<void>("DELETE", `/api/v1/extension-instances/${id}`),
   testExtInstance: (i: ExtInstanceInput) => request<ExtTestResult>("POST", "/api/v1/extension-instances/test", i),
   extensionViews: () => get<ExtensionViews>("/api/v1/extensions/views"),
+  discoverySites: () =>
+    get<{ sites: DiscoverySite[]; collectors: DiscoveryCollector[]; defaults: { ports: number[]; rate: number; intervalHours: number } }>(
+      "/api/v1/discovery/sites",
+    ),
+  saveDiscoverySite: (id: number | undefined, s: DiscoverySiteInput) =>
+    request<{ id: number }>(id ? "PUT" : "POST", id ? `/api/v1/discovery/sites/${id}` : "/api/v1/discovery/sites", s),
+  deleteDiscoverySite: (id: number) => request<void>("DELETE", `/api/v1/discovery/sites/${id}`),
+  runDiscoverySite: (id: number) => request<void>("POST", `/api/v1/discovery/sites/${id}/run`),
+  acknowledgeDiscoverySite: (id: number) => request<{ devices: number }>("POST", `/api/v1/discovery/sites/${id}/acknowledge`),
+  discoveredDevices: (site?: number) => get<{ devices: DiscoveredDevice[] }>(`/api/v1/discovery/devices${query({ site: site ? String(site) : undefined })}`),
+  setDiscoveredStatus: (id: number, status: DiscoveredDevice["status"]) => request<void>("PUT", `/api/v1/discovery/devices/${id}`, { status }),
   dashboards: () => get<{ dashboards: CustomDashboard[]; canCreate: boolean }>("/api/v1/dashboards"),
   dashboardMeta: () => get<DashboardMeta>("/api/v1/dashboards/meta"),
   dashboard: (id: number) => get<CustomDashboard>(`/api/v1/dashboards/${id}`),
