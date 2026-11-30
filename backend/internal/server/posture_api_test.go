@@ -6,6 +6,8 @@ package server
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -147,6 +149,14 @@ func TestSecurityScore(t *testing.T) {
 	if cov := r.body["coverage"].(map[string]any); cov["partial"] != true {
 		t.Errorf("partial data not marked: %s", r.raw)
 	}
+	// nor is one from a vulnerability query that hit its size limit
+	e.srv.opt.Security = incompleteVulns{&fakeSecurity{}}
+	if err := e.srv.SnapshotScores(ctx, tomorrow); err != errPartialScore {
+		t.Errorf("incomplete snapshot: %v", err)
+	}
+	if ok, err := e.st.HasScoreSnapshots(ctx, tomorrow); err != nil || ok {
+		t.Errorf("incomplete data stored: %v %v", ok, err)
+	}
 	e.srv.opt.Security = &fakeSecurity{}
 	if n, err := e.st.PurgeScoreSnapshots(ctx, now.AddDate(0, 0, 1)); err != nil || n != 7 {
 		t.Errorf("purge: %d %v (want 2 tenants + 5 systems)", n, err)
@@ -209,4 +219,28 @@ type failingSCA struct{ *fakeSecurity }
 func (f failingSCA) SCA(ctx context.Context, ids []string) ([]security.SCAResult, error) {
 	res, _ := f.fakeSecurity.SCA(ctx, ids)
 	return res, errors.New("configuration audit of 1 of 3 agents not readable")
+}
+
+// incompleteVulns reports that the vulnerability query hit its page limit.
+type incompleteVulns struct{ *fakeSecurity }
+
+func (f incompleteVulns) AgentVulns(ctx context.Context, ids, sevs, cves []string) ([]security.AgentVuln, bool, error) {
+	list, _, err := f.fakeSecurity.AgentVulns(ctx, ids, sevs, cves)
+	return list, false, err
+}
+
+// TestPosturePanic: a computation that panics fails its callers instead of leaving them waiting, and the next one runs.
+func TestPosturePanic(t *testing.T) {
+	s := &Server{log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s.postureCompute = func(context.Context) (*postureData, error) { panic("boom") }
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := s.posture(ctx, false); err == nil || !strings.Contains(err.Error(), "panicked") {
+		t.Fatalf("panic: %v", err)
+	}
+	want := &postureData{at: time.Now()}
+	s.postureCompute = func(context.Context) (*postureData, error) { return want, nil }
+	if d, err := s.posture(ctx, false); err != nil || d != want {
+		t.Fatalf("after a panic: %v %v", d, err)
+	}
 }

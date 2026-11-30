@@ -36,7 +36,8 @@ type postureData struct {
 	at       time.Time
 	tenants  map[string]posture.Tenant
 	coverage map[string]posture.Coverage
-	// partial: a source answered only in part; such a score is shown (marked) but never stored as the day's snapshot
+	// partial: a source answered only in part or a query hit its size limit (Coverage.Partial/Incomplete); such a
+	// score is shown (marked) but never stored as the day's snapshot
 	partial bool
 }
 
@@ -95,21 +96,40 @@ func (s *Server) posture(ctx context.Context, fresh bool) (*postureData, error) 
 	return s.postureCache, nil
 }
 
+// refreshPosture computes the score and wakes the waiting callers. Whatever happens – also a panic, which becomes
+// the computation's error – the run is marked finished, so no caller waits forever.
 func (s *Server) refreshPosture(done chan struct{}) {
+	var (
+		d   *postureData
+		err error
+	)
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("security score computation panicked: %v", p)
+			d = nil
+		}
+		if err != nil {
+			s.log.Warn("security score not computed", "err", err)
+		}
+		s.postureMu.Lock()
+		s.postureErr = err
+		if err == nil && d != nil {
+			s.postureCache = d
+		}
+		s.postureRun = nil
+		s.postureMu.Unlock()
+		close(done)
+	}()
 	ctx, cancel := context.WithTimeout(context.Background(), postureTimeout)
 	defer cancel()
-	d, err := s.computePosture(ctx)
-	if err != nil {
-		s.log.Warn("security score not computed", "err", err)
+	d, err = s.computeHook(ctx)
+}
+
+func (s *Server) computeHook(ctx context.Context) (*postureData, error) {
+	if s.postureCompute != nil {
+		return s.postureCompute(ctx)
 	}
-	s.postureMu.Lock()
-	s.postureErr = err
-	if err == nil {
-		s.postureCache = d
-	}
-	s.postureRun = nil
-	s.postureMu.Unlock()
-	close(done)
+	return s.computePosture(ctx)
 }
 
 // computePosture collects the findings of all systems and scores them.
@@ -177,7 +197,7 @@ func (s *Server) computePosture(ctx context.Context) (*postureData, error) {
 		sys := systems[k]
 		byTenant[sys.Tenant] = append(byTenant[sys.Tenant], *sys)
 	}
-	out := &postureData{at: now, tenants: map[string]posture.Tenant{}, coverage: map[string]posture.Coverage{}, partial: cov.Partial}
+	out := &postureData{at: now, tenants: map[string]posture.Tenant{}, coverage: map[string]posture.Coverage{}, partial: cov.Partial || cov.Incomplete}
 	w := posture.DefaultWeights()
 	for tenant, list := range byTenant {
 		if tenant == "" {

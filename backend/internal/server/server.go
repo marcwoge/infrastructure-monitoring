@@ -151,6 +151,8 @@ type Server struct {
 	postureCache *postureData
 	postureErr   error         // of the last computation
 	postureRun   chan struct{} // closed when the running computation ends (nil = none running)
+	// postureCompute replaces computePosture (tests only)
+	postureCompute func(context.Context) (*postureData, error)
 }
 
 type requestKey struct {

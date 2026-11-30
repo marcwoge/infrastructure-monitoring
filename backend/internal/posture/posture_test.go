@@ -49,6 +49,19 @@ func TestClassify(t *testing.T) {
 	}
 }
 
+func TestClassifyTwoSeverities(t *testing.T) {
+	// the same CVE on one system, reported critical for one package and high for another: counted once, as critical
+	for _, order := range [][]string{{"high", "critical"}, {"critical", "high"}} {
+		var s System
+		for _, sev := range order {
+			s.Classify("CVE-X", sev, false, 0)
+		}
+		if !reflect.DeepEqual(s.Critical, []string{"CVE-X"}) || len(s.High) != 0 {
+			t.Errorf("%v: critical %v, high %v", order, s.Critical, s.High)
+		}
+	}
+}
+
 func TestLinesAddUp(t *testing.T) {
 	// fractional raw points (configuration audit) and an overflowing system: the lines still add up exactly
 	for _, s := range []System{

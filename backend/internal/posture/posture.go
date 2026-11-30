@@ -13,6 +13,7 @@ package posture
 
 import (
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -120,27 +121,33 @@ type System struct {
 }
 
 // Classify sorts a CVE into the system's first category that applies: exploited (kev), likely exploited
-// (EPSS at least EPSSThreshold), critical, high; other CVEs are ignored. Each CVE is counted once.
+// (EPSS at least EPSSThreshold), critical, high; other CVEs are ignored. Each CVE is counted once: classified again
+// (e.g. reported with two severities for different packages), it stays in or moves to the higher category.
 func (s *System) Classify(cve, severity string, kev bool, epss float64) {
-	var list *[]string
+	lists := []*[]string{&s.Exploited, &s.Likely, &s.Critical, &s.High} // highest first
+	rank := -1
 	switch {
 	case kev:
-		list = &s.Exploited
+		rank = 0
 	case epss >= EPSSThreshold:
-		list = &s.Likely
+		rank = 1
 	case severity == "critical":
-		list = &s.Critical
+		rank = 2
 	case severity == "high":
-		list = &s.High
+		rank = 3
 	default:
 		return
 	}
-	for _, c := range *list {
-		if c == cve {
-			return
+	for i, l := range lists {
+		if j := slices.Index(*l, cve); j >= 0 {
+			if i <= rank {
+				return // already counted as high or higher
+			}
+			*l = slices.Delete(*l, j, j+1)
+			break
 		}
 	}
-	*list = append(*list, cve)
+	*lists[rank] = append(*lists[rank], cve)
 }
 
 // Deduction is what one category takes off a score.
