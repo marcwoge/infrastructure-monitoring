@@ -1,0 +1,33 @@
+<get_tasks_response status="200" status_text="OK">
+  <apply_overrides>0</apply_overrides>
+  <task id="0c1d7a3e-5b9f-4e2a-8c61-3f2d9e4b7a10">
+    <owner><name>scanner</name></owner>
+    <name>Servers weekly</name>
+    <comment/>
+    <usage_type>scan</usage_type>
+    <status>Done</status>
+    <report_count>4<finished>4</finished></report_count>
+    <last_report>
+      <report id="5e8f2a91-7c3d-4b6e-9a10-2d4c6e8f0a12">
+        <timestamp>2026-11-29T01:00:05Z</timestamp>
+        <scan_start>2026-11-29T01:00:05Z</scan_start>
+        <scan_end>2026-11-29T02:14:51Z</scan_end>
+        <result_count><hole>2</hole><info>1</info><log>3</log><warning>1</warning><false_positive>0</false_positive></result_count>
+        <severity>9.8</severity>
+      </report>
+    </last_report>
+  </task>
+  <task id="7a2b4c6d-8e0f-4a1b-9c3d-5e7f9a1b3c5d">
+    <name>New task</name>
+    <usage_type>scan</usage_type>
+    <status>New</status>
+    <report_count>0<finished>0</finished></report_count>
+  </task>
+  <task id="9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a">
+    <name>Policy audit</name>
+    <usage_type>audit</usage_type>
+    <last_report><report id="1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"><timestamp>2026-11-28T03:00:00Z</timestamp></report></last_report>
+  </task>
+  <filters id=""><term>usage_type=scan rows=500 first=1</term></filters>
+  <task_count>3<filtered>3</filtered><page>3</page></task_count>
+</get_tasks_response>

@@ -756,6 +756,61 @@ which the runner container has by default; without it the run continues with TCP
 delivering a report for about half an hour; a run without a report after 4 hours is shown as lost and handed out
 again. Logs: `docker logs ironwatch-runner`.
 
+### Network vulnerability scans (Greenbone / OpenVAS)
+
+If you run a **Greenbone Community Edition** or **OpenVAS** installation, Ironwatch imports the results of its scans
+and shows them next to the other vulnerabilities. Ironwatch does not install, bundle or control Greenbone and does
+not start scans: schedule the scan tasks in Greenbone as usual. Ironwatch reads the **last finished report of each
+scan task** over the Greenbone Management Protocol (GMP) – read-only commands only (`get_version`, `authenticate`,
+`get_tasks`, `get_reports`).
+
+**Setup**
+
+1. **A read-only Greenbone user.** In Greenbone create a user for Ironwatch (*Administration → Users*) with the role
+   *Observer* and add it as an observer to the scan tasks Ironwatch should import (*Scans → Tasks → Edit →
+   Observers*). Ironwatch never needs write permissions.
+2. **Make GMP reachable.** gvmd listens on a unix socket by default. Either
+   - let gvmd also listen on TCP with TLS (`gvmd --listen=<address> --port=9390`, certificates e.g. from
+     `gvm-manage-certs -a`; restrict access to the port with a firewall), or
+   - read the socket from a site collector on the Greenbone host: give its `ironwatch-runner` container access to
+     the socket (mount it, e.g. `-v /run/gvmd/gvmd.sock:/run/gvmd/gvmd.sock`) and enter the socket path as address.
+3. **Add the connection** under *Settings → Greenbone*:
+   - **Tenant**: the tenant whose systems the scans cover. *All tenants* (administrators only) matches across
+     tenants; results whose address or name matches systems of several tenants then stay visible to administrators
+     only.
+   - **Read by**: the Ironwatch server, or the runner of a site collector of that tenant when gvmd is in a remote
+     network (the collector needs Ironwatch 0.1.37 or later: run its install command again).
+   - **gvmd address**: `host:port` (usually port 9390) or the socket path (collector only).
+   - **GMP user and password** of step 1. They are stored encrypted, sent only to the reader of the connection and
+     never returned by the API or written to logs. Changing the address or switching TLS verification off asks for
+     the password again.
+   - **TLS verification** is on by default. For a certificate of your own CA paste the CA certificate (PEM). Switch
+     verification off only in a trusted network.
+   - **Task filter** (optional): a GMP filter selecting the tasks, e.g. `tag=ironwatch` or `name~prod`.
+   - **Minimum QoD** (quality of detection, default 70 as in Greenbone): results Greenbone is less sure about – e.g. a
+     version read from a banner that backports fixes – are left out to limit false positives.
+   - **Import** interval (default hourly; *Import now* fetches within a minute).
+
+The server reaches gvmd through the same network guard as extensions: loopback and the stack's own network are
+blocked unless an administrator allows them under *Settings → Extensions*.
+
+**What is imported.** Results with a CVSS score above 0 (log messages and results marked as false positive in
+Greenbone are left out; Greenbone's overrides are applied), with address, host name, port, NVT (OID and name),
+severity and CVSS score, QoD, CVEs and the suggested solution. A result that is no longer in the next report is
+removed; a failed import keeps the previous results and shows the error under *Settings → Greenbone*. At most 50,000
+results per connection are imported (the list shows when it was cut short).
+
+**Matching to systems.** Ironwatch assigns each scanned address to a monitored system – an agent system (by its name,
+also its short name), an SNMP device or an extension instance (by their address) – of the connection's tenant: first
+by address, then by host name. If several systems match, those at the site of the reading collector win; otherwise
+the result stays without a system and is marked *several systems match*. Results without a system are listed
+separately (*Security → Network vulnerability scans → No monitored system*), so unmanaged hosts do not go unnoticed.
+The assignment is updated every few minutes when systems are added or removed.
+
+The findings appear under *Security* with KEV and EPSS like the other vulnerabilities (see
+[Using → Security](using.md#security)). The alert rule **Network vulnerability** fires once per system and
+scanned address with high or critical findings or findings with an actively exploited CVE (CISA KEV).
+
 ## 7. Other devices and tools
 
 Anything with an HTTP API – routers like the FRITZ!Box, Elasticsearch, Kibana, storage systems, applications –

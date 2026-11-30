@@ -201,6 +201,77 @@ export type ImageVuln = {
   image: ContainerImage;
   intel?: ThreatIntelInfo;
 };
+/** A result of a Greenbone / OpenVAS network scan, matched to a monitored system when one has its address or name. */
+export type NetworkVuln = {
+  id: number;
+  connection: number;
+  connectionName: string;
+  ip: string;
+  port: string;
+  oid: string;
+  hostname: string;
+  name: string;
+  severity: VulnSeverity;
+  score: number;
+  qod: number;
+  cves: string[];
+  exploitedCves?: string[];
+  solution: string;
+  solutionType: string;
+  task: string;
+  firstSeen: string;
+  lastSeen: string;
+  tenant: string;
+  /** "" = no monitored system matched */
+  systemKind: "" | "host" | "device" | "extension";
+  systemId: number;
+  system: string;
+  site: string;
+  ambiguous: boolean;
+  intel?: ThreatIntelInfo;
+};
+export type NetworkScanStatus = { id: number; name: string; tenant: string; lastSuccessAt: string | null; failing: boolean; results: number; truncated: boolean };
+export type GreenboneReport = { taskId: string; task: string; reportId: string; time: string; results: number };
+export type GreenboneConnection = {
+  id: number;
+  name: string;
+  tenantId: number | null;
+  tenant: string;
+  collector: string;
+  address: string;
+  verifyTls: boolean;
+  ca: string;
+  hasCredentials: boolean;
+  username: string;
+  taskFilter: string;
+  minQod: number;
+  intervalMinutes: number;
+  enabled: boolean;
+  runRequested: boolean;
+  running: boolean;
+  lastRunAt: string | null;
+  lastSuccessAt: string | null;
+  lastError: string;
+  gmpVersion: string;
+  lastReports: GreenboneReport[];
+  lastResults: number;
+  truncated: boolean;
+};
+export type GreenboneInput = {
+  name: string;
+  tenant?: string;
+  collector?: string;
+  address: string;
+  verifyTls: boolean;
+  ca: string;
+  username: string;
+  /** "" keeps the stored password */
+  password: string;
+  taskFilter: string;
+  minQod: number;
+  intervalMinutes: number;
+  enabled: boolean;
+};
 export const imageSbomURL = (id: number) => url(`/api/v1/security/images/${id}/sbom`);
 export type HostSecurity = {
   available: boolean;
@@ -1272,6 +1343,14 @@ export const api = {
   images: () => get<{ hosts: ImageHost[]; images: ContainerImage[] }>("/api/v1/security/images"),
   imageVulns: (p: { tenant?: string; host?: string; severity?: string; q?: string; exploited?: string; running?: string; sort?: string }) =>
     get<{ vulnerabilities: ImageVuln[]; total: number; intel?: ThreatIntelStatus }>(`/api/v1/security/images/vulnerabilities${query(p)}`),
+  networkVulns: (p: { tenant?: string; kind?: string; system?: string; severity?: string; q?: string; exploited?: string; match?: string; sort?: string; limit?: string }) =>
+    get<{
+      vulnerabilities: NetworkVuln[];
+      total: number;
+      intel?: ThreatIntelStatus;
+      connections: NetworkScanStatus[];
+      counts: { matched: Partial<Record<VulnSeverity, number>>; unmatched: Partial<Record<VulnSeverity, number>> };
+    }>(`/api/v1/security/network${query(p)}`),
   hostImages: (id: number) => get<{ status: Omit<ImageHost, "images" | "hostId"> | null; images: ContainerImage[] }>(`/api/v1/hosts/${id}/images`),
   securityScore: (tenant?: string) => get<SecurityScore>(`/api/v1/security/score${query({ tenant })}`),
   securityScoreHistory: (tenant: string, host?: string, days = 90) =>
@@ -1361,6 +1440,14 @@ export const api = {
   acknowledgeDiscoverySite: (id: number) => request<{ devices: number }>("POST", `/api/v1/discovery/sites/${id}/acknowledge`),
   discoveredDevices: (site?: number) => get<{ devices: DiscoveredDevice[] }>(`/api/v1/discovery/devices${query({ site: site ? String(site) : undefined })}`),
   setDiscoveredStatus: (id: number, status: DiscoveredDevice["status"]) => request<void>("PUT", `/api/v1/discovery/devices/${id}`, { status }),
+  greenboneConnections: () =>
+    get<{ connections: GreenboneConnection[]; collectors: DiscoveryCollector[]; defaults: { port: number; minQod: number; intervalMinutes: number } }>(
+      "/api/v1/greenbone/connections",
+    ),
+  saveGreenbone: (id: number | undefined, g: GreenboneInput) =>
+    request<{ id: number }>(id ? "PUT" : "POST", id ? `/api/v1/greenbone/connections/${id}` : "/api/v1/greenbone/connections", g),
+  deleteGreenbone: (id: number) => request<void>("DELETE", `/api/v1/greenbone/connections/${id}`),
+  runGreenbone: (id: number) => request<void>("POST", `/api/v1/greenbone/connections/${id}/run`),
   dashboards: () => get<{ dashboards: CustomDashboard[]; canCreate: boolean }>("/api/v1/dashboards"),
   dashboardMeta: () => get<DashboardMeta>("/api/v1/dashboards/meta"),
   dashboard: (id: number) => get<CustomDashboard>(`/api/v1/dashboards/${id}`),

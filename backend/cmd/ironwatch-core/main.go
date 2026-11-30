@@ -207,6 +207,7 @@ func run(log *slog.Logger) error {
 	engines.extra = api.WatchdogComponent
 	engines.updates = api.ExtensionUpdates
 	engines.unknown = api.UnknownDevices
+	engines.network = api.NetworkVulns
 	if err := api.LoadIntegrations(ctx); err != nil {
 		return err
 	}
@@ -221,6 +222,7 @@ func run(log *slog.Logger) error {
 	go runThreatIntel(ctx, intel, sec, st, refreshIntel, log)
 	go purgeImageScans(ctx, st, agentSvc, log)
 	go api.RunScoreSnapshots(ctx)
+	go api.RunGreenbone(ctx)
 	go extMgr.Run(ctx)
 	go engine.Run(ctx, 30*time.Second)
 	go (&reports.Mailer{St: st, Notifier: notifier, Log: log}).Run(ctx, 10*time.Minute)
@@ -276,6 +278,7 @@ type platform struct {
 	extra    func(context.Context) (upstream.ComponentStatus, bool)
 	updates  func(context.Context) ([]alerting.ExtensionUpdate, error)
 	unknown  func(context.Context) ([]alerting.UnknownDevice, error)
+	network  func(context.Context) ([]alerting.NetworkHit, error)
 	security *security.Client
 	intel    *threatintel.Store
 	st       *store.Store
@@ -295,7 +298,8 @@ func runThreatIntel(ctx context.Context, intel *threatintel.Store, sec *security
 		if !intel.Status().Enabled {
 			continue
 		}
-		// CVEs of the security module (Wazuh) and of the container images (Trivy on the agents)
+		// CVEs of the security module (Wazuh), of the container images (Trivy on the agents) and of the network
+		// scans (Greenbone)
 		var cves []string
 		var err error
 		if sec.Available() {
@@ -307,8 +311,14 @@ func runThreatIntel(ctx context.Context, intel *threatintel.Store, sec *security
 				cves = append(cves, images...)
 			}
 		}
+		if err == nil {
+			var network []string
+			if network, err = st.GreenboneCVEs(ctx); err == nil {
+				cves = append(cves, network...)
+			}
+		}
 		if err == nil && len(cves) == 0 && !sec.Available() {
-			// nothing to look up yet: look again soon (the first image findings also trigger a download)
+			// nothing to look up yet: look again soon (the first image or network findings also trigger a download)
 			wait = time.Hour
 			continue
 		}
@@ -454,6 +464,14 @@ func (p *platform) UnknownDevices(ctx context.Context) ([]alerting.UnknownDevice
 		return nil, nil
 	}
 	return p.unknown(ctx)
+}
+
+// NetworkVulns feeds the alert rule "network vulnerability": Greenbone findings on monitored systems.
+func (p *platform) NetworkVulns(ctx context.Context) ([]alerting.NetworkHit, error) {
+	if p.network == nil {
+		return nil, nil
+	}
+	return p.network(ctx)
 }
 
 func (p *platform) Status(ctx context.Context) []upstream.ComponentStatus {

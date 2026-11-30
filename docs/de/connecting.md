@@ -778,6 +778,67 @@ einen Raw-Socket, den der Runner-Container standardmäßig hat; ohne ihn läuft 
 Der Runner versucht etwa eine halbe Stunde lang, einen Bericht zuzustellen; ein Lauf ohne Bericht nach 4 Stunden gilt
 als verloren und wird erneut vergeben. Logs: `docker logs ironwatch-runner`.
 
+### Netzwerk-Schwachstellenscans (Greenbone / OpenVAS)
+
+Wenn Sie eine **Greenbone Community Edition** oder **OpenVAS** betreiben, übernimmt Ironwatch die Ergebnisse ihrer
+Scans und zeigt sie neben den anderen Schwachstellen. Ironwatch installiert, bündelt oder steuert Greenbone nicht und
+startet keine Scans: Planen Sie die Scan-Aufgaben wie gewohnt in Greenbone. Ironwatch liest den **letzten
+abgeschlossenen Bericht jeder Scan-Aufgabe** über das Greenbone Management Protocol (GMP) – nur lesende Befehle
+(`get_version`, `authenticate`, `get_tasks`, `get_reports`).
+
+**Einrichtung**
+
+1. **Ein Greenbone-Benutzer mit Leserechten.** Legen Sie in Greenbone einen Benutzer für Ironwatch an
+   (*Administration → Benutzer*) mit der Rolle *Observer* und tragen Sie ihn bei den Scan-Aufgaben, die Ironwatch
+   übernehmen soll, als Beobachter ein (*Scans → Aufgaben → Bearbeiten → Beobachter*). Schreibrechte braucht
+   Ironwatch nie.
+2. **GMP erreichbar machen.** gvmd lauscht standardmäßig auf einem Unix-Socket. Entweder
+   - lassen Sie gvmd zusätzlich per TCP mit TLS lauschen (`gvmd --listen=<Adresse> --port=9390`, Zertifikate z. B.
+     von `gvm-manage-certs -a`; den Port per Firewall beschränken), oder
+   - lesen Sie den Socket mit einem Standort-Collector auf dem Greenbone-Host: Geben Sie dessen Container
+     `ironwatch-runner` Zugriff auf den Socket (einbinden, z. B. `-v /run/gvmd/gvmd.sock:/run/gvmd/gvmd.sock`) und
+     tragen Sie den Socket-Pfad als Adresse ein.
+3. **Verbindung anlegen** unter *Einstellungen → Greenbone*:
+   - **Mandant**: der Mandant, dessen Systeme die Scans abdecken. *Alle Mandanten* (nur Administratoren) ordnet
+     mandantenübergreifend zu; Ergebnisse, deren Adresse oder Name zu Systemen mehrerer Mandanten passt, sehen dann
+     nur Administratoren.
+   - **Gelesen von**: der Ironwatch-Server oder der Runner eines Standort-Collectors dieses Mandanten, wenn gvmd in
+     einem entfernten Netz steht (der Collector braucht Ironwatch 0.1.37 oder neuer: Installationsbefehl erneut
+     ausführen).
+   - **gvmd-Adresse**: `host:port` (meist Port 9390) oder der Socket-Pfad (nur Collector).
+   - **GMP-Benutzer und Passwort** aus Schritt 1. Sie werden verschlüsselt gespeichert, nur an den Leser der
+     Verbindung gegeben und nie von der API zurückgegeben oder protokolliert. Eine geänderte Adresse oder
+     abgeschaltete TLS-Prüfung verlangt das Passwort erneut.
+   - **TLS-Prüfung** ist standardmäßig an. Bei einem Zertifikat Ihrer eigenen CA fügen Sie das CA-Zertifikat (PEM)
+     ein. Schalten Sie die Prüfung nur in einem vertrauenswürdigen Netz ab.
+   - **Aufgabenfilter** (optional): ein GMP-Filter für die Aufgaben, z. B. `tag=ironwatch` oder `name~prod`.
+   - **Mindest-QoD** (Erkennungsqualität, Standard 70 wie in Greenbone): Ergebnisse, bei denen Greenbone unsicher ist
+     – etwa eine aus einem Banner gelesene Version bei zurückportierten Korrekturen –, werden ausgelassen, um
+     Fehlalarme zu begrenzen.
+   - **Import**-Abstand (Standard stündlich; *Jetzt importieren* holt innerhalb einer Minute).
+
+Der Server erreicht gvmd über denselben Netzwerkschutz wie Erweiterungen: Loopback und das eigene Netz des Stacks sind
+gesperrt, solange ein Administrator sie nicht unter *Einstellungen → Erweiterungen* erlaubt.
+
+**Was übernommen wird.** Ergebnisse mit einem CVSS-Wert über 0 (Log-Meldungen und in Greenbone als Fehlalarm
+markierte Ergebnisse fallen weg; die Übersteuerungen von Greenbone gelten), mit Adresse, Hostname, Port, NVT (OID und
+Name), Schweregrad und CVSS-Wert, QoD, CVEs und der empfohlenen Lösung. Ein Ergebnis, das im nächsten Bericht fehlt,
+wird entfernt; ein fehlgeschlagener Import behält die bisherigen Ergebnisse und zeigt den Fehler unter
+*Einstellungen → Greenbone*. Höchstens 50.000 Ergebnisse je Verbindung werden übernommen (die Liste zeigt, wenn
+gekürzt wurde).
+
+**Zuordnung zu Systemen.** Ironwatch ordnet jede gescannte Adresse einem überwachten System des Mandanten der
+Verbindung zu – einem Agent-System (über seinen Namen, auch den Kurznamen), einem SNMP-Gerät oder einer
+Erweiterungsinstanz (über deren Adresse): zuerst über die Adresse, dann über den Hostnamen. Passen mehrere Systeme,
+gewinnen die am Standort des lesenden Collectors; sonst bleibt das Ergebnis ohne System und ist als *mehrere Systeme
+passen* markiert. Ergebnisse ohne System werden gesondert gelistet (*Sicherheit → Netzwerk-Schwachstellenscans →
+Ohne überwachtes System*), damit unverwaltete Hosts nicht untergehen. Die Zuordnung wird alle paar Minuten
+aktualisiert, wenn Systeme hinzukommen oder wegfallen.
+
+Die Funde erscheinen unter *Sicherheit* mit KEV und EPSS wie die anderen Schwachstellen (siehe
+[Bedienung → Sicherheit](using.md#sicherheit)). Die Alarmregel **Netzwerk-Schwachstelle** meldet sich einmal je
+System und gescannter Adresse mit hohen oder kritischen Funden oder Funden mit aktiv ausgenutzter CVE (CISA KEV).
+
 ## 7. Weitere Geräte und Tools
 
 Alles mit HTTP-API – Router wie die FRITZ!Box, Elasticsearch, Kibana, Speichersysteme, Anwendungen – wird über ein

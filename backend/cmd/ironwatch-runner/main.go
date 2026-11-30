@@ -5,8 +5,9 @@
 // Ironwatch server cannot reach itself. It fetches its assignments from Ironwatch,
 // polls the devices in the local network with the same engine as the server and
 // sends the results back. It also runs the network discovery configured for its
-// collector (sweep of the configured ranges, see package discovery). Connections
-// to Ironwatch are outbound only.
+// collector (sweep of the configured ranges, see package discovery) and reads the
+// reports of Greenbone installations assigned to it (see package greenbone).
+// Connections to Ironwatch are outbound only.
 //
 // Configuration (environment):
 //
@@ -19,6 +20,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -37,6 +39,7 @@ import (
 
 	"ironwatch/internal/discovery"
 	"ironwatch/internal/extensions"
+	"ironwatch/internal/greenbone"
 	"ironwatch/internal/version"
 )
 
@@ -59,6 +62,8 @@ type runner struct {
 
 	// discovering: a discovery run is in progress (one at a time)
 	discovering atomic.Bool
+	// fetching: Greenbone reports are being read (one batch at a time)
+	fetching atomic.Bool
 }
 
 func main() {
@@ -114,6 +119,7 @@ func (r *runner) run(ctx context.Context) {
 		case <-cfgTick.C:
 			r.refresh(ctx)
 			r.discover(ctx)
+			r.greenbone(ctx)
 		case <-jobTick.C:
 			r.jobs(ctx, sem)
 		case <-pollTick.C:
@@ -309,6 +315,91 @@ func (r *runner) discover(ctx context.Context) {
 			}
 		}
 	}()
+}
+
+// greenbone asks Ironwatch for due Greenbone fetches and runs them one after another in the background.
+func (r *runner) greenbone(ctx context.Context) {
+	if r.fetching.Load() {
+		return
+	}
+	var resp struct {
+		Jobs []greenbone.Job `json:"jobs"`
+	}
+	if err := r.call(ctx, http.MethodPost, "/agent/greenbone/claim", nil, &resp); err != nil {
+		r.log.Debug("greenbone not available", "err", err) // e.g. an older Ironwatch
+		return
+	}
+	if len(resp.Jobs) == 0 {
+		return
+	}
+	r.fetching.Store(true)
+	go func() {
+		defer r.fetching.Store(false)
+		for _, job := range resp.Jobs {
+			rep := greenbone.Fetch(ctx, job, nil)
+			if ctx.Err() != nil {
+				return
+			}
+			r.log.Info("greenbone reports read", "connection", job.Connection, "reports", len(rep.Reports), "results", len(rep.Results), "err", rep.Error)
+			for attempt := 0; ; attempt++ {
+				err := r.upload(ctx, "/agent/greenbone/report", rep)
+				if err == nil || ctx.Err() != nil {
+					break
+				}
+				if attempt == 3 {
+					r.log.Error("greenbone report not delivered, giving up", "err", err)
+					break
+				}
+				r.log.Warn("greenbone report not delivered, retrying", "err", err)
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(reportRetries[attempt]):
+				}
+			}
+		}
+	}()
+}
+
+// upload sends a large JSON body gzip-compressed with a long timeout.
+func (r *runner) upload(ctx context.Context, path string, body any) error {
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if err := json.NewEncoder(zw).Encode(body); err != nil {
+		return err
+	}
+	if err := zw.Close(); err != nil {
+		return err
+	}
+	token, err := os.ReadFile(r.tokenFile)
+	if err != nil {
+		return fmt.Errorf("token: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.base+path+"?id="+url.QueryEscape(r.name), &buf)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
+	if key, err := os.ReadFile(r.keyFile); err == nil && len(bytes.TrimSpace(key)) > 0 {
+		req.Header.Set("X-Ironwatch-Agent-Key", strings.TrimSpace(string(key)))
+	}
+	req.Header.Set("User-Agent", "ironwatch-runner/"+version.Get().Version)
+	req.Header.Set("X-Requested-With", "ironwatch")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Encoding", "gzip")
+	resp, err := (&http.Client{}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("POST %s: HTTP %d %s", path, resp.StatusCode, strings.TrimSpace(string(msg)))
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return nil
 }
 
 func toRemote(id int64, res extensions.Result) extensions.RemoteResult {

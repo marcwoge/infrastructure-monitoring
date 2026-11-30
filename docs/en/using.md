@@ -180,6 +180,13 @@ the same severity, KEV/EPSS and priority as above, plus image, tag, digest and f
 *Security* menu appear as soon as a system reports images, also without the security module. The alert rule
 **Vulnerable container image** fires for running containers with exploited or fixable critical vulnerabilities.
 
+**Network vulnerability scans:** with a Greenbone / OpenVAS connection (see
+[Connecting → Network vulnerability scans](connecting.md#network-vulnerability-scans-greenbone--openvas)) the card
+**Network vulnerability scans** lists the results of the last Greenbone reports – finding, severity, CVSS, KEV/EPSS,
+address and port, the monitored system it belongs to and Greenbone's quality of detection; click a finding for the
+solution, NVT and task. *Systems* filters for findings on monitored systems or on addresses without one. The alert
+rule **Network vulnerability** fires for high, critical or actively exploited findings on monitored systems.
+
 ### Security score and compliance
 
 **Security → Security score** rates each tenant and each of its systems from 0 to 100 – only from data Ironwatch

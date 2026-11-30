@@ -413,6 +413,36 @@
         "docker_missing": "Docker nicht erreichbar",
         "docker_missingHint": "Docker ist auf diesem System nicht installiert oder läuft nicht; gezeigt werden die Images der letzten Meldung."
       }
+    },
+    "network": {
+      "title": "Netzwerk-Schwachstellenscans (Greenbone)",
+      "hint": "Ergebnisse der letzten Berichte der Scan-Aufgaben Ihrer Greenbone-/OpenVAS-Installation, den überwachten Systemen über Adresse und Hostnamen zugeordnet. Ironwatch liest die Berichte nur; die Scans werden in Greenbone geplant. Ergebnisse unter der Erkennungsqualität (QoD) der Verbindung werden nicht übernommen.",
+      "connection": "Greenbone-Verbindung",
+      "lastImport": "Letzter Import",
+      "results": "Ergebnisse",
+      "never": "noch nicht",
+      "failing": "letzter Import fehlgeschlagen",
+      "truncated": "zu viele Ergebnisse, gekürzt",
+      "summary": "Hoch und kritisch: {{matched}} auf überwachten Systemen, {{unmatched}} auf Adressen ohne überwachtes System.",
+      "findings": "Funde",
+      "match": "Systeme",
+      "matchAll": "Alle Adressen",
+      "matchMatched": "Überwachte Systeme",
+      "matchUnmatched": "Ohne überwachtes System",
+      "search": "Name, CVE, Adresse, System suchen…",
+      "finding": "Fund",
+      "address": "Adresse",
+      "qodHint": "Erkennungsqualität (%): wie zuverlässig Greenbone das Ergebnis einschätzt",
+      "solution": "Lösung",
+      "task": "Aufgabe",
+      "firstSeen": "zuerst gesehen",
+      "ambiguous": "mehrere Systeme passen",
+      "noSystem": "kein überwachtes System",
+      "kind": {
+        "host": "System",
+        "device": "SNMP-Gerät",
+        "extension": "Erweiterungsinstanz"
+      }
     }
   },
   "components": {
@@ -805,6 +835,10 @@
         "image_vuln": {
           "name": "Verwundbares Container-Image",
           "desc": "Ein laufender Container nutzt ein Image mit einer aktiv ausgenutzten (CISA KEV) oder einer kritischen Schwachstelle, die in einer neueren Version behoben ist (Modul „Container-Image-Prüfung“)"
+        },
+        "network_vuln": {
+          "name": "Netzwerk-Schwachstelle",
+          "desc": "Ein Greenbone-Scan hat auf einem überwachten System eine hohe oder kritische Schwachstelle gefunden oder eine mit aktiv ausgenutzter CVE (CISA KEV)"
         },
         "software_eol": {
           "name": "Ohne Herstellersupport",
@@ -1441,6 +1475,50 @@
       "lost": "keine Rückmeldung vom Collector (verloren) – läuft innerhalb einer Minute erneut",
       "randomMac": "zufällige MAC – erkannt an der Adresse"
     },
+    "greenbone": {
+      "nav": "Greenbone",
+      "title": "Greenbone / OpenVAS",
+      "intro": "Ergebnisse von Netzwerk-Schwachstellenscans aus einer von Ihnen betriebenen Greenbone-Community-Edition- oder OpenVAS-Installation übernehmen. Ironwatch verbindet sich per GMP mit gvmd (TLS, meist Port 9390; oder über den Unix-Socket von gvmd durch einen Standort-Collector auf dem Greenbone-Host), liest den letzten Bericht jeder Scan-Aufgabe und zeigt die Ergebnisse in der Sicherheitsansicht. Die Scans werden in Greenbone geplant; Ironwatch startet sie nicht. Verwenden Sie einen Greenbone-Benutzer mit reinen Leserechten.",
+      "add": "Verbindung hinzufügen",
+      "none": "Noch keine Greenbone-Verbindung.",
+      "name": "Name",
+      "reader": "Gelesen von",
+      "readerHint": "Der Ironwatch-Server oder der Runner eines Standort-Collectors, der gvmd erreicht",
+      "viaCore": "Ironwatch-Server",
+      "viaCollector": "Standort-Collector {{collector}}",
+      "address": "gvmd-Adresse",
+      "addressHint": "host:port des GMP-Listeners von gvmd (meist {{port}}) oder der Pfad seines Unix-Sockets (nur Standort-Collector auf dem Greenbone-Host)",
+      "allTenants": "Alle Mandanten",
+      "tenantHint": "Ergebnisse werden nur den Systemen dieses Mandanten zugeordnet. „Alle Mandanten“ ordnet mandantenübergreifend zu (Adressen ohne eindeutiges System sehen nur Administratoren aller Mandanten).",
+      "username": "GMP-Benutzer",
+      "usernameHint": "Ein Greenbone-Benutzer, der Aufgaben und Berichte lesen darf",
+      "password": "Passwort",
+      "passwordKeep": "Leer lassen, um das gespeicherte Passwort zu behalten",
+      "taskFilter": "Aufgabenfilter",
+      "taskFilterHint": "Optionaler GMP-Filter für die Scan-Aufgaben, z. B. tag=ironwatch oder name~prod. Leer: alle Scan-Aufgaben, die der Benutzer sieht.",
+      "minQod": "Mindest-QoD (%)",
+      "minQodHint": "Ergebnisse mit geringerer Erkennungsqualität werden ausgelassen (Greenbone-Standard: 70)",
+      "interval": "Import",
+      "everyMinutes": "alle {{count}} Minuten",
+      "everyHours_one": "stündlich",
+      "everyHours_other": "alle {{count}} Stunden",
+      "verifyTls": "TLS-Zertifikat von gvmd prüfen",
+      "noVerifyHint": "Ohne Prüfung könnte jeder zwischen Ironwatch und gvmd das GMP-Passwort mitlesen. Hinterlegen Sie besser unten das Zertifikat Ihrer Greenbone-CA.",
+      "ca": "CA-Zertifikat (PEM, optional)",
+      "caHint": "Die Zertifizierungsstelle, die das Zertifikat von gvmd signiert hat, falls sie nicht öffentlich vertraut ist (z. B. die von gvm-manage-certs erzeugte CA)",
+      "enabled": "Import aktiv",
+      "disabled": "deaktiviert",
+      "noVerify": "TLS nicht geprüft",
+      "lastRun": "Letzter Import",
+      "lastRunText": "{{time}}: {{results}} Ergebnisse aus {{reports}} Berichten",
+      "running": "importiert…",
+      "requested": "Import angefordert",
+      "never": "nie",
+      "truncated": "zu viele Ergebnisse, gekürzt",
+      "runNow": "Jetzt importieren",
+      "editTitle": "{{name}} bearbeiten",
+      "confirmDelete": "Verbindung „{{name}}“ und ihre importierten Funde löschen?"
+    },
     "statusPages": {
       "title": "Statusseiten",
       "add": "Neue Statusseite",
@@ -1625,6 +1703,7 @@
     "security_event": "{{host}}: Sicherheitsereignis „{{subject}}“ (Stufe {{value}})",
     "vuln_exploited": "{{host}}: aktiv ausgenutzte Schwachstelle {{subject}} (CISA KEV)",
     "image_vuln": "{{host}}: Container-Image {{subject}} hat {{value}} kritische oder aktiv ausgenutzte Schwachstelle(n)",
+    "network_vuln": "{{host}}: Netzwerkscan meldet {{value}} hohe, kritische oder aktiv ausgenutzte Schwachstelle(n) auf {{subject}}",
     "software_eol": "{{host}}: Herstellersupport für {{subject}} endet in {{value}}",
     "log_one": "{{host}}: {{count}} Treffer für Logregel „{{subject}}“",
     "log_other": "{{host}}: {{count}} Treffer für Logregel „{{subject}}“",

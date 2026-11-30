@@ -49,6 +49,11 @@ export function Header({ user, route, onLogout }: { user: User; route: string; o
       .images()
       .then((r) => r.hosts.length > 0 && setSecurity(true))
       .catch(() => undefined);
+    // so do the network scans of a Greenbone installation
+    api
+      .networkVulns({ severity: "critical", limit: "1" })
+      .then((r) => (r.connections.length > 0 || r.total > 0) && setSecurity(true))
+      .catch(() => undefined);
   }, [customer]);
   const logo = url(theme === "dark" && b.logoDarkUrl ? b.logoDarkUrl : b.logoUrl);
   const nav = customer
