@@ -408,3 +408,26 @@ func (s *Store) ImageScanSystems(ctx context.Context) ([][2]string, error) {
 		return t, err
 	})
 }
+
+// ImageSystemCVE is one CVE found in an image used by a running container on one system.
+type ImageSystemCVE struct {
+	Tenant, Host, CVE string
+}
+
+// RunningImageCVEs lists, without limit, each distinct (system, CVE) pair of images used by running containers whose
+// severity is one of severities or whose CVE is one of cves.
+func (s *Store) RunningImageCVEs(ctx context.Context, severities, cves []string) ([]ImageSystemCVE, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT i.tenant, i.host, v.cve
+		FROM container_image_vulns v JOIN container_images i ON i.id = v.image
+		WHERE i.running AND (v.severity = ANY($1::text[]) OR v.cve = ANY($2::text[]))
+		ORDER BY i.tenant, i.host, v.cve`, nonNilStrings(severities), nonNilStrings(cves))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (ImageSystemCVE, error) {
+		var c ImageSystemCVE
+		err := r.Scan(&c.Tenant, &c.Host, &c.CVE)
+		return c, err
+	})
+}

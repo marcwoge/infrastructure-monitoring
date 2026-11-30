@@ -48,17 +48,26 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   *Unknown device in network* (warning), off per collector until switched on; one alert per device, not per run. Only
   scan networks you are permitted to – see [Connecting → Network discovery](docs/en/connecting.md#network-discovery)
   · [Anbinden → Netzwerk-Erkennung](docs/de/connecting.md#netzwerk-erkennung).
-
-### Upgrade notes
-
-- Network discovery runs in the runner of site collectors: run the collector's install command again to update the
-  runner. Database migration `0038` adds the tables for discovery configurations and discovered devices.
+- **Security score and compliance view** (#29): *Security → Security score* rates each tenant and system from 0 to
+  100 from data Ironwatch already has – vulnerabilities with KEV/EPSS, container images, end of support, Wazuh
+  configuration audits (SCA), security events, unacknowledged security alerts, missing or silent security agents.
+  Transparent formula with documented weights: every deduction is listed with its reason, examples and a link to the
+  findings ("why is my score 62?"), per tenant and per system. A daily snapshot per tenant and system feeds the trend
+  chart. The compliance view maps the data to the CIS Controls v8 and a selection of ISO/IEC 27001 Annex A and shows
+  per control OK, findings, no data or not covered – no compliance claims. Users see only their own tenants. See
+  [Using → Security score](docs/en/using.md#security-score-and-compliance) ·
+  [Bedienung → Sicherheitsbewertung](docs/de/using.md#sicherheitsbewertung-und-compliance).
 
 ### Changed
 
 - Single sign-on and LDAP: when several group mappings match, only the tenants of the mappings with the winning
   (highest) role apply. Before, the tenants of all matching mappings were combined, so a viewer mapping for one
   tenant and an operator mapping for another made an operator of both.
+
+### Upgrade notes
+
+- Network discovery runs in the runner of site collectors: run the collector's install command again to update the
+  runner. Database migration `0038` adds the tables for discovery configurations and discovered devices.
 
 ## [0.1.35] - 2026-11-29
 

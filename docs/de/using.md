@@ -189,6 +189,62 @@ korrigierte Version. Karte und Menüpunkt *Sicherheit* erscheinen, sobald ein Sy
 Sicherheitsmodul. Die Alarmregel **Verwundbares Container-Image** meldet laufende Container mit aktiv ausgenutzten
 oder behebbaren kritischen Schwachstellen.
 
+### Sicherheitsbewertung und Compliance
+
+**Sicherheit → Sicherheitsbewertung** bewertet jeden Mandanten und jedes seiner Systeme von 0 bis 100 – nur aus Daten,
+die Ironwatch ohnehin hat: Schwachstellen (mit KEV und EPSS), Container-Images, Supportende, Wazuh-Konfigurations-Audits
+(SCA, z. B. die CIS-Benchmarks, die der Wazuh-Agent standardmäßig prüft), Sicherheitsereignisse, unbestätigte
+Sicherheitsalarme und fehlende oder stumme Security-Agents. Sie sehen nur Ihre eigenen Mandanten; die API filtert auf
+dem Server.
+
+**Berechnung.** Jedes System startet mit 100 Punkten. Jede Art von Befund zieht pro Befund feste Punkte ab, höchstens
+bis zu einer Obergrenze pro System; die Bewertung ist 100 minus alle Abzüge, mindestens 0. Die Bewertung eines
+Mandanten ist der Mittelwert seiner Systeme. Netzwerkgeräte und von Erweiterungen abgefragte Dienste werden nicht
+bewertet. Dieselben Befunde ergeben immer dieselbe Bewertung. Jede CVE eines Systems zählt einmal, in der ersten
+zutreffenden Kategorie: ausgenutzt (KEV), wahrscheinlich ausgenutzt (EPSS), kritisch, hoch. Eine CVE, die sowohl in
+den Paketen des Systems als auch in einem seiner Container-Images steckt, zählt bei beiden: Sie wird getrennt behoben.
+
+| Befund | Punkte pro Befund | Obergrenze |
+|---|---|---|
+| Kein Security-Agent (nur mit Sicherheitsmodul) | 25 | 25 |
+| Security-Agent meldet sich nicht | 10 | 10 |
+| Aktiv ausgenutzte Schwachstelle (CISA KEV) | 15 | 45 |
+| CVE mit EPSS ≥ 10 % (jeder Schweregrad), nicht in KEV | 3 | 15 |
+| Andere kritische CVE | 4 | 20 |
+| Andere hohe CVE | 1 | 10 |
+| Ausgenutzte CVE in einem Image eines laufenden Containers | 10 | 30 |
+| Kritische CVE in einem Image eines laufenden Containers | 2 | 10 |
+| Betriebssystem ohne Herstellersupport | 20 | 20 |
+| Software-Release ohne Herstellersupport | 5 | 15 |
+| Support endet innerhalb von 180 Tagen | 2 | 4 |
+| Konfigurations-Audit: pro Prozentpunkt, den der mittlere SCA-Wert unter 100 liegt | 0,3 | 30 |
+| Regel mit kritischen Sicherheitsereignissen (Level 15) in den letzten 24 h | 8 | 16 |
+| Regel mit hohen Sicherheitsereignissen (Level 12–14) in den letzten 24 h | 3 | 9 |
+| Unbestätigter Sicherheitsalarm (Ereignis, ausgenutzte Schwachstelle, Supportende, Container-Image) | 2 | 10 |
+
+**Warum ist meine Bewertung 62?** Neben der Bewertung nennt jede Zeile, was eine Art von Befund vom Mittelwert des
+Mandanten abzieht, mit der Zahl der Befunde und einem Link dorthin. Die Zeilen stehen in Zehntelpunkten und sind so
+verteilt, dass sie zusammen genau 100 minus die Bewertung ergeben; bei einem System mit mehr als 100 Punkten Abzug werden
+diese auf 100 herunterskaliert. Jede Art von Befund wird aufgeführt, auch wenn ihr Anteil auf 0 gerundet ist. Liefert
+eine Quelle nur teilweise Daten (z. B. ist das Konfigurations-Audit einiger Agents nicht lesbar) oder erreicht eine
+Abfrage ihre Größengrenze, weist die Seite darauf hin. Unter
+*Systeme* zeigt jedes System seine eigenen Abzüge mit Beispielen (CVE-IDs, Produkte, Regeln), die Ergebnisse seiner
+Konfigurations-Audits und seinen Verlauf. Die Bewertung wird höchstens alle 5 Minuten im Hintergrund neu berechnet; bis dahin wird die vorige gezeigt.
+
+**Verlauf.** Einmal täglich (UTC-Tag) speichert Ironwatch die Bewertung jedes Mandanten und Systems (zwei Jahre lang); das
+Diagramm erscheint ab dem zweiten Tag. Eine aus Teildaten berechnete Bewertung wird nicht gespeichert: Ironwatch
+versucht es stündlich erneut.
+
+**Compliance-Sicht.** Für die **CIS Controls v8** und eine Auswahl aus **ISO/IEC 27001:2022 Anhang A** listet die
+Sicht, welche Ironwatch-Daten zu jeder Maßnahme gehören, und ihren Zustand: **OK** (Daten vorhanden, keine Befunde),
+**Befunde**, **Keine Daten** (Ironwatch könnte beitragen, aber die Datenquelle – z. B. Sicherheitsmodul oder
+Image-Prüfung – ist nicht eingerichtet, oder kein System des Mandanten hat einen aktiven Security-Agent),
+**Teilweise** (ein Teil der zugeordneten Daten zeigt keine Befunde, der Rest fehlt) oder **Nicht abgedeckt** (Ironwatch hat dazu keine Daten, z. B. Datensicherung,
+Konten, Schulungen). OK heißt nur, dass die zugeordneten Daten keine Befunde zeigen – nicht, dass die Maßnahme
+erfüllt ist. Die Zuordnung steht in der Datei `backend/internal/posture/controls.yaml`.
+
+Ohne Sicherheitsmodul weist die Seite darauf hin: Die Bewertung spiegelt dann nur Container-Images und Alarme wider.
+
 ## Dashboards
 
 ![Eigenes Dashboard mit Diagramm je System, Zahl und Tabelle](../images/de/custom-dashboard.png)

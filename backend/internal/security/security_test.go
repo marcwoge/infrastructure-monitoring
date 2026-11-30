@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -170,5 +171,41 @@ func TestParseCondition(t *testing.T) {
 		if r.Status != c.status || r.Version != c.version || r.Package != "pkg" {
 			t.Errorf("%q: %+v", c.cond, r)
 		}
+	}
+}
+
+func TestAgentVulnsPages(t *testing.T) {
+	var afters []any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Aggs struct {
+				Pairs struct {
+					Composite map[string]any `json:"composite"`
+				} `json:"pairs"`
+			} `json:"aggs"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		after := b.Aggs.Pairs.Composite["after"]
+		afters = append(afters, after)
+		switch after {
+		case nil:
+			fmt.Fprint(w, `{"aggregations":{"pairs":{"after_key":{"agent":"001","cve":"CVE-2","sev":"High"},"buckets":[
+				{"key":{"agent":"001","cve":"CVE-1","sev":"Critical"}},{"key":{"agent":"001","cve":"CVE-2","sev":"High"}}]}}}`)
+		default:
+			fmt.Fprint(w, `{"aggregations":{"pairs":{"buckets":[{"key":{"agent":"002","cve":"CVE-3","sev":null}}]}}}`)
+		}
+	}))
+	defer srv.Close()
+	c, err := New(Config{IndexerURL: srv.URL, IndexerUser: "admin", IndexerPassword: "pw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, complete, err := c.AgentVulns(context.Background(), []string{"001", "002"}, []string{"critical", "high"}, []string{"CVE-3"})
+	if err != nil || !complete {
+		t.Fatal(err, complete)
+	}
+	want := []AgentVuln{{"001", "CVE-1", "critical"}, {"001", "CVE-2", "high"}, {"002", "CVE-3", "pending"}}
+	if !reflect.DeepEqual(list, want) || len(afters) != 2 {
+		t.Errorf("list %v after %v", list, afters)
 	}
 }

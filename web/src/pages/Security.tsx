@@ -184,6 +184,9 @@ export function SecurityPage() {
         <section className="card section">
           <h2>{t("security.title")}</h2>
           <Empty>{unavailable ? t("security.unavailable") : errorText(ov.error)}</Empty>
+          <p className="small">
+            <a href="#/security/score">{t("score.title")}</a>
+          </p>
         </section>
         <ContainerImagesCard />
       </>
@@ -200,6 +203,9 @@ export function SecurityPage() {
       <div className="toolbar">
         <h1 className="page-title">{t("security.title")}</h1>
         <span className="toolbar-spacer" />
+        <a href="#/security/score" className="small">
+          {t("score.title")}
+        </a>
         <RangePicker value={range} onChange={setRange} />
       </div>
 
@@ -552,6 +558,8 @@ function VulnerabilitiesCard({ systems }: { systems: string[] }) {
   const errorText = useErrorText();
   const hashParams = useHashParams();
   const [host, setHost] = useState(hashParams.get("host") ?? "");
+  // links from the security score name the tenant too: the same host name can exist in several tenants
+  const tenant = host && host === hashParams.get("host") ? (hashParams.get("tenant") ?? "") : "";
   const [exploited, setExploited] = useState(hashParams.get("exploited") === "1");
   useEffect(() => {
     if (hashParams.get("exploited") === "1") {
@@ -565,6 +573,7 @@ function VulnerabilitiesCard({ systems }: { systems: string[] }) {
   const fetchVulns = useCallback(
     () =>
       api.securityVulns({
+        tenant: tenant || undefined,
         host: host || undefined,
         // exploited vulnerabilities are shown whatever their CVSS severity
         severity: exploited ? undefined : sev.join(",") || undefined,
@@ -572,7 +581,7 @@ function VulnerabilitiesCard({ systems }: { systems: string[] }) {
         exploited: exploited ? "1" : undefined,
         sort,
       }),
-    [host, sev, text, exploited, sort],
+    [tenant, host, sev, text, exploited, sort],
   );
   const vulns = usePoll(fetchVulns, 300_000);
   const intelOn = !!vulns.data?.intel?.enabled && (vulns.data.intel.kevCount > 0 || vulns.data.intel.epssCount > 0);

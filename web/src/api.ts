@@ -104,6 +104,36 @@ export type DebianFix = {
   noDsa?: string;
 };
 export type SecRule = { ruleId: string; description: string; level: number; count: number; agents: number };
+export type ScoreDeduction = { category: string; points: number; count: number; capped: boolean; items?: string[]; link?: string };
+export type ScoreSystem = {
+  tenant: string;
+  host: string;
+  hostId?: number;
+  agentId?: string;
+  agentStatus?: string;
+  sca?: { id: string; name: string; pass: number; fail: number; score: number }[];
+  score: number;
+  deductions: ScoreDeduction[];
+};
+export type ScoreCoverage = { wazuh: boolean; sca: boolean; kev: boolean; epss: boolean; eol: boolean; images: boolean; partial?: boolean; incomplete?: boolean };
+export type SecurityScore = {
+  tenants: { tenant: string; score: number | null; systems: number }[];
+  computedAt: string;
+  weights: Record<string, { per: number; cap: number }>;
+  epss: number;
+  tenant?: { tenant: string; score: number | null; systems: ScoreSystem[]; deductions: ScoreDeduction[] };
+  coverage?: ScoreCoverage;
+};
+export type ScoreSnapshot = { tenant: string; host?: string; day: string; score: number; systems?: number; deductions: Record<string, number> };
+export type SignalStatus = "ok" | "findings" | "partial" | "no_data" | "not_covered";
+export type ComplianceControl = { id: string; title: Record<string, string>; status: SignalStatus; signals: { id: string; status: SignalStatus; count: number }[] };
+export type Compliance = {
+  tenants: string[];
+  tenant?: string;
+  coverage?: ScoreCoverage;
+  frameworks: { id: string; name: string; controls: ComplianceControl[] }[];
+};
+
 export type SecurityOverview = {
   range: string;
   events: { total: number; bySeverity: Partial<Record<SecLevel, number>>; times: number[]; series: Record<SecLevel, number[]>; topRules: SecRule[] };
@@ -1230,13 +1260,17 @@ export const api = {
   securityOverview: (range: string) => get<SecurityOverview>(`/api/v1/security/overview${query({ range })}`),
   securityEvents: (p: { range: string; host?: string; minLevel?: string; q?: string; limit?: string }) =>
     get<{ events: SecEvent[]; total: number }>(`/api/v1/security/events${query(p)}`),
-  securityVulns: (p: { host?: string; severity?: string; q?: string; exploited?: string; sort?: string }) =>
+  securityVulns: (p: { tenant?: string; host?: string; severity?: string; q?: string; exploited?: string; sort?: string }) =>
     get<{ vulnerabilities: SecVuln[]; total: number; intel?: ThreatIntelStatus }>(`/api/v1/security/vulnerabilities${query(p)}`),
   hostSecurity: (id: number) => get<HostSecurity>(`/api/v1/hosts/${id}/security`),
   images: () => get<{ hosts: ImageHost[]; images: ContainerImage[] }>("/api/v1/security/images"),
   imageVulns: (p: { tenant?: string; host?: string; severity?: string; q?: string; exploited?: string; running?: string; sort?: string }) =>
     get<{ vulnerabilities: ImageVuln[]; total: number; intel?: ThreatIntelStatus }>(`/api/v1/security/images/vulnerabilities${query(p)}`),
   hostImages: (id: number) => get<{ status: Omit<ImageHost, "images" | "hostId"> | null; images: ContainerImage[] }>(`/api/v1/hosts/${id}/images`),
+  securityScore: (tenant?: string) => get<SecurityScore>(`/api/v1/security/score${query({ tenant })}`),
+  securityScoreHistory: (tenant: string, host?: string, days = 90) =>
+    get<{ snapshots: ScoreSnapshot[] }>(`/api/v1/security/score/history${query({ tenant, host, days: String(days) })}`),
+  securityCompliance: (tenant?: string) => get<Compliance>(`/api/v1/security/compliance${query({ tenant })}`),
   securityLifecycle: (host?: string) =>
     get<{ items: LifecycleItem[]; summary: { eol: number; soon: number } | null; intel?: ThreatIntelStatus }>(`/api/v1/security/lifecycle${query({ host })}`),
   branding: () => get<Branding>("/api/v1/branding"),

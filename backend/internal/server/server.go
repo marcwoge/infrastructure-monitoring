@@ -146,6 +146,13 @@ type Server struct {
 	policy      string
 	policyUntil time.Time
 
+	// postureMu guards the cached security score of all tenants (see posture_handlers.go)
+	postureMu    sync.Mutex
+	postureCache *postureData
+	postureErr   error         // of the last computation
+	postureRun   chan struct{} // closed when the running computation ends (nil = none running)
+	// postureCompute replaces computePosture (tests only)
+	postureCompute func(context.Context) (*postureData, error)
 	// statusPages caches the rendered public status pages; publicLimit limits requests to them per client
 	statusPages statusCache
 	publicLimit *rateLimiter
@@ -240,6 +247,9 @@ func (s *Server) Handler() http.Handler {
 	r("GET /api/v1/security/events", viewer, s.securityEvents)
 	r("GET /api/v1/security/vulnerabilities", viewer, s.securityVulnerabilities)
 	r("GET /api/v1/security/lifecycle", viewer, s.securityLifecycle)
+	r("GET /api/v1/security/score", viewer, s.securityScore)
+	r("GET /api/v1/security/score/history", viewer, s.securityScoreHistory)
+	r("GET /api/v1/security/compliance", viewer, s.securityCompliance)
 	// container image scanning (Trivy on the agents; independent of the Wazuh module)
 	r("GET /api/v1/security/images", viewer, s.listImages)
 	r("GET /api/v1/security/images/vulnerabilities", viewer, s.imageVulnerabilities)
