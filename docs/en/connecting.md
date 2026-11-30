@@ -640,7 +640,9 @@ Get-Content C:\ProgramData\Ironwatch\roles\server-roles.prom
 | SNMP version | v2c (community) or v3 (user, authentication and encryption) |
 
 Every device gets its own detail page (traffic per interface, response time, interface status) and an
-alert when it stops answering.
+alert when it stops answering. Every 30 minutes its LLDP and CDP neighbour tables are read as well (read-only, with
+the same credentials) for the [topology map](using.md#topology-map); devices without LLDP/CDP simply have no
+neighbours.
 
 ### Syslog
 

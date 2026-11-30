@@ -134,6 +134,9 @@ type Server struct {
 	// sums caches the SHA-256 of runner and watchdog for the installers
 	sums sumCache
 
+	// topo is the last topology map, shared by all users for a few seconds (see fullTopology)
+	topo topologyCache
+
 	// clockOffset shifts the time used for TOTP checks (tests only).
 	clockOffset atomic.Int64
 
@@ -328,6 +331,11 @@ func (s *Server) Handler() http.Handler {
 	r("POST /api/v1/discovery/sites/{id}/run", admin, s.runDiscoverySite)
 	r("POST /api/v1/discovery/sites/{id}/acknowledge", admin, s.acknowledgeDiscoverySite)
 	r("GET /api/v1/discovery/devices", viewer, s.listDiscovered)
+	r("GET /api/v1/topology", viewer, s.getTopology)
+	r("PUT /api/v1/topology/positions", operator, s.saveTopologyPositions)
+	r("POST /api/v1/topology/links", operator, s.createTopologyLink)
+	r("DELETE /api/v1/topology/links/{id}", operator, s.deleteTopologyLink)
+	r("POST /api/v1/topology/suggestions/dismiss", admin, s.dismissTopologySuggestion)
 	r("PUT /api/v1/discovery/devices/{id}", operator, s.setDiscoveredStatus)
 
 	r("GET /api/v1/alerts", viewer, s.listAlerts)
@@ -430,6 +438,9 @@ func (s *Server) Handler() http.Handler {
 		// network discovery on site collectors (token and agent key checked in the handlers)
 		r("POST /agent/discovery/claim", public, s.collectorDiscoveryClaim)
 		r("POST /agent/discovery/report", public, s.collectorDiscoveryReport)
+		// neighbour walks (LLDP, CDP) of the devices of site collectors (token and agent key checked in the handlers)
+		r("POST /agent/topology/claim", public, s.collectorTopologyClaim)
+		r("POST /agent/topology/report", public, s.collectorTopologyReport)
 		r("GET /install/runner/{arch}", public, s.runnerBinary)
 		// installers: Wazuh agent group of the token's tenant (token checked in the handler)
 		r("GET /agent/wazuh", public, s.agentWazuh)
