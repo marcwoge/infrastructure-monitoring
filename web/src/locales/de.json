@@ -42,7 +42,8 @@
   "roles": {
     "admin": "Administrator",
     "operator": "Operator",
-    "viewer": "Betrachter"
+    "viewer": "Betrachter",
+    "customer": "Kunde"
   },
   "auth": {
     "loginTitle": "Anmelden",
@@ -382,7 +383,8 @@
       "sso": "SSO",
       "ssoHint": "Angemeldet über Single Sign-on – Rolle und Mandanten kommen vom Identitätsanbieter",
       "ldap": "LDAP",
-      "ldapHint": "Verzeichnis-Konto – Rolle und Mandanten kommen aus den Gruppen"
+      "ldapHint": "Verzeichnis-Konto – Rolle und Mandanten kommen aus den Gruppen",
+      "customerHint": "Kunden sehen nur das Portal dieser Mandanten (mindestens einer)."
     },
     "tenants": {
       "title": "Mandanten & Agenten",
@@ -1204,6 +1206,42 @@
         "sent": "gesendet",
         "failed": "fehlgeschlagen"
       }
+    },
+    "statusPages": {
+      "title": "Statusseiten",
+      "add": "Neue Statusseite",
+      "intro": "Öffentliche Statusseiten zeigen den Zustand ausgewählter Dienste eines Mandanten unter öffentlichen Namen, ohne Anmeldung. Eine Seite ist aus, bis Sie sie einschalten; ihre Adresse ist nicht zu erraten, außer Sie wählen eine lesbare. Hostnamen, Adressen, Prüfziele und Alarmdetails erscheinen dort nie.",
+      "noTenants": "Legen Sie zuerst einen Mandanten an.",
+      "pageTitle": "Titel",
+      "components": "Dienste",
+      "address": "Adresse",
+      "public": "Öffentlich",
+      "off": "Aus",
+      "preview": "Vorschau",
+      "closePreview": "Vorschau schließen",
+      "previewTitle": "Vorschau",
+      "previewHint": "Was Besucher gerade sehen (auch solange die Seite aus ist).",
+      "confirmDelete": "Statusseite „{{title}}“ löschen? Ihre Adresse funktioniert dann nicht mehr.",
+      "edit": "„{{title}}“ bearbeiten",
+      "slug": "Adresse",
+      "slugHint": "Leer = eine zufällige, nicht zu erratende Adresse. Lesbar: 3–64 Zeichen a-z, 0-9 und -.",
+      "slugRandom": "zufällig",
+      "history": "Verfügbarkeitsverlauf",
+      "noHistory": "keiner",
+      "days_one": "{{count}} Tag",
+      "days_other": "{{count}} Tage",
+      "description": "Text",
+      "descriptionHint": "Optional, unter dem Titel (z. B. wie der Service Desk erreichbar ist).",
+      "componentsHint": "Jeder Dienst hat einen öffentlichen Namen und steht für ein oder mehrere Systeme, Geräte oder Prüfungen des Mandanten. Ein Dienst aus mehreren ist ausgefallen, wenn alle ausgefallen sind, teilweise, wenn einige es sind.",
+      "publicName": "Öffentlicher Name",
+      "addComponent": "Dienst hinzufügen",
+      "enabled": "Öffentlich (ohne Anmeldung erreichbar)",
+      "enabledHint": "Seiten werden 30 Sekunden zwischengespeichert und auf 120 Abrufe pro Minute und Adresse begrenzt.",
+      "logo": "Logo",
+      "logoHint": "SVG, PNG oder WebP, höchstens 512 KB.",
+      "removeLogo": "Logo entfernen",
+      "rotate": "Neue Adresse",
+      "confirmRotate": "Der Seite eine neue zufällige Adresse geben? Die bisherige Adresse funktioniert sofort nicht mehr."
     }
   },
   "audit": {
@@ -1293,7 +1331,8 @@
     "ldap_user": "Benutzer-Test fehlgeschlagen: {{message}}",
     "secret_required": "Das Ziel hat sich geändert: Bitte das gespeicherte Passwort bzw. Secret erneut eingeben.",
     "instance_mismatch": "Die gespeicherte Instanz gehört zu einer anderen Erweiterung.",
-    "report_send_failed": "Der Bericht konnte nicht gesendet werden: {{message}}"
+    "report_send_failed": "Der Bericht konnte nicht gesendet werden: {{message}}",
+    "rate_limited": "Zu viele Anfragen. Bitte in einer Minute erneut versuchen."
   },
   "severity": {
     "info": "Info",
@@ -1329,7 +1368,11 @@
     "ticketClosed": "Ticket {{number}} (geschlossen)",
     "incidentAck": "Vorfall bestätigen",
     "incidentShow": "Alarme des Vorfalls zeigen",
-    "incidentHide": "Alarme des Vorfalls ausblenden"
+    "incidentHide": "Alarme des Vorfalls ausblenden",
+    "publicMessage": "Öffentliche Meldung",
+    "publicMessageEdit": "Öffentliche Meldung bearbeiten",
+    "publicMessagePlaceholder": "z. B. Wir stellen den Dienst wieder her und rechnen innerhalb einer Stunde damit.",
+    "publicMessageHint": "Erscheint für Kunden im Portal und auf den Statusseiten, die einen betroffenen Dienst zeigen. Leer = ein neutraler Standardtext."
   },
   "alertKinds": {
     "host_down": "{{host}} ist nicht erreichbar",
@@ -2212,5 +2255,76 @@
       "min": "{{count}} min",
       "lessMin": "< 1 min"
     }
+  },
+  "objectState": {
+    "operational": "In Betrieb",
+    "degraded": "Beeinträchtigt",
+    "partial_outage": "Teilausfall",
+    "major_outage": "Ausfall",
+    "maintenance": "Wartung",
+    "unknown": "Unbekannt"
+  },
+  "portal": {
+    "title": "Status von {{tenants}}",
+    "updated": "Stand {{time}}",
+    "problems": "Offene Probleme",
+    "noProblems": "Keine offenen Probleme.",
+    "maintenance": "Wartung",
+    "noMaintenance": "Keine Wartung geplant.",
+    "scopeHost": "System {{host}}",
+    "scopeSite": "Standort {{site}}",
+    "scopeAll": "Alle Systeme",
+    "maint": {
+      "planned": "Geplant",
+      "active": "Läuft",
+      "ended": "Beendet"
+    },
+    "objects": "Systeme und Prüfungen",
+    "showAll": "Alle zeigen",
+    "noObjects": "Nichts anzuzeigen.",
+    "name": "Name",
+    "kind": "Art",
+    "site": "Standort",
+    "state": "Zustand",
+    "kinds": {
+      "system": "System",
+      "device": "Gerät",
+      "check": "Prüfung"
+    },
+    "kindsPlural": {
+      "system": "Systeme",
+      "device": "Geräte",
+      "check": "Prüfungen"
+    },
+    "reportsHint": "Verfügbarkeit über einen ganzen Monat:"
+  },
+  "statusPage": {
+    "historyLabel_one": "Verfügbarkeit des letzten Tages",
+    "historyLabel_other": "Verfügbarkeit pro Tag in den letzten {{count}} Tagen",
+    "noData": "keine Daten",
+    "notFound": "Diese Statusseite gibt es nicht oder sie ist nicht öffentlich.",
+    "unavailable": "Die Statusseite kann gerade nicht geladen werden. Bitte später erneut versuchen.",
+    "overall": {
+      "operational": "Alle Systeme in Betrieb",
+      "degraded": "Einige Dienste sind beeinträchtigt",
+      "partial_outage": "Teilausfall",
+      "major_outage": "Ausfall",
+      "maintenance": "Wartung läuft"
+    },
+    "incidents": "Aktuelle Störungen",
+    "defaultIncident": "Uns ist ein Problem bekannt, wir arbeiten an der Behebung.",
+    "since": "Seit {{time}}",
+    "updated": "aktualisiert {{time}}",
+    "maintenance": "Wartung",
+    "maint": {
+      "active": "Läuft",
+      "planned": "Geplant"
+    },
+    "components": "Dienste",
+    "daysAgo_one": "vor 1 Tag",
+    "daysAgo_other": "vor {{count}} Tagen",
+    "uptime": "{{value}} verfügbar",
+    "today": "Heute",
+    "updatedAt": "Zuletzt aktualisiert {{time}}"
   }
 }

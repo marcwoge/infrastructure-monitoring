@@ -10,6 +10,7 @@ All settings are under *Settings* (administrators only). Every change is recorde
 
 | Role | May |
 |---|---|
+| Customer | only the [customer portal](#customer-portal) of their tenants: state, open problems, maintenance, reports |
 | Viewer | view overview, systems, logs, checks, alerts and shared dashboards |
 | Operator | additionally acknowledge alerts and build, share and export dashboards |
 | Administrator | additionally change all settings |
@@ -51,6 +52,25 @@ own staff). They then see only those tenants' systems, alerts, metrics, logs and
 applied by the server in every query, so it cannot be bypassed from the browser. Messages about Ironwatch
 itself (tenant `platform`) are visible only to users without restriction. Administrators always see
 everything.
+
+### Customer portal
+
+The role **Customer** is for the staff of a customer: read-only, and always restricted to at least one tenant
+(*Visible tenants*; the option *all tenants* does not exist for customers). After signing in, customers see only the
+portal and the reports of their tenants:
+
+- **State** of their systems, network devices and checks (*operational*, *degraded*, *outage*, *maintenance*),
+- **open problems** with their alerts and the [public message](using.md#public-messages-for-customers) of the
+  incident,
+- **maintenance windows** (time and scope, without the internal reason),
+- **availability reports** of their tenants, also as PDF.
+
+Customers never see settings, other tenants, logs, metrics, dashboards, security findings, alert details,
+acknowledging users, notification channels, tickets, check targets, device addresses, credentials or extension
+configuration. The server enforces this on every request: all other endpoints answer customers with *forbidden*.
+With [single sign-on](#single-sign-on-openid-connect) or [LDAP](#ldap--active-directory), a group can be mapped
+to the role *Customer*; such a mapping needs at least one tenant. Staff can open the portal under `#/portal` to see
+what customers see (with their own tenants).
 
 ## Single sign-on (OpenID Connect)
 
@@ -341,6 +361,30 @@ empty, on the latest 10 lines in scope (these have already passed the active rul
 
 Not covered are the logs of the Ironwatch platform itself (tenant `platform`) and Wazuh events, which the Wazuh
 agent sends separately. Older agents process the rules as well – nothing needs to be reinstalled.
+
+## Status pages
+
+*Settings → Status pages* – public status pages per tenant, **off** until they are enabled. A page lists
+**services** under public names; each service stands for one or more systems, network devices or checks of the
+tenant (e.g. *Online shop* = two web servers and an HTTP check). A service with several objects counts as *outage*
+when all of them are down and as *partial outage* when some are; other open warnings make it *degraded*, a
+maintenance window *maintenance*.
+
+The page shows the overall state, the open incidents that affect a service with their
+[public message](using.md#public-messages-for-customers) (or a neutral standard text), current and planned
+maintenance (next 30 days, without the reason) and the availability per day of the last 30, 60 or 90 days
+(computed like the [reports](using.md#reports--sla)). An optional text and logo (SVG, PNG or WebP, max. 512 KB)
+appear below the title. Host names, addresses, check targets, alert texts, metric values and the tenant itself never
+appear on the page – only the public names and their states. *Preview* shows the page as visitors see it, also
+while it is off.
+
+- **Address:** `https://<ironwatch>/status/<address>` (with a path prefix: `https://example.org/ironwatch/status/…`),
+  served by the gateway without sign-in. Without an own choice the address is random and cannot be guessed (128 bit);
+  a readable one (`a-z`, `0-9`, `-`) can be set instead. **New address** replaces it at once, e.g. after it was
+  passed on by mistake. Search engines are asked not to index the pages.
+- **Load:** a page is computed at most every 30 seconds and may be cached by browsers and proxies for as long; each
+  client address may fetch the status pages 120 times per minute.
+- Unknown, disabled and deleted pages look the same to visitors (*not found*).
 
 ## Appearance (white-label)
 

@@ -262,6 +262,8 @@ export type Alert = {
   incidentId?: number;
   /** helpdesk tickets of the incident (channel name for admins only) */
   tickets?: IncidentTicket[];
+  /** message of the incident for customers and status pages */
+  publicMessage?: string;
 };
 
 /** A ticket a ticket channel opened for an incident. */
@@ -499,7 +501,8 @@ export type CheckInput = Omit<Check, "id" | "tenantSlug">;
 
 export type VersionInfo = { version: string; commit: string; date: string };
 
-export type Role = "admin" | "operator" | "viewer";
+/** customer: read-only customer portal of the user's tenants (always restricted to tenants) */
+export type Role = "admin" | "operator" | "viewer" | "customer";
 
 export type User = {
   id: number;
@@ -786,6 +789,60 @@ export type LogSearch = {
 export type FieldValue = { value: string; hits: number };
 
 export type SavedSearch = { id: number; name: string; params: LogParams; createdAt: string };
+
+// ---------- customer portal and public status pages ----------
+/** operational … major_outage: states shown to customers and the public */
+export type ObjectState = "operational" | "degraded" | "partial_outage" | "major_outage" | "maintenance" | "unknown";
+export type PortalObject = { kind: "system" | "device" | "check"; name: string; site?: string; type?: string; state: ObjectState };
+export type PortalIncident = {
+  /** 0 = an alert that belongs to no incident */
+  id: number;
+  tenant: string;
+  startedAt: string;
+  message: string;
+  messageAt: string | null;
+  alerts: { ruleKind: string; severity: Severity; host: string; subject: string; value: number | null; startedAt: string }[];
+};
+export type PortalMaintenance = { tenant: string; site: string; host: string; startsAt: string; endsAt: string; state: "planned" | "active" | "ended" };
+export type PortalOverview = {
+  tenants: { slug: string; name: string }[];
+  objects: PortalObject[];
+  incidents: PortalIncident[];
+  maintenance: PortalMaintenance[];
+  checkedAt: string;
+};
+
+export type StatusMember = { kind: "system" | "device" | "check"; name: string };
+export type StatusComponent = { name: string; members: StatusMember[] };
+export type StatusPage = {
+  id: number;
+  tenantId: number;
+  tenant: string;
+  slug: string;
+  enabled: boolean;
+  title: string;
+  description: string;
+  components: StatusComponent[];
+  historyDays: number;
+  hasLogo: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+export type StatusPageInput = Pick<StatusPage, "tenant" | "slug" | "enabled" | "title" | "description" | "components" | "historyDays">;
+export type StatusObjects = { systems: { name: string; site?: string }[]; devices: { name: string; site?: string }[]; checks: { name: string }[] };
+/** What a public status page shows: public names and states only. */
+export type PublicStatus = {
+  title: string;
+  description: string;
+  hasLogo: boolean;
+  logoVersion?: number;
+  state: ObjectState;
+  updatedAt: string;
+  historyDays: number;
+  components: { name: string; state: ObjectState; uptime: number | null; days: { date: string; availability: number | null }[] }[];
+  incidents: { startedAt: string; components: string[]; message: string; messageAt: string | null }[];
+  maintenance: { startsAt: string; endsAt: string; state: "active" | "planned"; components: string[] }[];
+};
 
 // ---------- availability reports (SLA) ----------
 export type ReportPeriod = { period: "last-month" | "this-month" | "custom"; from?: string; to?: string; tenant?: string };
@@ -1181,6 +1238,18 @@ export const api = {
   alerts: () => get<{ open: Alert[]; resolved: Alert[] }>("/api/v1/alerts"),
   ackAlert: (id: number) => request<Alert>("POST", `/api/v1/alerts/${id}/ack`),
   ackIncident: (id: number) => request<{ acknowledged: number }>("POST", `/api/v1/incidents/${id}/ack`),
+  setIncidentMessage: (id: number, message: string) => request<unknown>("PUT", `/api/v1/incidents/${id}/public-message`, { message }),
+  portal: () => get<PortalOverview>("/api/v1/portal/overview"),
+  statusPages: () => get<{ pages: StatusPage[] }>("/api/v1/status-pages"),
+  statusObjects: (tenant: string) => get<StatusObjects>(`/api/v1/status-pages/objects${query({ tenant })}`),
+  createStatusPage: (p: StatusPageInput) => request<StatusPage>("POST", "/api/v1/status-pages", p),
+  updateStatusPage: (id: number, p: StatusPageInput) => request<StatusPage>("PUT", `/api/v1/status-pages/${id}`, p),
+  deleteStatusPage: (id: number) => request<void>("DELETE", `/api/v1/status-pages/${id}`),
+  rotateStatusSlug: (id: number) => request<StatusPage>("POST", `/api/v1/status-pages/${id}/rotate-slug`),
+  previewStatusPage: (id: number) => get<PublicStatus>(`/api/v1/status-pages/${id}/preview`),
+  putStatusLogo: (id: number, file: Blob) => request<StatusPage>("PUT", `/api/v1/status-pages/${id}/logo`, undefined, file),
+  deleteStatusLogo: (id: number) => request<StatusPage>("DELETE", `/api/v1/status-pages/${id}/logo`),
+  publicStatus: (slug: string) => get<PublicStatus>(`/api/v1/public/status/${encodeURIComponent(slug)}`),
   maintenance: () => get<{ windows: MaintenanceWindow[] }>("/api/v1/maintenance"),
   createMaintenance: (m: MaintenanceInput) => request<MaintenanceWindow>("POST", "/api/v1/maintenance", m),
   deleteMaintenance: (id: number) => request<void>("DELETE", `/api/v1/maintenance/${id}`),

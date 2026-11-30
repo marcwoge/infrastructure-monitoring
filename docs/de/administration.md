@@ -10,6 +10,7 @@ Alle Einstellungen liegen unter *Einstellungen* (nur Administratoren). Jede Änd
 
 | Rolle | Darf |
 |---|---|
+| Kunde | nur das [Kundenportal](#kundenportal) seiner Mandanten: Zustand, offene Probleme, Wartung, Berichte |
 | Betrachter | Übersicht, Systeme, Logs, Checks, Alarme und geteilte Dashboards ansehen |
 | Operator | zusätzlich Alarme bestätigen sowie Dashboards bauen, teilen und exportieren |
 | Administrator | zusätzlich alle Einstellungen ändern |
@@ -54,6 +55,25 @@ Betrachter und Operatoren lassen sich unter **Sichtbare Mandanten** auf ausgewä
 (z. B. für Mitarbeiter eines Kunden). Sie sehen dann nur deren Systeme, Alarme, Metriken, Logs und Checks. Der
 Filter wird vom Server bei jeder Abfrage gesetzt und lässt sich im Browser nicht umgehen. Meldungen über
 Ironwatch selbst (Mandant `platform`) sehen nur Benutzer ohne Beschränkung. Administratoren sehen immer alles.
+
+### Kundenportal
+
+Die Rolle **Kunde** ist für Mitarbeiter eines Kunden gedacht: nur lesend und immer auf mindestens einen Mandanten
+beschränkt (*Sichtbare Mandanten*; *alle Mandanten* gibt es für Kunden nicht). Nach der Anmeldung sehen Kunden nur
+das Portal und die Berichte ihrer Mandanten:
+
+- **Zustand** ihrer Systeme, Netzwerkgeräte und Prüfungen (*in Betrieb*, *beeinträchtigt*, *Ausfall*, *Wartung*),
+- **offene Probleme** mit ihren Alarmen und der [öffentlichen Meldung](using.md#öffentliche-meldungen-für-kunden)
+  des Vorfalls,
+- **Wartungsfenster** (Zeit und Umfang, ohne den internen Grund),
+- **Verfügbarkeitsberichte** ihrer Mandanten, auch als PDF.
+
+Kunden sehen nie Einstellungen, andere Mandanten, Logs, Metriken, Dashboards, Sicherheitsbefunde, Alarmdetails,
+bestätigende Benutzer, Benachrichtigungskanäle, Tickets, Prüfziele, Geräteadressen, Zugangsdaten oder die
+Konfiguration von Erweiterungen. Das setzt der Server bei jeder Anfrage durch: alle anderen Endpunkte antworten Kunden
+mit *verboten*. Mit [Single Sign-on](#single-sign-on-openid-connect) oder [LDAP](#ldap--active-directory) lässt
+sich eine Gruppe der Rolle *Kunde* zuordnen; eine solche Zuordnung braucht mindestens einen Mandanten. Mitarbeiter
+öffnen das Portal unter `#/portal`, um zu sehen, was Kunden sehen (mit ihren eigenen Mandanten).
 
 ## Single Sign-on (OpenID Connect)
 
@@ -369,6 +389,30 @@ durchlaufen).
 Nicht erfasst werden die Logs der Ironwatch-Plattform selbst (Mandant `platform`) und die Ereignisse von Wazuh,
 die der Wazuh-Agent getrennt überträgt. Ältere Agenten verarbeiten die Regeln ebenfalls – es muss nichts neu
 installiert werden.
+
+## Statusseiten
+
+*Einstellungen → Statusseiten* – öffentliche Statusseiten je Mandant, **aus**, bis sie eingeschaltet werden. Eine
+Seite listet **Dienste** unter öffentlichen Namen; jeder Dienst steht für ein oder mehrere Systeme, Netzwerkgeräte
+oder Prüfungen des Mandanten (z. B. *Onlineshop* = zwei Webserver und eine HTTP-Prüfung). Ein Dienst aus mehreren
+Objekten gilt als *Ausfall*, wenn alle ausgefallen sind, und als *Teilausfall*, wenn einige es sind; andere offene
+Warnungen machen ihn *beeinträchtigt*, ein Wartungsfenster *Wartung*.
+
+Die Seite zeigt den Gesamtzustand, die offenen Vorfälle, die einen Dienst betreffen, mit ihrer
+[öffentlichen Meldung](using.md#öffentliche-meldungen-für-kunden) (sonst ein neutraler Standardtext), laufende und
+geplante Wartung (nächste 30 Tage, ohne Grund) und die Verfügbarkeit pro Tag der letzten 30, 60 oder 90 Tage
+(gerechnet wie die [Berichte](using.md#berichte--sla)). Ein optionaler Text und ein Logo (SVG, PNG oder WebP, max.
+512 KB) stehen unter dem Titel. Hostnamen, Adressen, Prüfziele, Alarmtexte, Messwerte und der Mandant selbst
+erscheinen nie auf der Seite – nur die öffentlichen Namen und ihre Zustände. *Vorschau* zeigt die Seite, wie
+Besucher sie sehen, auch solange sie aus ist.
+
+- **Adresse:** `https://<ironwatch>/status/<adresse>` (mit Pfad-Präfix: `https://example.org/ironwatch/status/…`),
+  vom Gateway ohne Anmeldung ausgeliefert. Ohne eigene Wahl ist die Adresse zufällig und nicht zu erraten (128 Bit);
+  stattdessen lässt sich eine lesbare setzen (`a-z`, `0-9`, `-`). **Neue Adresse** ersetzt sie sofort, z. B. wenn
+  sie versehentlich weitergegeben wurde. Suchmaschinen werden gebeten, die Seiten nicht aufzunehmen.
+- **Last:** eine Seite wird höchstens alle 30 Sekunden berechnet und darf so lange von Browsern und Proxys
+  zwischengespeichert werden; jede Client-Adresse darf die Statusseiten 120-mal pro Minute abrufen.
+- Unbekannte, ausgeschaltete und gelöschte Seiten sehen für Besucher gleich aus (*nicht gefunden*).
 
 ## Erscheinungsbild (White-Label)
 

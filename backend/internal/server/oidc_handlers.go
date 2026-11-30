@@ -244,6 +244,10 @@ func (s *Server) validMappings(w http.ResponseWriter, r *http.Request, ms []grou
 		if m.Role == store.RoleAdmin {
 			m.Tenants = nil
 		}
+		if m.Role == store.RoleCustomer && len(m.Tenants) == 0 {
+			fieldError(w, "mappings", "customer mappings need at least one tenant")
+			return false
+		}
 		for _, t := range m.Tenants {
 			if !known[t] {
 				fieldError(w, "mappings", "unknown tenant: "+t)
@@ -579,7 +583,7 @@ func claimStrings(v any) []string {
 	return nil
 }
 
-var roleRank = map[store.Role]int{store.RoleViewer: 1, store.RoleOperator: 2, store.RoleAdmin: 3}
+var roleRank = map[store.Role]int{store.RoleCustomer: 1, store.RoleViewer: 2, store.RoleOperator: 3, store.RoleAdmin: 4}
 
 // mapGroups picks the highest role of all matching mappings. Tenants: all
 // tenants if a matching mapping grants all, otherwise the union.
@@ -607,7 +611,7 @@ func mapGroups(mappings []groupMapping, groups []string) (store.Role, []string, 
 	if !matched {
 		return "", nil, false
 	}
-	if all || role == store.RoleAdmin {
+	if (all && role != store.RoleCustomer) || role == store.RoleAdmin {
 		return role, nil, true
 	}
 	if tenants == nil {

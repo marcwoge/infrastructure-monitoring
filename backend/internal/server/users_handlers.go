@@ -77,6 +77,10 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if req.Role == store.RoleCustomer && len(tenants) == 0 {
+		fieldError(w, "tenants", "customers need at least one tenant")
+		return
+	}
 	plain, hash, err := tempPassword()
 	if err != nil {
 		s.internalError(w, err)
@@ -170,6 +174,18 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		patch.SetTenants, patch.Tenants = true, tenants
+	}
+	// customers must stay restricted to tenants (role and tenants as they will be after the change)
+	role, tenants := target.Role, target.Tenants
+	if req.Role != nil {
+		role = *req.Role
+	}
+	if patch.SetTenants {
+		tenants = patch.Tenants
+	}
+	if role == store.RoleCustomer && len(tenants) == 0 {
+		fieldError(w, "tenants", "customers need at least one tenant")
+		return
 	}
 	user, err := s.opt.Store.UpdateUser(r.Context(), id, patch)
 	if err != nil {

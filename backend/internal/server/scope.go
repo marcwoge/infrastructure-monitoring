@@ -21,6 +21,9 @@ type scope struct {
 }
 
 func userScope(u store.User) scope {
+	if u.Role == store.RoleCustomer && u.Tenants == nil {
+		return scope{tenants: map[string]bool{}} // customers never see all tenants, not even when misconfigured
+	}
 	if u.Role == store.RoleAdmin || u.Tenants == nil {
 		return scope{all: true}
 	}
