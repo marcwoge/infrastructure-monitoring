@@ -115,12 +115,25 @@ func (s *Server) listAlerts(w http.ResponseWriter, r *http.Request) {
 			tickets[t.IncidentID] = append(tickets[t.IncidentID], t)
 		}
 	}
+	// messages for customers and status pages of the open incidents
+	messages := map[int64]string{}
+	if len(incidentIDs) > 0 {
+		open, err := s.opt.Store.OpenIncidents(r.Context())
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		for _, inc := range open {
+			messages[inc.ID] = inc.PublicMessage
+		}
+	}
 	view := func(list []store.Alert) []alertView {
 		out := make([]alertView, 0, len(list))
 		for _, a := range filterAlerts(sc, list) {
 			v := alertView{Alert: a, Notifications: sent[a.ID]}
 			if a.IncidentID != nil {
 				v.Tickets = tickets[*a.IncidentID]
+				v.PublicMessage = messages[*a.IncidentID]
 			}
 			if a.Status == "resolved" {
 				// fired but never notified: silenced by a maintenance window
@@ -142,6 +155,8 @@ type alertView struct {
 	Notifications []store.AlertNotification `json:"notifications,omitempty"`
 	// Tickets opened in helpdesks for the incident of the alert.
 	Tickets []store.IncidentTicket `json:"tickets,omitempty"`
+	// PublicMessage of the incident, shown to customers and on status pages.
+	PublicMessage string `json:"publicMessage,omitempty"`
 }
 
 func (s *Server) ackAlert(w http.ResponseWriter, r *http.Request) {

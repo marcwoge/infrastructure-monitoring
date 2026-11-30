@@ -13,6 +13,29 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ### Added
 
+- **Customer portal** (#30): the new role *Customer* is a read-only role for customer staff, always restricted to
+  at least one tenant. Customers see only the portal of their tenants – state of systems, devices and checks, open
+  problems with the incident's public message (outages by name, other alerts only as "problem on <system>"),
+  maintenance windows – and their availability reports (without device addresses, check targets, operating systems
+  and maintenance reasons). Settings, other tenants, logs, metrics, alert details, credentials and extension
+  configuration stay hidden; the server answers every other endpoint with *forbidden* (tested over all routes).
+  Single sign-on and LDAP mappings can grant the role. See
+  [Administration → Customer portal](docs/en/administration.md#customer-portal) ·
+  [Verwaltung → Kundenportal](docs/de/administration.md#kundenportal).
+- **Public status pages** per tenant (#30), off by default: administrators pick services with public names (one or
+  more systems, devices or checks each) under *Settings → Status pages*. The page at `/status/<address>` shows the
+  overall state, open incidents with their public message, current and planned maintenance and the availability per
+  day of up to 90 days, with an optional text and logo – only public names and states, never host names, addresses,
+  check targets or alert texts. Random unguessable address (or a readable one), served by the gateway without
+  sign-in, cached for 30 seconds and limited to 120 requests per minute and client (IPv6 per /64). Only
+  availability-relevant alerts (outages, services, containers, databases, proxy backends, VM heartbeat, web errors)
+  change the state. See
+  [Administration → Status pages](docs/en/administration.md#status-pages) ·
+  [Verwaltung → Statusseiten](docs/de/administration.md#statusseiten).
+- **Public messages for incidents** (#30): operators write the text customers and status page visitors see about an
+  incident, next to *Acknowledge* in the alert list. See
+  [Using → Public messages](docs/en/using.md#public-messages-for-customers) ·
+  [Bedienung → Öffentliche Meldungen](docs/de/using.md#öffentliche-meldungen-für-kunden).
 - **Network discovery** (#26): site collectors sweep the configured ranges of their network on a schedule and list
   the devices they find – ICMP echo, TCP connection attempts on a short port list, the collector's ARP table, reverse
   DNS and the SNMP system group with the configured read credentials (v1/v2c/v3), all in Ironwatch's own Go code (no
@@ -30,6 +53,12 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 - Network discovery runs in the runner of site collectors: run the collector's install command again to update the
   runner. Database migration `0038` adds the tables for discovery configurations and discovered devices.
+
+### Changed
+
+- Single sign-on and LDAP: when several group mappings match, only the tenants of the mappings with the winning
+  (highest) role apply. Before, the tenants of all matching mappings were combined, so a viewer mapping for one
+  tenant and an operator mapping for another made an operator of both.
 
 ## [0.1.35] - 2026-11-29
 

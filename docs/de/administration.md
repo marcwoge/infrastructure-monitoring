@@ -10,6 +10,7 @@ Alle Einstellungen liegen unter *Einstellungen* (nur Administratoren). Jede Änd
 
 | Rolle | Darf |
 |---|---|
+| Kunde | nur das [Kundenportal](#kundenportal) seiner Mandanten: Zustand, offene Probleme, Wartung, Berichte |
 | Betrachter | Übersicht, Systeme, Logs, Checks, Alarme und geteilte Dashboards ansehen |
 | Operator | zusätzlich Alarme bestätigen sowie Dashboards bauen, teilen und exportieren |
 | Administrator | zusätzlich alle Einstellungen ändern |
@@ -55,6 +56,28 @@ Betrachter und Operatoren lassen sich unter **Sichtbare Mandanten** auf ausgewä
 Filter wird vom Server bei jeder Abfrage gesetzt und lässt sich im Browser nicht umgehen. Meldungen über
 Ironwatch selbst (Mandant `platform`) sehen nur Benutzer ohne Beschränkung. Administratoren sehen immer alles.
 
+### Kundenportal
+
+Die Rolle **Kunde** ist für Mitarbeiter eines Kunden gedacht: nur lesend und immer auf mindestens einen Mandanten
+beschränkt (*Sichtbare Mandanten*; *alle Mandanten* gibt es für Kunden nicht). Nach der Anmeldung sehen Kunden nur
+das Portal und die Berichte ihrer Mandanten:
+
+- **Zustand** ihrer Systeme, Netzwerkgeräte und Prüfungen (*in Betrieb*, *beeinträchtigt*, *Ausfall*, *Wartung*),
+- **offene Probleme** mit der [öffentlichen Meldung](using.md#öffentliche-meldungen-für-kunden) des Vorfalls:
+  Ausfälle von Systemen und Geräten und fehlschlagende Prüfungen mit Namen, alle anderen Alarme nur als „Problem auf
+  <System>“ mit ihrer Schwere – ohne Regel, Betreff oder Wert, die Schwachstellen, Instanzen, Adressen oder URLs
+  nennen können,
+- **Wartungsfenster** (Zeit und Umfang, ohne den internen Grund),
+- **Verfügbarkeitsberichte** ihrer Mandanten, auch als PDF – ohne Geräteadressen, Art und Ziel der Prüfungen,
+  Betriebssysteme und Wartungsgründe.
+
+Kunden sehen nie Einstellungen, andere Mandanten, Logs, Metriken, Dashboards, Sicherheitsbefunde, Alarmdetails,
+bestätigende Benutzer, Benachrichtigungskanäle, Tickets, Prüfziele, Geräteadressen, Zugangsdaten oder die
+Konfiguration von Erweiterungen. Das setzt der Server bei jeder Anfrage durch: alle anderen Endpunkte antworten Kunden
+mit *verboten*. Mit [Single Sign-on](#single-sign-on-openid-connect) oder [LDAP](#ldap--active-directory) lässt
+sich eine Gruppe der Rolle *Kunde* zuordnen; eine solche Zuordnung braucht mindestens einen Mandanten. Mitarbeiter
+öffnen das Portal unter `#/portal`, um zu sehen, was Kunden sehen (mit ihren eigenen Mandanten).
+
 ## Single Sign-on (OpenID Connect)
 
 *Einstellungen → Single Sign-on* – Benutzer melden sich über einen vorhandenen Identitätsanbieter an (Microsoft
@@ -70,7 +93,9 @@ Administrator behalten).
 2. **Issuer-URL**, **Client-ID** und **Client-Secret** (wird verschlüsselt gespeichert) eintragen und
    **Verbindung testen**.
 3. Unter **Gruppen → Rollen** Gruppen auf Rollen abbilden – optional auf Mandanten beschränkt. Wer in keiner
-   der Gruppen ist, kann sich nicht anmelden; `*` steht für alle, die der Anbieter durchlässt.
+   der Gruppen ist, kann sich nicht anmelden; `*` steht für alle, die der Anbieter durchlässt. Passen mehrere
+   Zuordnungen, gilt die höchste Rolle, und nur die Mandanten der Zuordnungen mit dieser Rolle (eine
+   Betrachter-Zuordnung für Mandant A und eine Operator-Zuordnung für Mandant B ergeben einen Operator nur für B).
 4. **Anmeldung per Single Sign-on anbieten** anhaken und speichern.
 
 So funktioniert es:
@@ -370,6 +395,33 @@ durchlaufen).
 Nicht erfasst werden die Logs der Ironwatch-Plattform selbst (Mandant `platform`) und die Ereignisse von Wazuh,
 die der Wazuh-Agent getrennt überträgt. Ältere Agenten verarbeiten die Regeln ebenfalls – es muss nichts neu
 installiert werden.
+
+## Statusseiten
+
+*Einstellungen → Statusseiten* – öffentliche Statusseiten je Mandant, **aus**, bis sie eingeschaltet werden. Eine
+Seite listet **Dienste** unter öffentlichen Namen; jeder Dienst steht für ein oder mehrere Systeme, Netzwerkgeräte
+oder Prüfungen des Mandanten (z. B. *Onlineshop* = zwei Webserver und eine HTTP-Prüfung). Ein Dienst aus mehreren
+Objekten gilt als *Ausfall*, wenn alle ausgefallen sind, und als *Teilausfall*, wenn einige es sind. Ein
+ausgefallener Dienst, Container, eine Datenbank oder ein Proxy-Backend, eine VM ohne Heartbeat oder viele
+fehlschlagende Webanfragen machen ihn *beeinträchtigt*, ein Wartungsfenster *Wartung*. Andere Alarme (Schwachstellen,
+Zertifikate, Festplatten, Ressourcen, Logs …) ändern den Zustand nicht und erscheinen nicht auf der Seite; dasselbe gilt
+für die Zustände im Kundenportal.
+
+Die Seite zeigt den Gesamtzustand, die offenen Vorfälle, die einen Dienst betreffen, mit ihrer
+[öffentlichen Meldung](using.md#öffentliche-meldungen-für-kunden) (sonst ein neutraler Standardtext), laufende und
+geplante Wartung (nächste 30 Tage, ohne Grund) und die Verfügbarkeit pro Tag der letzten 30, 60 oder 90 Tage
+(gerechnet wie die [Berichte](using.md#berichte--sla)). Ein optionaler Text und ein Logo (SVG, PNG oder WebP, max.
+512 KB) stehen unter dem Titel. Hostnamen, Adressen, Prüfziele, Alarmtexte, Messwerte und der Mandant selbst
+erscheinen nie auf der Seite – nur die öffentlichen Namen und ihre Zustände. *Vorschau* zeigt die Seite, wie
+Besucher sie sehen, auch solange sie aus ist.
+
+- **Adresse:** `https://<ironwatch>/status/<adresse>` (mit Pfad-Präfix: `https://example.org/ironwatch/status/…`),
+  vom Gateway ohne Anmeldung ausgeliefert. Ohne eigene Wahl ist die Adresse zufällig und nicht zu erraten (128 Bit);
+  stattdessen lässt sich eine lesbare setzen (`a-z`, `0-9`, `-`). **Neue Adresse** ersetzt sie sofort, z. B. wenn
+  sie versehentlich weitergegeben wurde. Suchmaschinen werden gebeten, die Seiten nicht aufzunehmen.
+- **Last:** eine Seite wird höchstens alle 30 Sekunden berechnet und darf so lange von Browsern und Proxys
+  zwischengespeichert werden; jede Client-Adresse darf die Statusseiten 120-mal pro Minute abrufen.
+- Unbekannte, ausgeschaltete und gelöschte Seiten sehen für Besucher gleich aus (*nicht gefunden*).
 
 ## Erscheinungsbild (White-Label)
 

@@ -42,7 +42,8 @@
   "roles": {
     "admin": "Administrator",
     "operator": "Operator",
-    "viewer": "Viewer"
+    "viewer": "Viewer",
+    "customer": "Customer"
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -382,7 +383,8 @@
       "sso": "SSO",
       "ssoHint": "Signs in through single sign-on – role and tenants come from the identity provider",
       "ldap": "LDAP",
-      "ldapHint": "Directory account – role and tenants come from the groups"
+      "ldapHint": "Directory account – role and tenants come from the groups",
+      "customerHint": "Customers see only the portal of these tenants (at least one)."
     },
     "tenants": {
       "title": "Tenants & agents",
@@ -1314,6 +1316,42 @@
       },
       "lost": "no report from the collector (lost) – it runs again within a minute",
       "randomMac": "randomised MAC – identified by its address"
+    },
+    "statusPages": {
+      "title": "Status pages",
+      "add": "New status page",
+      "intro": "Public status pages show the state of selected services of a tenant under public names, without login. A page is off until you enable it; its address is unguessable unless you choose a readable one. Host names, addresses, check targets and alert details never appear on it.",
+      "noTenants": "Create a tenant first.",
+      "pageTitle": "Title",
+      "components": "Services",
+      "address": "Address",
+      "public": "Public",
+      "off": "Off",
+      "preview": "Preview",
+      "closePreview": "Close preview",
+      "previewTitle": "Preview",
+      "previewHint": "What visitors see right now (also while the page is off).",
+      "confirmDelete": "Delete the status page \"{{title}}\"? Its address stops working.",
+      "edit": "Edit \"{{title}}\"",
+      "slug": "Address",
+      "slugHint": "Empty = a random, unguessable address. Readable: 3-64 characters a-z, 0-9 and -.",
+      "slugRandom": "random",
+      "history": "Availability history",
+      "noHistory": "none",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "description": "Text",
+      "descriptionHint": "Optional, shown below the title (e.g. how to reach the service desk).",
+      "componentsHint": "Each service has a public name and stands for one or more systems, devices or checks of the tenant. A service with several of them is down when all are down, partly down when some are.",
+      "publicName": "Public name",
+      "addComponent": "Add service",
+      "enabled": "Public (reachable without login)",
+      "enabledHint": "Pages are cached for 30 seconds and limited to 120 requests per minute and address.",
+      "logo": "Logo",
+      "logoHint": "SVG, PNG or WebP, at most 512 KB.",
+      "removeLogo": "Remove logo",
+      "rotate": "New address",
+      "confirmRotate": "Give the page a new random address? The current address stops working at once."
     }
   },
   "audit": {
@@ -1403,7 +1441,8 @@
     "ldap_user": "User test failed: {{message}}",
     "secret_required": "The destination changed: please enter the stored password or secret again.",
     "instance_mismatch": "The saved instance belongs to another extension.",
-    "report_send_failed": "The report could not be sent: {{message}}"
+    "report_send_failed": "The report could not be sent: {{message}}",
+    "rate_limited": "Too many requests. Please try again in a minute."
   },
   "severity": {
     "info": "Info",
@@ -1439,7 +1478,11 @@
     "ticketClosed": "Ticket {{number}} (closed)",
     "incidentAck": "Acknowledge incident",
     "incidentShow": "Show the alerts of the incident",
-    "incidentHide": "Hide the alerts of the incident"
+    "incidentHide": "Hide the alerts of the incident",
+    "publicMessage": "Public message",
+    "publicMessageEdit": "Edit public message",
+    "publicMessagePlaceholder": "e.g. We are restoring the service and expect it back within the hour.",
+    "publicMessageHint": "Shown to customers in the portal and on the status pages that include an affected service. Leave empty for a neutral standard text."
   },
   "alertKinds": {
     "host_down": "{{host}} is unreachable",
@@ -2323,5 +2366,78 @@
       "min": "{{count}} min",
       "lessMin": "< 1 min"
     }
+  },
+  "objectState": {
+    "operational": "Operational",
+    "degraded": "Degraded",
+    "partial_outage": "Partial outage",
+    "major_outage": "Outage",
+    "maintenance": "Maintenance",
+    "unknown": "Unknown"
+  },
+  "portal": {
+    "title": "Status of {{tenants}}",
+    "updated": "Updated {{time}}",
+    "problems": "Open problems",
+    "noProblems": "No open problems.",
+    "maintenance": "Maintenance",
+    "noMaintenance": "No maintenance planned.",
+    "scopeHost": "System {{host}}",
+    "scopeSite": "Site {{site}}",
+    "scopeAll": "All systems",
+    "maint": {
+      "planned": "Planned",
+      "active": "In progress",
+      "ended": "Ended"
+    },
+    "objects": "Systems and checks",
+    "showAll": "Show all",
+    "noObjects": "Nothing to show.",
+    "name": "Name",
+    "kind": "Type",
+    "site": "Site",
+    "state": "State",
+    "kinds": {
+      "system": "System",
+      "device": "Device",
+      "check": "Check"
+    },
+    "kindsPlural": {
+      "system": "Systems",
+      "device": "Devices",
+      "check": "Checks"
+    },
+    "reportsHint": "Availability over a whole month:",
+    "otherProblem": "Problem on {{host}}",
+    "otherProblemNoHost": "Problem"
+  },
+  "statusPage": {
+    "historyLabel_one": "Availability of the last day",
+    "historyLabel_other": "Availability per day over the last {{count}} days",
+    "noData": "no data",
+    "notFound": "This status page does not exist or is not public.",
+    "unavailable": "The status page cannot be loaded right now. Please try again later.",
+    "overall": {
+      "operational": "All systems operational",
+      "degraded": "Some services are degraded",
+      "partial_outage": "Partial outage",
+      "major_outage": "Major outage",
+      "maintenance": "Maintenance in progress"
+    },
+    "incidents": "Current incidents",
+    "defaultIncident": "We are aware of a problem and are working on it.",
+    "since": "Since {{time}}",
+    "updated": "updated {{time}}",
+    "maintenance": "Maintenance",
+    "maint": {
+      "active": "In progress",
+      "planned": "Planned"
+    },
+    "components": "Services",
+    "daysAgo_one": "1 day ago",
+    "daysAgo_other": "{{count}} days ago",
+    "uptime": "{{value}} available",
+    "today": "Today",
+    "updatedAt": "Last updated {{time}}"
   }
 }
