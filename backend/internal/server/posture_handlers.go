@@ -211,7 +211,7 @@ func (s *Server) computePosture(ctx context.Context) (*postureData, error) {
 		t := posture.Aggregate(tenant, list, w)
 		c := cov
 		c.Images = imageTenants[tenant]
-		c.Network = networkTenants[tenant] || networkTenants[""]
+		c.Network = networkTenants[tenant]
 		addLinks(&t)
 		out.tenants[tenant] = t
 		out.coverage[tenant] = c
@@ -410,21 +410,12 @@ func (s *Server) imageFindings(ctx context.Context, systems map[string]*posture.
 }
 
 // networkFindings adds the Greenbone findings on agent hosts to their vulnerabilities, classified like the security
-// module's (each CVE once per system, also when Wazuh reports it too; a finding without CVE by its name). It returns
-// the tenants covered by a Greenbone connection that imported successfully ("" = all tenants).
+// module's (each CVE once per system, also when Wazuh reports it too; a finding without CVE by its name; disabled
+// connections do not count). It returns the tenants covered by an enabled connection that imported successfully.
 func (s *Server) networkFindings(ctx context.Context, systems map[string]*posture.System) (map[string]bool, error) {
-	conns, err := s.opt.Store.ListGreenboneConnections(ctx)
-	if err != nil {
-		return nil, err
-	}
-	covered := map[string]bool{}
-	for _, g := range conns {
-		if g.Enabled && g.LastSuccessAt != nil {
-			covered[g.Tenant] = true
-		}
-	}
-	if len(covered) == 0 {
-		return covered, nil
+	covered, err := s.opt.Store.GreenboneCoveredTenants(ctx)
+	if err != nil || len(covered) == 0 {
+		return covered, err
 	}
 	list, err := s.opt.Store.GreenboneHostFindings(ctx)
 	if err != nil {

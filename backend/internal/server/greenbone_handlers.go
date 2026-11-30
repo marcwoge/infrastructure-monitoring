@@ -334,11 +334,17 @@ type gbSystem struct {
 // gbIndex maps lower-case addresses and names to systems. Bare agent host names (no domain) are also indexed by
 // "short:" + name: a scanned "web01.example.org" may be the agent "web01". Short names of devices and extension
 // instances are not: their addresses are often names in other domains ("www" in "www.example.org" says nothing).
-type gbIndex map[string][]gbSystem
+type gbIndex struct {
+	keys map[string][]gbSystem
+	// tenants: the number of tenants of the installation (with one, an address cannot belong to another tenant)
+	tenants int
+}
+
+func newGBIndex(tenants int) gbIndex { return gbIndex{keys: map[string][]gbSystem{}, tenants: tenants} }
 
 func (ix gbIndex) put(k string, sys gbSystem) {
-	if !slices.Contains(ix[k], sys) {
-		ix[k] = append(ix[k], sys)
+	if !slices.Contains(ix.keys[k], sys) {
+		ix.keys[k] = append(ix.keys[k], sys)
 	}
 }
 
@@ -354,24 +360,28 @@ func (ix gbIndex) add(sys gbSystem, value string) {
 }
 
 func (s *Server) greenboneIndex(ctx context.Context) (gbIndex, error) {
-	ix := gbIndex{}
+	tenants, err := s.opt.Store.ListTenants(ctx)
+	if err != nil {
+		return gbIndex{}, err
+	}
+	ix := newGBIndex(len(tenants))
 	hosts, err := s.opt.Store.ListHosts(ctx)
 	if err != nil {
-		return nil, err
+		return gbIndex{}, err
 	}
 	for _, h := range hosts {
 		ix.add(gbSystem{Tenant: h.Tenant, Site: h.Site, Kind: "host", Name: h.Host, ID: h.ID}, h.Host)
 	}
 	devices, err := s.opt.Store.ListDevices(ctx)
 	if err != nil {
-		return nil, err
+		return gbIndex{}, err
 	}
 	for _, d := range devices {
 		ix.add(gbSystem{Tenant: d.TenantSlug, Site: d.Site, Kind: "device", Name: d.Name, ID: d.ID}, d.Address)
 	}
 	insts, err := s.opt.Store.ListExtensionInstances(ctx)
 	if err != nil {
-		return nil, err
+		return gbIndex{}, err
 	}
 	for _, i := range insts {
 		for _, k := range addressSettings {
@@ -397,7 +407,7 @@ func sharedRange(ip string) bool {
 // candidates are the systems under key k that the connection may see, those at the collector's site first.
 func (ix gbIndex) candidates(k, connTenant, site string) []gbSystem {
 	var cands []gbSystem
-	for _, c := range ix[k] {
+	for _, c := range ix.keys[k] {
 		if connTenant == "" || c.Tenant == connTenant {
 			cands = append(cands, c)
 		}
@@ -436,8 +446,9 @@ func found(c gbSystem) store.GreenboneMatch {
 // match finds the system a scanned host belongs to: by address, then by host name (full, then the bare name of an
 // agent host). Only systems of the connection's tenant count; with several candidates those at the collector's site
 // are preferred. Still several: no system, visible to their tenant when they share one. A connection for all tenants
-// trusts a private (shared-range) address only when the scanned host name names the same system: the address may
-// belong to an unmonitored host of another tenant's network.
+// trusts a private (shared-range) address only when the scanned host name names the same system, or when no other
+// tenant can own it (an installation with one tenant, or all systems with the address are of one tenant and at the
+// reading collector's site): otherwise the address may belong to an unmonitored host of another tenant's network.
 func (ix gbIndex) match(connTenant, site, ip, hostname string) store.GreenboneMatch {
 	hostname = strings.ToLower(strings.TrimSuffix(hostname, "."))
 	ip = strings.ToLower(ip)
@@ -463,6 +474,9 @@ func (ix gbIndex) match(connTenant, site, ip, hostname string) store.GreenboneMa
 		if len(both) == 1 {
 			return found(both[0])
 		}
+		if oneTenant(byIP) && (ix.tenants <= 1 || (site != "" && allAtSite(byIP, site))) {
+			return ix.decide(byIP[0].Tenant, byIP)
+		}
 		// the address alone does not tell which tenant's host it is
 		return store.GreenboneMatch{Ambiguous: len(byIP) > 1 || len(both) > 1}
 	}
@@ -470,6 +484,24 @@ func (ix gbIndex) match(connTenant, site, ip, hostname string) store.GreenboneMa
 		return ix.decide(connTenant, c)
 	}
 	return ix.decide(connTenant, byName())
+}
+
+func oneTenant(c []gbSystem) bool {
+	for _, x := range c[1:] {
+		if x.Tenant != c[0].Tenant {
+			return false
+		}
+	}
+	return true
+}
+
+func allAtSite(c []gbSystem, site string) bool {
+	for _, x := range c {
+		if x.Site != site {
+			return false
+		}
+	}
+	return true
 }
 
 // decide turns the candidates of one key into a match.
@@ -518,6 +550,10 @@ func (s *Server) importGreenbone(ctx context.Context, g store.GreenboneConnectio
 	}
 	site := s.greenboneSite(ctx, g.Tenant, g.Collector)
 	// most severe first: above the cap, the least severe results go
+	// (NaN or out-of-range scores first go: they would break the order and could push valid results past the cap)
+	rep.Results = slices.DeleteFunc(rep.Results, func(r greenbone.Result) bool {
+		return math.IsNaN(r.Severity) || r.Severity <= 0 || r.Severity > 10
+	})
 	sort.SliceStable(rep.Results, func(i, j int) bool { return rep.Results[i].Severity > rep.Results[j].Severity })
 	type key struct{ ip, port, oid string }
 	byKey := map[key]int{}

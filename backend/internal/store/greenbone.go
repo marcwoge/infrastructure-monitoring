@@ -358,10 +358,11 @@ type GreenboneHostFinding struct {
 	CVEs                         []string
 }
 
-// GreenboneHostFindings lists, without limit, the findings matched to agent hosts.
+// GreenboneHostFindings lists, without limit, the findings of enabled connections matched to agent hosts.
 func (s *Store) GreenboneHostFindings(ctx context.Context) ([]GreenboneHostFinding, error) {
-	rows, err := s.pool.Query(ctx, `SELECT tenant, system, severity, name, cves FROM greenbone_findings WHERE system_kind = 'host'
-		ORDER BY tenant, system`)
+	rows, err := s.pool.Query(ctx, `SELECT f.tenant, f.system, f.severity, f.name, f.cves
+		FROM greenbone_findings f JOIN greenbone_connections g ON g.id = f.connection
+		WHERE g.enabled AND f.system_kind = 'host' ORDER BY f.tenant, f.system`)
 	if err != nil {
 		return nil, err
 	}
@@ -370,6 +371,29 @@ func (s *Store) GreenboneHostFindings(ctx context.Context) ([]GreenboneHostFindi
 		err := r.Scan(&f.Tenant, &f.Host, &f.Severity, &f.Name, &f.CVEs)
 		return f, err
 	})
+}
+
+// GreenboneCoveredTenants returns the tenants whose systems an enabled connection with a successful import covers:
+// the tenant of a tenant connection, and for connections for all tenants the tenants their findings belong to.
+func (s *Store) GreenboneCoveredTenants(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT t.slug FROM greenbone_connections g JOIN tenants t ON t.id = g.tenant_id
+		WHERE g.enabled AND g.last_success_at IS NOT NULL
+		UNION
+		SELECT DISTINCT f.tenant FROM greenbone_findings f JOIN greenbone_connections g ON g.id = f.connection
+		WHERE g.enabled AND g.last_success_at IS NOT NULL AND g.tenant_id IS NULL AND f.tenant <> ''`)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, t := range list {
+		out[t] = true
+	}
+	return out, nil
 }
 
 // GreenboneCVEs returns the distinct CVE IDs of all findings (for the threat intelligence data).

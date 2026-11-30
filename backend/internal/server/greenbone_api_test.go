@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -293,6 +294,35 @@ func TestGreenboneIntegration(t *testing.T) {
 	if !exploited {
 		t.Fatalf("score without the exploited network finding: %+v", pd.tenants["acme"])
 	}
+	// the connection for all tenants covers only tenants with findings from it
+	if pd.coverage["other"].Network {
+		t.Fatalf("other tenant covered without findings: %+v", pd.coverage["other"])
+	}
+	// a disabled connection does not count
+	a.expect("PUT", "/api/v1/greenbone/connections/"+itoa(siteID), map[string]any{"name": "HQ GVM", "address": "/run/gvmd/gvmd.sock",
+		"username": "ironwatch", "enabled": false, "taskFilter": "tag=ironwatch"}, 200)
+	if pd, err = e.srv.computePosture(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, sys := range pd.tenants["acme"].Systems {
+		for _, d := range sys.Deductions {
+			if sys.Host == "web01" && d.Category == posture.CatExploited {
+				t.Fatalf("disabled connection counted: %+v", sys)
+			}
+		}
+	}
+	a.expect("PUT", "/api/v1/greenbone/connections/"+itoa(siteID), map[string]any{"name": "HQ GVM", "address": "/run/gvmd/gvmd.sock",
+		"username": "ironwatch", "enabled": true, "taskFilter": "tag=ironwatch"}, 200)
+
+	// NaN or out-of-range scores (only possible from a broken report) are dropped
+	if err := e.srv.importGreenbone(ctx, g, greenbone.Report{Connection: centralID, Results: append(centralReport.Results,
+		greenbone.Result{Host: "203.0.113.51", Port: "80/tcp", OID: "1.3.6.1.4.1.25623.1.0.900010", Name: "NaN", Severity: math.NaN(), QoD: 99},
+		greenbone.Result{Host: "203.0.113.52", Port: "80/tcp", OID: "1.3.6.1.4.1.25623.1.0.900011", Name: "Big", Severity: 11, QoD: 99})}); err != nil {
+		t.Fatal(err)
+	}
+	if all := a.networkVulns(t, "?severity=critical,high,medium,low"); all.Total != 5 {
+		t.Fatalf("after NaN import: %+v", all.Total)
+	}
 
 	// ---- the next report no longer has the critical finding: it goes; a failed fetch keeps the findings ----
 	claimAgain := func() {
@@ -358,7 +388,7 @@ func TestGreenboneIntegration(t *testing.T) {
 }
 
 func TestGreenboneMatch(t *testing.T) {
-	ix := gbIndex{}
+	ix := newGBIndex(2)
 	ix.add(gbSystem{Tenant: "acme", Site: "hq", Kind: "host", Name: "db01.example.org", ID: 1}, "db01.example.org")
 	ix.add(gbSystem{Tenant: "acme", Site: "branch", Kind: "host", Name: "db01", ID: 2}, "db01")
 	ix.add(gbSystem{Tenant: "acme", Site: "hq", Kind: "device", Name: "sw-core", ID: 3}, "192.168.1.2")
@@ -410,5 +440,40 @@ func TestGreenboneMatch(t *testing.T) {
 	// bare names in two tenants: no tenant
 	if m := ix.match("", "", "203.0.113.9", "db01.example.net"); !m.Ambiguous || m.Tenant != "" {
 		t.Fatalf("name in two tenants: %+v", m)
+	}
+}
+
+// With one tenant a private address cannot belong to another tenant's network: a connection for all tenants matches
+// devices and extension instances by their address. With the same address in two tenants it does not.
+func TestGreenboneMatchSharedAddresses(t *testing.T) {
+	single := newGBIndex(1)
+	single.add(gbSystem{Tenant: "acme", Site: "hq", Kind: "device", Name: "sw-core", ID: 3}, "192.168.1.2")
+	single.add(gbSystem{Tenant: "acme", Site: "hq", Kind: "extension", Name: "nas", ID: 4}, "https://10.0.0.20:5001")
+	if m := single.match("", "", "192.168.1.2", ""); m.SystemID != 3 || m.Tenant != "acme" {
+		t.Fatalf("single tenant, device: %+v", m)
+	}
+	if m := single.match("", "", "10.0.0.20", "nas.example.org"); m.SystemID != 4 || m.Tenant != "acme" {
+		t.Fatalf("single tenant, extension: %+v", m)
+	}
+
+	overlap := newGBIndex(2)
+	overlap.add(gbSystem{Tenant: "acme", Site: "hq", Kind: "device", Name: "sw-core", ID: 3}, "192.168.1.2")
+	overlap.add(gbSystem{Tenant: "other", Site: "main", Kind: "device", Name: "printer", ID: 9}, "192.168.1.2")
+	overlap.add(gbSystem{Tenant: "acme", Site: "hq", Kind: "device", Name: "ap", ID: 5}, "192.168.1.3")
+	// the same address in two tenants: no system, no tenant
+	if m := overlap.match("", "", "192.168.1.2", ""); m.SystemKind != "" || m.Tenant != "" || !m.Ambiguous {
+		t.Fatalf("overlap: %+v", m)
+	}
+	// only one tenant has a system there, but another tenant may have an unmonitored host with it
+	if m := overlap.match("", "", "192.168.1.3", ""); m.SystemKind != "" || m.Tenant != "" {
+		t.Fatalf("one tenant, several tenants installed: %+v", m)
+	}
+	// ... unless the reading collector's site says where the address is
+	if m := overlap.match("", "hq", "192.168.1.3", ""); m.SystemID != 5 {
+		t.Fatalf("one tenant at the collector's site: %+v", m)
+	}
+	// tenant connections trust addresses within their tenant
+	if m := overlap.match("other", "", "192.168.1.2", ""); m.SystemID != 9 {
+		t.Fatalf("tenant connection: %+v", m)
 	}
 }
