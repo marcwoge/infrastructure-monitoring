@@ -168,7 +168,6 @@ export function NetworkDiscoverySettings() {
 function SiteRow(props: { site: DiscoverySite; busy: boolean; onEdit: () => void; onRun: () => void; onDelete: () => void }) {
   const { t, i18n } = useTranslation();
   const s = props.site;
-  const running = s.runStartedAt && (!s.lastRunAt || s.runStartedAt > s.lastRunAt);
   return (
     <tr>
       <td className="strong">
@@ -179,8 +178,10 @@ function SiteRow(props: { site: DiscoverySite; busy: boolean; onEdit: () => void
       <td className="small">{s.subnets.join(", ") || "–"}</td>
       <td className="small">{t("settings.netDiscovery.everyHours", { count: s.intervalHours })}</td>
       <td className="small">
-        {running
+        {s.running
           ? t("settings.netDiscovery.running")
+          : s.runLost
+            ? t("settings.netDiscovery.lost")
           : s.runRequested
             ? t("settings.netDiscovery.requested")
             : s.lastRunAt
@@ -470,6 +471,7 @@ function DeviceList({ sites, reload, onAcknowledge }: { sites: DiscoverySite[]; 
                   </td>
                   <td className="small">
                     {d.mac || "–"}
+                    {d.randomMac && <div className="muted">{t("settings.netDiscovery.randomMac")}</div>}
                     {d.vendor && <div className="muted">{d.vendor}</div>}
                   </td>
                   <td className="small">{d.hostname || "–"}</td>

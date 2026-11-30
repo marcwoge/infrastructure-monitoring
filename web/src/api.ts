@@ -1072,7 +1072,12 @@ export type DiscoverySite = {
   alertUnknown: boolean;
   runStartedAt: string | null;
   runRequested: boolean;
+  /** claimed, no report yet */
+  running: boolean;
+  /** claimed hours ago without a report: lost (it is handed out again) */
+  runLost: boolean;
   lastRunAt: string | null;
+  lastCompleteAt: string | null;
   lastScanned: number;
   lastFound: number;
   lastError: string;
@@ -1100,8 +1105,12 @@ export type DiscoveredDevice = {
   site: number;
   tenant: string;
   collector: string;
+  /** MAC address, or "ip:" and the address (no or a randomised MAC address) */
+  ident: string;
   ip: string;
   mac: string;
+  /** locally administered (randomised) MAC address: the device is identified by its address */
+  randomMac: boolean;
   vendor: string;
   hostname: string;
   ports: number[];

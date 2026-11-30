@@ -12,10 +12,15 @@ import (
 
 // ---------- network discovery ----------
 
+// StaleDiscoveryRun: a run claimed this long ago without a report is considered lost (the runner gives up after
+// 3 hours and retries its report for a while).
+const StaleDiscoveryRun = 4 * time.Hour
+
 // DiscoverySite is the discovery configuration of a site collector.
 type DiscoverySite struct {
 	ID            int64      `json:"id"`
-	Tenant        string     `json:"tenant"`
+	TenantID      int64      `json:"tenantId"`
+	Tenant        string     `json:"tenant"` // slug
 	Collector     string     `json:"collector"`
 	Enabled       bool       `json:"enabled"`
 	Subnets       []string   `json:"subnets"`
@@ -28,24 +33,32 @@ type DiscoverySite struct {
 	AlertUnknown  bool       `json:"alertUnknown"`
 	RunStartedAt  *time.Time `json:"runStartedAt"`
 	RunRequested  bool       `json:"runRequested"`
-	LastRunAt     *time.Time `json:"lastRunAt"`
-	LastScanned   int        `json:"lastScanned"`
-	LastFound     int        `json:"lastFound"`
-	LastError     string     `json:"lastError"`
-	CreatedAt     time.Time  `json:"createdAt"`
+	// Running: claimed and not reported yet; RunLost: so for longer than StaleDiscoveryRun (no report will come)
+	Running        bool       `json:"running"`
+	RunLost        bool       `json:"runLost"`
+	LastRunAt      *time.Time `json:"lastRunAt"`
+	LastCompleteAt *time.Time `json:"lastCompleteAt"`
+	LastScanned    int        `json:"lastScanned"`
+	LastFound      int        `json:"lastFound"`
+	LastError      string     `json:"lastError"`
+	CreatedAt      time.Time  `json:"createdAt"`
 	// SealSecret (on save) seals the credentials for the row ID; nil keeps the stored ones.
 	SealSecret SealFunc `json:"-"`
 }
 
-const discoverySiteCols = `id, tenant, collector, enabled, subnets, exclude, ports, rate, interval_hours, secret, secret IS NOT NULL,
-	alert_unknown, run_started_at, run_requested, last_run_at, last_scanned, last_found, last_error, created_at`
+const discoveryFrom = ` FROM discovery_sites s JOIN tenants t ON t.id = s.tenant_id `
+
+const discoverySiteCols = `s.id, s.tenant_id, t.slug, s.collector, s.enabled, s.subnets, s.exclude, s.ports, s.rate, s.interval_hours,
+	s.secret, s.secret IS NOT NULL, s.alert_unknown, s.run_started_at, s.run_requested,
+	s.run_started_at IS NOT NULL AND (s.last_run_at IS NULL OR s.last_run_at < s.run_started_at),
+	s.last_run_at, s.last_complete_at, s.last_scanned, s.last_found, s.last_error, s.created_at`
 
 func scanDiscoverySite(r rowScanner) (DiscoverySite, error) {
 	var d DiscoverySite
 	var ports []int32
-	err := r.Scan(&d.ID, &d.Tenant, &d.Collector, &d.Enabled, &d.Subnets, &d.Exclude, &ports, &d.Rate, &d.IntervalHours,
-		&d.Secret, &d.HasSecret, &d.AlertUnknown, &d.RunStartedAt, &d.RunRequested, &d.LastRunAt, &d.LastScanned,
-		&d.LastFound, &d.LastError, &d.CreatedAt)
+	err := r.Scan(&d.ID, &d.TenantID, &d.Tenant, &d.Collector, &d.Enabled, &d.Subnets, &d.Exclude, &ports, &d.Rate,
+		&d.IntervalHours, &d.Secret, &d.HasSecret, &d.AlertUnknown, &d.RunStartedAt, &d.RunRequested, &d.Running,
+		&d.LastRunAt, &d.LastCompleteAt, &d.LastScanned, &d.LastFound, &d.LastError, &d.CreatedAt)
 	d.Ports = make([]int, len(ports))
 	for i, p := range ports {
 		d.Ports[i] = int(p)
@@ -56,12 +69,15 @@ func scanDiscoverySite(r rowScanner) (DiscoverySite, error) {
 	if d.Exclude == nil {
 		d.Exclude = []string{}
 	}
+	if d.Running && d.RunStartedAt != nil && time.Since(*d.RunStartedAt) > StaleDiscoveryRun {
+		d.Running, d.RunLost = false, true
+	}
 	return d, mapErr(err)
 }
 
 // ListDiscoverySites lists all sites (ordered by tenant and collector).
 func (s *Store) ListDiscoverySites(ctx context.Context) ([]DiscoverySite, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+discoverySiteCols+` FROM discovery_sites ORDER BY tenant, collector`)
+	rows, err := s.pool.Query(ctx, `SELECT `+discoverySiteCols+discoveryFrom+`ORDER BY t.slug, s.collector`)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +94,7 @@ func (s *Store) ListDiscoverySites(ctx context.Context) ([]DiscoverySite, error)
 }
 
 func (s *Store) DiscoverySiteByID(ctx context.Context, id int64) (DiscoverySite, error) {
-	return scanDiscoverySite(s.pool.QueryRow(ctx, `SELECT `+discoverySiteCols+` FROM discovery_sites WHERE id = $1`, id))
+	return scanDiscoverySite(s.pool.QueryRow(ctx, `SELECT `+discoverySiteCols+discoveryFrom+`WHERE s.id = $1`, id))
 }
 
 // SaveDiscoverySite creates (ID 0) or updates a site; tenant and collector of an existing site do not change.
@@ -102,9 +118,9 @@ func (s *Store) SaveDiscoverySite(ctx context.Context, d DiscoverySite) (int64, 
 			return 0, err
 		}
 		_, err = s.pool.Exec(ctx, `
-			INSERT INTO discovery_sites (id, tenant, collector, enabled, subnets, exclude, ports, rate, interval_hours, secret, alert_unknown)
+			INSERT INTO discovery_sites (id, tenant_id, collector, enabled, subnets, exclude, ports, rate, interval_hours, secret, alert_unknown)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-			id, d.Tenant, d.Collector, d.Enabled, d.Subnets, d.Exclude, d.Ports, d.Rate, d.IntervalHours, secret, d.AlertUnknown)
+			id, d.TenantID, d.Collector, d.Enabled, d.Subnets, d.Exclude, d.Ports, d.Rate, d.IntervalHours, secret, d.AlertUnknown)
 		return id, mapErr(err)
 	}
 	secret, err := sealWith(d.SealSecret, d.ID, nil)
@@ -131,56 +147,71 @@ func (s *Store) RequestDiscoveryRun(ctx context.Context, id int64) error {
 	return affected(s.pool.Exec(ctx, `UPDATE discovery_sites SET run_requested = true WHERE id = $1`, id))
 }
 
-// ClaimDiscoveryRun hands the due run of a collector's site to it: enabled, with ranges, and requested or the
-// interval since the last start has passed. The start is recorded, so the run is handed out once.
+// ClaimDiscoveryRun hands the due run of a collector's site to it: enabled, with ranges, and requested, or the
+// interval since the last start has passed, or the last run was lost (no report within StaleDiscoveryRun). The
+// start is recorded, so the run is handed out once.
 func (s *Store) ClaimDiscoveryRun(ctx context.Context, tenant, collector string) (DiscoverySite, bool, error) {
-	d, err := scanDiscoverySite(s.pool.QueryRow(ctx, `
-		UPDATE discovery_sites SET run_started_at = now(), run_requested = false
-		WHERE tenant = $1 AND collector = $2 AND enabled AND cardinality(subnets) > 0
-			AND (run_requested OR run_started_at IS NULL OR run_started_at < now() - make_interval(hours => interval_hours))
-		RETURNING `+discoverySiteCols, tenant, collector))
-	if err == ErrNotFound {
+	var id int64
+	err := s.pool.QueryRow(ctx, `
+		UPDATE discovery_sites s SET run_started_at = now(), run_requested = false
+		FROM tenants t
+		WHERE t.id = s.tenant_id AND t.slug = $1 AND s.collector = $2 AND s.enabled AND cardinality(s.subnets) > 0
+			AND (s.run_requested OR s.run_started_at IS NULL OR s.run_started_at < now() - make_interval(hours => s.interval_hours)
+				OR (s.run_started_at < $3 AND (s.last_run_at IS NULL OR s.last_run_at < s.run_started_at)))
+		RETURNING s.id`, tenant, collector, time.Now().Add(-StaleDiscoveryRun)).Scan(&id)
+	if err = mapErr(err); err == ErrNotFound {
 		return DiscoverySite{}, false, nil
 	}
+	if err != nil {
+		return DiscoverySite{}, false, err
+	}
+	d, err := s.DiscoverySiteByID(ctx, id)
 	return d, err == nil, err
 }
 
 // DiscoveredInput is a device of a report, checked by the caller.
 type DiscoveredInput struct {
 	IP, MAC, Vendor, Hostname string
-	Ports                     []int
-	SNMPName, SNMPDescr       string
-	SNMPObjectID              string
+	// RandomMAC: the MAC address is locally administered (it may change); the address identifies the device
+	RandomMAC           bool
+	Ports               []int
+	SNMPName, SNMPDescr string
+	SNMPObjectID        string
+}
+
+// Ident is what identifies the device: its MAC address, or its IP address when it has none or a randomised one.
+func (d DiscoveredInput) Ident() string {
+	if d.MAC == "" || d.RandomMAC {
+		return "ip:" + d.IP
+	}
+	return d.MAC
 }
 
 // discoveredRetention: devices not reviewed and not seen for this long are removed.
 const discoveredRetention = 90 * 24 * time.Hour
 
-// RecordDiscovery stores a report: the devices found (by MAC address, else by IP address) and the outcome of the
-// run. A field the run could not read (e.g. SNMP timed out) keeps its previous value.
-func (s *Store) RecordDiscovery(ctx context.Context, site int64, scanned int, runErr string, devices []DiscoveredInput) error {
+// RecordDiscovery stores a report: the devices found and the outcome of the run (complete = not cut short). A field
+// the run could not read (e.g. SNMP timed out) keeps its previous value.
+func (s *Store) RecordDiscovery(ctx context.Context, site int64, scanned int, runErr string, complete bool, devices []DiscoveredInput) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		b := &pgx.Batch{}
 		for _, d := range devices {
-			ident := d.MAC
-			if ident == "" {
-				ident = "ip:" + d.IP
-			}
 			ports := d.Ports
 			if ports == nil {
 				ports = []int{}
 			}
 			b.Queue(`
-				INSERT INTO discovered_devices AS d (site, ident, ip, mac, vendor, hostname, ports, snmp_name, snmp_descr, snmp_oid)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+				INSERT INTO discovered_devices AS d (site, ident, ip, mac, random_mac, vendor, hostname, ports, snmp_name, snmp_descr, snmp_oid)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 				ON CONFLICT (site, ident) DO UPDATE SET ip = EXCLUDED.ip, ports = EXCLUDED.ports, last_seen = now(),
 					mac = COALESCE(NULLIF(EXCLUDED.mac, ''), d.mac),
+					random_mac = EXCLUDED.random_mac OR (EXCLUDED.mac = '' AND d.random_mac),
 					vendor = COALESCE(NULLIF(EXCLUDED.vendor, ''), d.vendor),
 					hostname = COALESCE(NULLIF(EXCLUDED.hostname, ''), d.hostname),
 					snmp_name = COALESCE(NULLIF(EXCLUDED.snmp_name, ''), d.snmp_name),
 					snmp_descr = COALESCE(NULLIF(EXCLUDED.snmp_descr, ''), d.snmp_descr),
 					snmp_oid = COALESCE(NULLIF(EXCLUDED.snmp_oid, ''), d.snmp_oid)`,
-				site, ident, d.IP, d.MAC, d.Vendor, d.Hostname, ports, d.SNMPName, d.SNMPDescr, d.SNMPObjectID)
+				site, d.Ident(), d.IP, d.MAC, d.RandomMAC, d.Vendor, d.Hostname, ports, d.SNMPName, d.SNMPDescr, d.SNMPObjectID)
 		}
 		if err := tx.SendBatch(ctx, b).Close(); err != nil {
 			return err
@@ -190,8 +221,10 @@ func (s *Store) RecordDiscovery(ctx context.Context, site int64, scanned int, ru
 			return err
 		}
 		return affected(tx.Exec(ctx, `
-			UPDATE discovery_sites SET last_run_at = now(), last_scanned = $2, last_found = $3, last_error = $4 WHERE id = $1`,
-			site, scanned, len(devices), runErr))
+			UPDATE discovery_sites SET last_run_at = now(), last_scanned = $2, last_found = $3, last_error = $4,
+				last_complete_at = CASE WHEN $5 THEN now() ELSE last_complete_at END
+			WHERE id = $1`,
+			site, scanned, len(devices), runErr, complete))
 	})
 }
 
@@ -201,8 +234,10 @@ type DiscoveredDevice struct {
 	Site      int64      `json:"site"`
 	Tenant    string     `json:"tenant"`
 	Collector string     `json:"collector"`
+	Ident     string     `json:"ident"`
 	IP        string     `json:"ip"`
 	MAC       string     `json:"mac"`
+	RandomMAC bool       `json:"randomMac"`
 	Vendor    string     `json:"vendor"`
 	Hostname  string     `json:"hostname"`
 	Ports     []int      `json:"ports"`
@@ -214,18 +249,21 @@ type DiscoveredDevice struct {
 	Status    string     `json:"status"`
 	StatusBy  string     `json:"statusBy"`
 	StatusAt  *time.Time `json:"statusAt"`
-	// InLastRun: found by the site's last run.
+	// InLastRun: found by the site's last complete run, or by a later run that was cut short.
 	InLastRun bool `json:"inLastRun"`
 }
 
-const discoveredCols = `d.id, d.site, s.tenant, s.collector, d.ip, d.mac, d.vendor, d.hostname, d.ports, d.snmp_name, d.snmp_descr,
-	d.snmp_oid, d.first_seen, d.last_seen, d.status, d.status_by, d.status_at, s.last_run_at IS NOT NULL AND d.last_seen >= s.last_run_at`
+const discoveredCols = `d.id, d.site, t.slug, s.collector, d.ident, d.ip, d.mac, d.random_mac, d.vendor, d.hostname, d.ports,
+	d.snmp_name, d.snmp_descr, d.snmp_oid, d.first_seen, d.last_seen, d.status, d.status_by, d.status_at,
+	COALESCE(d.last_seen >= COALESCE(s.last_complete_at, s.last_run_at), false)`
+
+const discoveredFrom = ` FROM discovered_devices d JOIN discovery_sites s ON s.id = d.site JOIN tenants t ON t.id = s.tenant_id `
 
 func scanDiscovered(r rowScanner) (DiscoveredDevice, error) {
 	var d DiscoveredDevice
 	var ports []int32
-	err := r.Scan(&d.ID, &d.Site, &d.Tenant, &d.Collector, &d.IP, &d.MAC, &d.Vendor, &d.Hostname, &ports, &d.SNMPName,
-		&d.SNMPDescr, &d.SNMPOID, &d.FirstSeen, &d.LastSeen, &d.Status, &d.StatusBy, &d.StatusAt, &d.InLastRun)
+	err := r.Scan(&d.ID, &d.Site, &d.Tenant, &d.Collector, &d.Ident, &d.IP, &d.MAC, &d.RandomMAC, &d.Vendor, &d.Hostname,
+		&ports, &d.SNMPName, &d.SNMPDescr, &d.SNMPOID, &d.FirstSeen, &d.LastSeen, &d.Status, &d.StatusBy, &d.StatusAt, &d.InLastRun)
 	d.Ports = make([]int, len(ports))
 	for i, p := range ports {
 		d.Ports[i] = int(p)
@@ -238,18 +276,20 @@ type DiscoveredQuery struct {
 	Site int64 // 0 = all sites
 	// Tenants restricts the list (nil = all tenants)
 	Tenants []string
-	// AlertingOnly: sites with the alert switched on, status new and found by the last run
+	// AlertingOnly: sites with the alert switched on, status new, seen within two intervals of the site (plus an
+	// hour), so a device that misses one run (switched off, run cut short) keeps its alert
 	AlertingOnly bool
 }
 
-// ListDiscovered lists devices found (ordered by site and address).
+// ListDiscovered lists devices found (ordered by tenant, collector and address).
 func (s *Store) ListDiscovered(ctx context.Context, q DiscoveredQuery) ([]DiscoveredDevice, error) {
-	where := `WHERE ($1 = 0 OR d.site = $1) AND ($2::text[] IS NULL OR s.tenant = ANY($2))`
+	where := `WHERE ($1 = 0 OR d.site = $1) AND ($2::text[] IS NULL OR t.slug = ANY($2))`
 	if q.AlertingOnly {
-		where += ` AND s.alert_unknown AND s.enabled AND d.status = 'new' AND s.last_run_at IS NOT NULL AND d.last_seen >= s.last_run_at`
+		where += ` AND s.alert_unknown AND s.enabled AND d.status = 'new'
+			AND d.last_seen >= now() - make_interval(hours => 2 * s.interval_hours + 1)`
 	}
-	rows, err := s.pool.Query(ctx, `SELECT `+discoveredCols+` FROM discovered_devices d JOIN discovery_sites s ON s.id = d.site `+
-		where+` ORDER BY s.tenant, s.collector, inet(d.ip), d.id`, q.Site, q.Tenants)
+	rows, err := s.pool.Query(ctx, `SELECT `+discoveredCols+discoveredFrom+where+` ORDER BY t.slug, s.collector, inet(d.ip), d.id`,
+		q.Site, q.Tenants)
 	if err != nil {
 		return nil, err
 	}
@@ -266,8 +306,7 @@ func (s *Store) ListDiscovered(ctx context.Context, q DiscoveredQuery) ([]Discov
 }
 
 func (s *Store) DiscoveredByID(ctx context.Context, id int64) (DiscoveredDevice, error) {
-	return scanDiscovered(s.pool.QueryRow(ctx, `SELECT `+discoveredCols+` FROM discovered_devices d JOIN discovery_sites s ON s.id = d.site
-		WHERE d.id = $1`, id))
+	return scanDiscovered(s.pool.QueryRow(ctx, `SELECT `+discoveredCols+discoveredFrom+`WHERE d.id = $1`, id))
 }
 
 // SetDiscoveredStatus marks a device as new, ignored or known.

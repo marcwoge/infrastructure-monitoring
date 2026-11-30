@@ -16,7 +16,7 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 - **Network discovery** (#26): site collectors sweep the configured ranges of their network on a schedule and list
   the devices they find – ICMP echo, TCP connection attempts on a short port list, the collector's ARP table, reverse
   DNS and the SNMP system group with the configured read credentials (v1/v2c/v3), all in Ironwatch's own Go code (no
-  external scanner). Per collector under *Settings → Network discovery*: ranges (private IPv4 only, at most /22 each),
+  external scanner). Per collector under *Settings → Network discovery*: ranges (private IPv4 per RFC 1918 only, at most /22 each),
   excluded addresses, ports, probe rate and schedule (default daily, *Run now*). Ironwatch adds the vendor of the MAC
   address from the bundled IEEE OUI registry, guesses the device type and the matching extension package (by
   sysObjectID, vendor and open ports) and recognises devices that are already monitored. The device list shows first

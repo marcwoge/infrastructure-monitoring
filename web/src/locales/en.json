@@ -1232,7 +1232,7 @@
       "enabled": "Discovery enabled",
       "disabled": "off",
       "alertUnknown": "Alert on unknown devices",
-      "alertHint": "Fires the rule “Unknown device in network” for devices found by the last run that are neither monitored nor marked as known or ignored – once per device, not on every run. Review the first run (“Mark all as known”) before switching it on.",
+      "alertHint": "Fires the rule “Unknown device in network” for devices that are neither monitored nor marked as known or ignored and were seen within the last two runs – once per device (by MAC address, else by address), not on every run. Review the first run (“Mark all as known”) before switching it on.",
       "snmpTitle": "SNMP read credentials",
       "snmpHint": "Tried in this order on every host found, to read its name, description and sysObjectID. Use read-only credentials.",
       "replaceSnmp_one": "Replace the stored credential (1)",
@@ -1311,7 +1311,9 @@
         "industrial": "Modbus/industrial",
         "vm": "Virtual machine",
         "unknown": "Unknown"
-      }
+      },
+      "lost": "no report from the collector (lost) – it runs again within a minute",
+      "randomMac": "randomised MAC – identified by its address"
     }
   },
   "audit": {

@@ -12,20 +12,23 @@ import (
 )
 
 // KindUnknownDevice: network discovery found a device that is neither monitored nor marked as ignored or known by
-// an administrator. Only sites with the alert switched on count. The alert stays open while later runs find the
-// device (one notification, not one per run) and resolves when it is reviewed or no longer found.
+// an administrator. Only sites with the alert switched on count. A device counts while it was seen within two
+// intervals of its site (the source decides), so missing one run – switched off, or a run cut short – does not
+// resolve the alert and fire it again. The subject is the device's identity (its MAC address, else its IP address),
+// so a new address from DHCP keeps the alert.
 const KindUnknownDevice = "unknown_device"
 
-// unknownDeviceResolveDelay: a device that does not answer one run (e.g. switched off overnight) resolves its alert
-// only after this time; a site runs at most hourly, so a device back by the next run keeps its alert.
-const unknownDeviceResolveDelay = 2 * time.Hour
+// unknownDeviceResolveDelay: a safety margin against a briefly unreadable device list.
+const unknownDeviceResolveDelay = 30 * time.Minute
 
-// UnknownDevice is a device found in the last run of a site with the alert switched on.
+// UnknownDevice is a device seen recently by a site with the alert switched on.
 type UnknownDevice struct {
 	Tenant, Collector string
-	IP, MAC           string
-	Vendor, Hostname  string
-	Type              string // guessed device type ("" = unknown)
+	// Ident identifies the device: its MAC address, or "ip:" and its address when it has none or a randomised one
+	Ident            string
+	IP, MAC          string
+	Vendor, Hostname string
+	Type             string // guessed device type ("" = unknown)
 }
 
 // UnknownDeviceSource lists unknown devices (implemented by the platform).
@@ -54,14 +57,19 @@ func unknownDeviceViolations(ctx context.Context, src Source, hosts []store.Host
 				lines = append(lines, label+": "+v)
 			}
 		}
+		add("IP", d.IP)
 		add("MAC", d.MAC)
 		add("vendor", d.Vendor)
 		add("hostname", d.Hostname)
 		add("type", d.Type)
-		// the subject is the address: the collector names the network, the address the device
+		// the collector names the network, the subject the device (stable when its address changes)
+		subject := strings.TrimPrefix(d.Ident, "ip:")
+		if subject == "" {
+			subject = d.IP
+		}
 		out = append(out, Violation{
 			Tenant: d.Tenant, Site: sites[d.Tenant+"|"+strings.ToLower(d.Collector)], Host: d.Collector,
-			Subject: d.IP, Value: 1, Details: strings.Join(lines, "\n"),
+			Subject: subject, Value: 1, Details: strings.Join(lines, "\n"),
 		})
 	}
 	return out, nil

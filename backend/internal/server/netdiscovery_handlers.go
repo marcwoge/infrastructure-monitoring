@@ -20,6 +20,7 @@ import (
 	"ironwatch/internal/agentcfg"
 	"ironwatch/internal/alerting"
 	"ironwatch/internal/discovery"
+	"ironwatch/internal/discovery/oui"
 	"ironwatch/internal/store"
 )
 
@@ -115,6 +116,7 @@ func (s *Server) saveDiscoverySite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var existing store.DiscoverySite
+	var tenantID int64
 	if id != 0 {
 		var err error
 		existing, err = s.opt.Store.DiscoverySiteByID(r.Context(), id)
@@ -128,6 +130,7 @@ func (s *Server) saveDiscoverySite(w http.ResponseWriter, r *http.Request) {
 		}
 		// a site stays with its collector
 		req.Tenant, req.Collector = existing.Tenant, existing.Collector
+		tenantID = existing.TenantID
 	} else {
 		agent, err := s.opt.Store.AgentByName(r.Context(), req.Tenant, req.Collector)
 		if errors.Is(err, store.ErrNotFound) || (err == nil && agent.Kind != agentcfg.KindCollector) || !requestScope(r).allows(req.Tenant) {
@@ -136,6 +139,20 @@ func (s *Server) saveDiscoverySite(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			s.internalError(w, err)
+			return
+		}
+		tenants, err := s.opt.Store.ListTenants(r.Context())
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		for _, t := range tenants {
+			if t.Slug == req.Tenant {
+				tenantID = t.ID
+			}
+		}
+		if tenantID == 0 {
+			fieldError(w, "tenant", "no such tenant")
 			return
 		}
 	}
@@ -170,16 +187,23 @@ func (s *Server) saveDiscoverySite(w http.ResponseWriter, r *http.Request) {
 			secret, _ = json.Marshal(*req.SNMP)
 		}
 	} else if id != 0 && existing.HasSecret {
-		// stored credentials would be sent to hosts in a new range: enter them again
+		// stored credentials would be sent to hosts they did not reach before (a new range, or addresses no longer
+		// excluded): enter them again
 		for _, n := range cfg.Subnets {
 			if !slices.Contains(existing.Subnets, n) {
 				secretRequired(w, "snmp")
 				return
 			}
 		}
+		for _, x := range existing.Exclude {
+			if !slices.Contains(cfg.Exclude, x) {
+				secretRequired(w, "snmp")
+				return
+			}
+		}
 	}
 	site := store.DiscoverySite{
-		ID: id, Tenant: req.Tenant, Collector: req.Collector, Enabled: req.Enabled, Subnets: cfg.Subnets, Exclude: cfg.Exclude,
+		ID: id, TenantID: tenantID, Tenant: req.Tenant, Collector: req.Collector, Enabled: req.Enabled, Subnets: cfg.Subnets, Exclude: cfg.Exclude,
 		Ports: cfg.Ports, Rate: cfg.Rate, IntervalHours: req.IntervalHours, AlertUnknown: req.AlertUnknown,
 		SealSecret: s.sealFor(store.TableDiscovery, secret),
 	}
@@ -452,7 +476,7 @@ func (s *Server) UnknownDevices(ctx context.Context) ([]alerting.UnknownDevice, 
 			continue
 		}
 		out = append(out, alerting.UnknownDevice{
-			Tenant: d.Tenant, Collector: d.Collector, IP: d.IP, MAC: d.MAC, Vendor: d.Vendor, Hostname: d.Hostname,
+			Tenant: d.Tenant, Collector: d.Collector, Ident: d.Ident, IP: d.IP, MAC: d.MAC, Vendor: d.Vendor, Hostname: d.Hostname,
 			Type: discovery.Classify(identityOf(d)).Type,
 		})
 	}
@@ -534,15 +558,13 @@ func (s *Server) collectorDiscoveryReport(w http.ResponseWriter, r *http.Request
 			continue
 		}
 		in := store.DiscoveredInput{IP: ip.Unmap().String(), MAC: discovery.NormalizeMAC(f.MAC), Hostname: clip(f.Hostname, 253)}
-		ident := in.MAC
-		if ident == "" {
-			ident = "ip:" + in.IP
-		}
+		in.RandomMAC = discovery.RandomizedMAC(in.MAC)
+		ident := in.Ident()
 		if seen[ident] || len(devices) >= discovery.MaxDevices {
 			continue
 		}
 		seen[ident] = true
-		in.Vendor = discovery.Vendor(in.MAC)
+		in.Vendor = oui.Vendor(in.MAC)
 		for _, p := range f.Ports {
 			if slices.Contains(site.Ports, p) && !slices.Contains(in.Ports, p) {
 				in.Ports = append(in.Ports, p)
@@ -554,7 +576,7 @@ func (s *Server) collectorDiscoveryReport(w http.ResponseWriter, r *http.Request
 		}
 		devices = append(devices, in)
 	}
-	if err := s.opt.Store.RecordDiscovery(r.Context(), site.ID, max(rep.Scanned, 0), clip(rep.Error, 500), devices); err != nil {
+	if err := s.opt.Store.RecordDiscovery(r.Context(), site.ID, max(rep.Scanned, 0), clip(rep.Error, 500), rep.Error == "", devices); err != nil {
 		s.internalError(w, err)
 		return
 	}

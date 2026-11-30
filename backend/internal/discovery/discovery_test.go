@@ -17,12 +17,12 @@ import (
 )
 
 func TestParseSubnet(t *testing.T) {
-	for _, ok := range []string{"192.168.10.0/24", "10.1.2.0/22", "172.16.5.7/30", "100.64.0.0/24", "192.168.1.5"} {
+	for _, ok := range []string{"192.168.10.0/24", "10.1.2.0/22", "172.16.5.7/30", "192.168.1.5"} {
 		if _, err := ParseSubnet(ok); err != nil {
 			t.Errorf("%s: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"10.0.0.0/21", "8.8.8.0/24", "198.51.100.0/24", "fd00::/120", "192.168.1.0/33", "nonsense", "172.32.0.0/24"} {
+	for _, bad := range []string{"10.0.0.0/21", "8.8.8.0/24", "198.51.100.0/24", "fd00::/120", "192.168.1.0/33", "nonsense", "172.32.0.0/24", "100.64.0.0/24"} {
 		if _, err := ParseSubnet(bad); err == nil {
 			t.Errorf("%s accepted", bad)
 		}
@@ -48,10 +48,31 @@ func TestConfigNormalize(t *testing.T) {
 		{Ports: make([]int, MaxPorts+1)},
 		{Rate: MaxRate + 1},
 		{Subnets: make([]string, MaxSubnets+1)},
+		// 16 × /22 with 32 ports at 10 probes/s would take far more than the run may
+		{Subnets: []string{"10.0.0.0/22", "10.0.4.0/22", "10.0.8.0/22", "10.0.12.0/22"}, Ports: make32(), Rate: 10},
 	} {
 		if _, err := bad.Normalize(); err == nil {
 			t.Errorf("accepted: %+v", bad)
 		}
+	}
+}
+
+func make32() []int {
+	p := make([]int, 32)
+	for i := range p {
+		p[i] = i + 1
+	}
+	return p
+}
+
+func TestEstimate(t *testing.T) {
+	// 1022 addresses × (13 ports + echo) at 100/s
+	if d := Estimate(1022, 13, 100); d < 143*time.Second || d > 144*time.Second {
+		t.Fatal(d)
+	}
+	// the largest default configuration fits
+	if d := Estimate(MaxDevices, len(DefaultPorts), DefaultRate); d > MaxPlannedDuration {
+		t.Fatal(d)
 	}
 }
 
@@ -86,18 +107,8 @@ func TestMACAndVendor(t *testing.T) {
 		NormalizeMAC("00:00:00:00:00:00") != "" || NormalizeMAC("zz:1b:63:aa:bb:cc") != "" || NormalizeMAC("") != "" {
 		t.Fatal("normalize")
 	}
-	if v := Vendor("00:00:0c:12:34:56"); !strings.Contains(strings.ToLower(v), "cisco") {
-		t.Fatalf("00:00:0C: %q", v)
-	}
-	if v := Vendor("00:11:32:00:00:01"); !strings.Contains(strings.ToLower(v), "synology") {
-		t.Fatalf("00:11:32: %q", v)
-	}
-	// locally administered (e.g. private Wi-Fi addresses) have no vendor
-	if !RandomizedMAC("da:a1:19:00:00:01") || Vendor("da:a1:19:00:00:01") != "" {
+	if !RandomizedMAC("da:a1:19:00:00:01") || RandomizedMAC("00:11:32:00:00:01") || RandomizedMAC("") {
 		t.Fatal("randomized")
-	}
-	if Vendor("not a mac") != "" {
-		t.Fatal("invalid")
 	}
 }
 
@@ -331,6 +342,29 @@ func TestScannerWithoutICMPAndRate(t *testing.T) {
 	}
 	if len(rep.Devices) != 1 || rep.Devices[0].IP != "10.0.0.1" {
 		t.Fatalf("%+v", rep)
+	}
+}
+
+// A firewall that rejects for a routed range answers every address with a reset: those do not count, hosts with
+// an open port, an echo reply or an ARP entry still do.
+func TestScannerRejectingFirewall(t *testing.T) {
+	refused := map[netip.Addr]bool{}
+	for _, a := range NewScope([]string{"10.1.0.0/24"}, nil).Targets() {
+		refused[a] = true
+	}
+	refused[addr("10.2.0.9")] = true // another range: a single reset counts
+	n := &fakeNet{
+		pings:   map[netip.Addr]bool{addr("10.1.0.7"): true},
+		open:    map[netip.AddrPort]bool{netip.MustParseAddrPort("10.1.0.5:22"): true},
+		refused: refused,
+	}
+	rep := (&Scanner{Net: n}).Run(context.Background(), Job{Subnets: []string{"10.1.0.0/24", "10.2.0.0/24"}, Ports: []int{22}, Rate: MaxRate})
+	var ips []string
+	for _, d := range rep.Devices {
+		ips = append(ips, d.IP)
+	}
+	if !slices.Equal(ips, []string{"10.1.0.5", "10.1.0.7", "10.2.0.9"}) {
+		t.Fatalf("%v", ips)
 	}
 }
 

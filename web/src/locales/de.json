@@ -1232,7 +1232,7 @@
       "enabled": "Erkennung eingeschaltet",
       "disabled": "aus",
       "alertUnknown": "Bei unbekannten Geräten alarmieren",
-      "alertHint": "Löst die Regel „Unbekanntes Gerät im Netzwerk“ für Geräte aus dem letzten Lauf aus, die weder überwacht noch als bekannt oder ignoriert markiert sind – einmal je Gerät, nicht bei jedem Lauf. Prüfen Sie den ersten Lauf („Alle als bekannt markieren“), bevor Sie dies einschalten.",
+      "alertHint": "Löst die Regel „Unbekanntes Gerät im Netzwerk“ für Geräte aus, die weder überwacht noch als bekannt oder ignoriert markiert sind und in den letzten zwei Läufen gesehen wurden – einmal je Gerät (nach MAC-Adresse, sonst nach Adresse), nicht bei jedem Lauf. Prüfen Sie den ersten Lauf („Alle als bekannt markieren“), bevor Sie dies einschalten.",
       "snmpTitle": "SNMP-Lese-Zugangsdaten",
       "snmpHint": "Werden in dieser Reihenfolge an jedem gefundenen Host versucht, um Name, Beschreibung und sysObjectID zu lesen. Verwenden Sie Zugangsdaten nur zum Lesen.",
       "replaceSnmp_one": "Gespeicherte Zugangsdaten ersetzen (1)",
@@ -1311,7 +1311,9 @@
         "industrial": "Modbus/Industrie",
         "vm": "Virtuelle Maschine",
         "unknown": "Unbekannt"
-      }
+      },
+      "lost": "keine Rückmeldung vom Collector (verloren) – läuft innerhalb einer Minute erneut",
+      "randomMac": "zufällige MAC – erkannt an der Adresse"
     }
   },
   "audit": {

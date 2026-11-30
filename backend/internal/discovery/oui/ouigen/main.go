@@ -7,10 +7,10 @@
 // one line per assignment, "AABBCC<TAB>Organization", sorted, gzip-compressed. Addresses are dropped.
 //
 //	curl -fsSL -o /tmp/oui.csv https://standards-oui.ieee.org/oui/oui.csv
-//	go run ./internal/discovery/ouigen /tmp/oui.csv internal/discovery/oui.tsv.gz
+//	go run ./internal/discovery/oui/ouigen/main.go /tmp/oui.csv internal/discovery/oui/oui.tsv.gz
 //
-// IEEE does not assert copyright in the OUI public listing and does not restrict its distribution
-// (see THIRD_PARTY.md).
+// The listing carries no licence; per IEEE's statement as recorded by Debian's ieee-data package, IEEE does not
+// assert copyright in it or restrict its distribution (see THIRD_PARTY.md).
 package main
 
 import (

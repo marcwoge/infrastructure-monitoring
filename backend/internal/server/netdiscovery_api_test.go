@@ -64,6 +64,16 @@ func TestNetworkDiscovery(t *testing.T) {
 		t.Fatalf("credentials kept for a new range: %s", r.raw)
 	}
 
+	// so would removing an exclusion
+	if r := a.call("PUT", "/api/v1/discovery/sites/"+itoa(id), map[string]any{"enabled": true, "subnets": []string{"192.168.10.0/24"}}); r.body["error"] != "secret_required" {
+		t.Fatalf("credentials kept for an address no longer excluded: %s", r.raw)
+	}
+	// and a range larger than a run may scan is refused
+	if r := a.call("PUT", "/api/v1/discovery/sites/"+itoa(id), map[string]any{"enabled": true, "subnets": []string{"192.168.8.0/22"},
+		"rate": 1}); r.body["field"] != "rate" {
+		t.Fatalf("estimate: %s", r.raw)
+	}
+
 	// the collector claims the run once; other collectors and tenants get nothing
 	claim := func(tok, collector string) *discovery.Job {
 		st, raw := agentCall(t, e, tok, "POST", "/agent/discovery/claim?id="+collector, nil)
@@ -163,17 +173,22 @@ func TestNetworkDiscovery(t *testing.T) {
 		t.Fatalf("after review: %+v", list)
 	}
 
-	// "Run now" hands out a new run; a device that is not found again no longer counts for the alert
+	// "Run now" hands out a new run; a device with a new address from DHCP stays the same device (and alert)
 	a.expect("POST", "/api/v1/discovery/sites/"+itoa(id)+"/run", nil, 204)
 	if claim(token, "collector-hq") == nil {
 		t.Fatal("requested run not handed out")
 	}
 	a.expect("PUT", "/api/v1/discovery/devices/"+itoa(nas.ID), map[string]string{"status": "new"}, 204)
-	if st, _ := agentCall(t, e, token, "POST", "/agent/discovery/report?id=collector-hq", discovery.Report{Site: id, Devices: []discovery.Found{{IP: "192.168.10.21"}}}); st != 204 {
+	if st, _ := agentCall(t, e, token, "POST", "/agent/discovery/report?id=collector-hq", discovery.Report{Site: id,
+		Devices: []discovery.Found{{IP: "192.168.10.99", MAC: "00:11:32:aa:bb:cc"}}}); st != 204 {
 		t.Fatal(st)
 	}
-	if list, _ := e.srv.UnknownDevices(ctx); len(list) != 0 {
-		t.Fatalf("device gone: %+v", list)
+	unknown, _ = e.srv.UnknownDevices(ctx)
+	if len(unknown) != 1 || unknown[0].Ident != "00:11:32:aa:bb:cc" || unknown[0].IP != "192.168.10.99" {
+		t.Fatalf("address changed: %+v", unknown)
+	}
+	if r := a.expect("GET", "/api/v1/discovery/devices?site="+itoa(id), nil, 200); strings.Count(string(r.raw), `"ident"`) != 3 {
+		t.Fatalf("new row for a new address: %s", r.raw)
 	}
 
 	a.expect("DELETE", "/api/v1/discovery/sites/"+itoa(id), nil, 204)

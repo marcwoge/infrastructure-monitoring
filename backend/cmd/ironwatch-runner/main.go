@@ -257,8 +257,9 @@ func (r *runner) jobs(ctx context.Context, sem chan struct{}) {
 	}
 }
 
-// discoveryTimeout ends a run that takes too long (e.g. an unreachable DNS server for every reverse lookup).
-const discoveryTimeout = 3 * time.Hour
+// reportRetries: waits before the next attempt to deliver a discovery report (about 30 minutes in all); Ironwatch
+// considers a run without a report lost after store.StaleDiscoveryRun.
+var reportRetries = []time.Duration{10 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute, 10 * time.Minute}
 
 // discover asks Ironwatch for a due discovery run and starts it in the background.
 func (r *runner) discover(ctx context.Context) {
@@ -280,7 +281,9 @@ func (r *runner) discover(ctx context.Context) {
 	go func() {
 		defer r.discovering.Store(false)
 		r.log.Info("network discovery started", "subnets", job.Subnets, "ports", len(job.Ports), "rate", job.Rate)
-		rctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
+		// a run that takes too long (e.g. an unreachable DNS server for every reverse lookup) is cut short and
+		// reported as such
+		rctx, cancel := context.WithTimeout(ctx, discovery.MaxRunDuration)
 		defer cancel()
 		sc := &discovery.Scanner{Net: &discovery.SystemNetwork{}, Log: r.log}
 		rep := sc.Run(rctx, job)
@@ -288,8 +291,21 @@ func (r *runner) discover(ctx context.Context) {
 			return // shutting down
 		}
 		r.log.Info("network discovery finished", "devices", len(rep.Devices), "scanned", rep.Scanned, "err", rep.Error)
-		if err := r.call(ctx, http.MethodPost, "/agent/discovery/report", rep, nil); err != nil {
-			r.log.Warn("discovery report not delivered", "err", err)
+		for attempt := 0; ; attempt++ {
+			err := r.call(ctx, http.MethodPost, "/agent/discovery/report", rep, nil)
+			if err == nil || ctx.Err() != nil {
+				return
+			}
+			if attempt == len(reportRetries) {
+				r.log.Error("discovery report not delivered, giving up", "err", err)
+				return
+			}
+			r.log.Warn("discovery report not delivered, retrying", "err", err, "in", reportRetries[attempt])
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(reportRetries[attempt]):
+			}
 		}
 	}()
 }

@@ -97,11 +97,45 @@ func (l *limiter) wait(ctx context.Context) error {
 }
 
 type hostState struct {
-	alive    bool
+	alive   bool
+	refused bool // a port answered with a reset
+
 	mac      string
 	ports    []int
 	hostname string
 	snmp     *SNMPIdentity
+}
+
+// rejectingShare: when at least this share of a range's addresses (and minRejecting of them) answer only with
+// resets, something in between (a firewall rejecting for the range) answers for them, and resets prove nothing there.
+const (
+	rejectingShare = 0.5
+	minRejecting   = 8
+)
+
+// acceptResets counts hosts that only answered with a reset as found, except in ranges where so many addresses
+// did that a firewall must have answered for them. Hosts in the ARP table, with an echo reply or an open port
+// count anyway.
+func (s *Scanner) acceptResets(scope Scope, hosts map[netip.Addr]*hostState) {
+	for _, p := range scope.subnets {
+		resetOnly := 0
+		for a, h := range hosts {
+			if p.Contains(a) && h.refused && !h.alive {
+				resetOnly++
+			}
+		}
+		total := len(Scope{subnets: []netip.Prefix{p}, exclude: scope.exclude}.Targets())
+		if resetOnly >= minRejecting && float64(resetOnly) >= rejectingShare*float64(total) {
+			s.Log.Warn("discovery: most addresses of the range answer with a reset – probably a rejecting firewall; "+
+				"counting only hosts with an echo reply, an open port or an ARP entry", "range", p.String(), "resets", resetOnly, "addresses", total)
+			continue
+		}
+		for a, h := range hosts {
+			if p.Contains(a) && h.refused {
+				h.alive = true
+			}
+		}
+	}
 }
 
 // Run scans the job's ranges and returns the report (Error set when the run was cut short).
@@ -134,7 +168,8 @@ func (s *Scanner) Run(ctx context.Context, job Job) Report {
 		}
 	}
 
-	// 2. TCP connect on the port list: an open port, or a reset, shows a host
+	// 2. TCP connect on the port list: an open port shows a host; a reset usually does too, but a firewall that
+	// rejects for a routed range answers for every address (see step 3)
 	sem := make(chan struct{}, s.Parallel)
 	var wg sync.WaitGroup
 probe:
@@ -156,7 +191,7 @@ probe:
 					mu.Unlock()
 				case ConnRefused:
 					mu.Lock()
-					get(a).alive = true
+					get(a).refused = true
 					mu.Unlock()
 				}
 			}()
@@ -179,6 +214,7 @@ probe:
 			}
 		}
 	}
+	s.acceptResets(scope, hosts)
 
 	// 4. name and SNMP identity of each host
 	var alive []netip.Addr

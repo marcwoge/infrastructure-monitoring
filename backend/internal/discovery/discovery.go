@@ -32,19 +32,24 @@ const (
 	MaxRate              = 2000
 	DefaultIntervalHours = 24
 	MaxIntervalHours     = 30 * 24
+
+	// MaxRunDuration ends a run on the collector; a configuration whose estimate exceeds MaxPlannedDuration is
+	// refused (the rest is the margin for answers, reverse DNS and SNMP).
+	MaxRunDuration     = 3 * time.Hour
+	MaxPlannedDuration = 2 * time.Hour
 )
 
 // DefaultPorts are probed when a site does not list its own: remote access, web interfaces and the
-// management ports of common infrastructure.
-var DefaultPorts = []int{22, 23, 80, 443, 445, 3389, 8006, 8007, 8080, 8443, 9100, 502, 3493}
+// management ports of common infrastructure (each one used by the classification).
+var DefaultPorts = []int{22, 23, 80, 443, 445, 502, 631, 3389, 3493, 8006, 8007, 8080, 8443, 9100, 9419, 49000}
 
-// privateV4 are the ranges a site may scan: private networks (RFC 1918) and shared address space (RFC 6598).
-// Public ranges are refused, so a collector cannot be turned into a scanner of other people's networks.
+// privateV4 are the ranges a site may scan: private networks (RFC 1918). Public ranges are refused, so a collector
+// cannot be turned into a scanner of other people's networks; so is the shared address space 100.64.0.0/10
+// (RFC 6598), used by carrier-grade NAT and overlay VPNs, where the addresses belong to others.
 var privateV4 = []netip.Prefix{
 	netip.MustParsePrefix("10.0.0.0/8"),
 	netip.MustParsePrefix("172.16.0.0/12"),
 	netip.MustParsePrefix("192.168.0.0/16"),
-	netip.MustParsePrefix("100.64.0.0/10"),
 }
 
 // SNMPCredential is one set of SNMP read credentials tried on every host found.
@@ -118,7 +123,7 @@ func ParseSubnet(s string) (netip.Prefix, error) {
 			return p, nil
 		}
 	}
-	return netip.Prefix{}, fmt.Errorf("%s is not a private network (10/8, 172.16/12, 192.168/16, 100.64/10)", s)
+	return netip.Prefix{}, fmt.Errorf("%s is not a private network (10/8, 172.16/12, 192.168/16)", s)
 }
 
 // ParseExclude accepts an IPv4 address or range to leave out.
@@ -203,7 +208,20 @@ func (c *Config) Normalize() (field string, err error) {
 		return "rate", fmt.Errorf("between 1 and %d probes per second", MaxRate)
 	}
 	c.Subnets, c.Exclude, c.Ports = subnets, exclude, ports
+	if d := Estimate(len(NewScope(subnets, exclude).Targets()), len(ports), c.Rate); d > MaxPlannedDuration {
+		return "rate", fmt.Errorf("a run would take about %s (addresses × ports ÷ rate), at most %s: raise the rate, or use fewer ranges or ports",
+			d.Round(time.Minute), MaxPlannedDuration)
+	}
 	return "", nil
+}
+
+// Estimate is the time the probes of a run take at the given rate: one echo request and one connection attempt
+// per port for each address.
+func Estimate(targets, ports, rate int) time.Duration {
+	if rate < 1 {
+		rate = DefaultRate
+	}
+	return time.Duration(targets*(ports+1)) * time.Second / time.Duration(rate)
 }
 
 // Scope decides which addresses belong to a site: inside one of its subnets and not excluded.
