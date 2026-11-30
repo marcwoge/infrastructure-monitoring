@@ -49,6 +49,7 @@ var deviceOS = map[string]bool{"network": true, "service": true}
 var securityAlertKinds = map[string]bool{
 	alerting.KindSecurityEvent: true, alerting.KindVulnExploited: true, alerting.KindSoftwareEOL: true, alerting.KindImageVuln: true,
 	alerting.KindFirmwareVuln: true,
+	alerting.KindNetworkVuln:  true,
 }
 
 // wazuhOn reports whether the security module is installed and switched on.
@@ -174,6 +175,10 @@ func (s *Server) computePosture(ctx context.Context) (*postureData, error) {
 	if err != nil {
 		return nil, err
 	}
+	networkTenants, err := s.networkFindings(ctx, systems)
+	if err != nil {
+		return nil, err
+	}
 
 	alerts, err := s.opt.Store.OpenAlerts(ctx)
 	if err != nil {
@@ -212,6 +217,7 @@ func (s *Server) computePosture(ctx context.Context) (*postureData, error) {
 		c := cov
 		c.Images = imageTenants[tenant]
 		c.Firmware = firmwareTenants[tenant]
+		c.Network = networkTenants[tenant]
 		addLinks(&t)
 		out.tenants[tenant] = t
 		out.coverage[tenant] = c
@@ -460,6 +466,35 @@ func (s *Server) firmwareFindings(ctx context.Context, systems map[string]*postu
 		}
 	}
 	return tenants, nil
+}
+
+// networkFindings adds the Greenbone findings on agent hosts to their vulnerabilities, classified like the security
+// module's (each CVE once per system, also when Wazuh reports it too; a finding without CVE by its name; disabled
+// connections do not count). It returns the tenants covered by an enabled connection that imported successfully.
+func (s *Server) networkFindings(ctx context.Context, systems map[string]*posture.System) (map[string]bool, error) {
+	covered, err := s.opt.Store.GreenboneCoveredTenants(ctx)
+	if err != nil || len(covered) == 0 {
+		return covered, err
+	}
+	list, err := s.opt.Store.GreenboneHostFindings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range list {
+		sys := systems[f.Tenant+"|"+strings.ToLower(f.Host)]
+		if sys == nil {
+			continue
+		}
+		if len(f.CVEs) == 0 {
+			sys.Classify(f.Name, f.Severity, false, 0)
+			continue
+		}
+		for _, c := range f.CVEs {
+			in := s.opt.ThreatIntel.Lookup(c)
+			sys.Classify(c, f.Severity, in.KEV, in.EPSS)
+		}
+	}
+	return covered, nil
 }
 
 // addLinks points each deduction to the web UI page that lists its findings.

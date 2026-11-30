@@ -203,17 +203,26 @@ nicht vergleichbar, Daten noch nicht geladen) – nie als frei von Schwachstelle
 bei denen sich einzelne NVD-Einträge nicht vergleichen ließen, **veraltete Daten** Einträge, deren NVD-Daten älter als
 3 Tage sind, weil Abrufe fehlschlagen. Der Abgleich über CPE ist weniger verlässlich als ein Hersteller-Advisory. Führt
 die NVD eine Schwachstelle nur für bestimmte Hardwaremodelle (z. B. eine FRITZ!OS-Version auf einem FRITZ!Box-Modell),
-entscheidet das Modell des Geräts; ist es unbekannt oder namentlich nicht dabei, erscheint der Fund als
+entscheidet das Modell des Geräts: ein nicht genanntes Modell derselben Baureihe (z. B. eine FRITZ!Box 7590 bei einer
+CVE nur für die 7490) ist nicht betroffen; ist das Modell unbekannt oder anders benannt, erscheint der Fund als
 **möglicherweise betroffen** – nicht gezählt, ohne Alarm. Die Detailseite des Geräts zeigt Inventar, Firmware-Wechsel
 und Funde. Die Alarmregel **Verwundbare Geräte-Firmware** meldet aktiv ausgenutzte (KEV) oder kritische
-Schwachstellen mit Korrektur, nur für Komponenten, die das Gerät bei der letzten Abfrage gemeldet hat (umbenannte oder
-entfernte Komponenten alarmieren sofort nicht mehr und werden nach 7 Tagen entfernt; das Inventar abgeschalteter
-Instanzen und Pakete sofort). Der Abgleich lässt sich unter *Einstellungen → Integrationen* abschalten (siehe [Verwaltung](administration.md)).
+Schwachstellen mit Korrektur, nur für Komponenten, die das Gerät aktuell meldet (eine Komponente, die bei drei Abfragen mit Inventar
+in Folge fehlt, alarmiert nicht mehr und wird nach 7 Tagen entfernt; abgeschaltete Instanzen
+und Pakete behalten Inventar und Firmware-Historie, alarmieren aber nicht). Der Abgleich lässt sich unter *Einstellungen → Integrationen* abschalten (siehe [Verwaltung](administration.md)).
+
+**Netzwerk-Schwachstellenscans:** Mit einer Greenbone-/OpenVAS-Verbindung (siehe
+[Anbinden → Netzwerk-Schwachstellenscans](connecting.md#netzwerk-schwachstellenscans-greenbone--openvas)) listet die
+Karte **Netzwerk-Schwachstellenscans** die Ergebnisse der letzten Greenbone-Berichte – Fund, Schweregrad, CVSS,
+KEV/EPSS, Adresse und Port, das zugehörige überwachte System und die Erkennungsqualität von Greenbone; ein Klick auf
+den Fund zeigt Lösung, NVT und Aufgabe. *Systeme* filtert nach Funden auf überwachten Systemen oder auf Adressen ohne
+System. Die Alarmregel **Netzwerk-Schwachstelle** meldet hohe, kritische oder aktiv ausgenutzte Funde auf überwachten
+Systemen.
 
 ### Sicherheitsbewertung und Compliance
 
 **Sicherheit → Sicherheitsbewertung** bewertet jeden Mandanten und jedes seiner Systeme von 0 bis 100 – nur aus Daten,
-die Ironwatch ohnehin hat: Schwachstellen (mit KEV und EPSS), Container-Images, Supportende, Wazuh-Konfigurations-Audits
+die Ironwatch ohnehin hat: Schwachstellen (mit KEV und EPSS, aus dem Sicherheitsmodul und Greenbone-Netzwerkscans), Container-Images, Supportende, Wazuh-Konfigurations-Audits
 (SCA, z. B. die CIS-Benchmarks, die der Wazuh-Agent standardmäßig prüft), Sicherheitsereignisse, unbestätigte
 Sicherheitsalarme und fehlende oder stumme Security-Agents. Sie sehen nur Ihre eigenen Mandanten; die API filtert auf
 dem Server.

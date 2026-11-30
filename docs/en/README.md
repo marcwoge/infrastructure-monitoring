@@ -7,7 +7,7 @@
 1. **[Installation](installation.md)** – requirements, installing the stack, first steps, ports, HTTPS,
    configuration reference.
 2. **[Connecting systems](connecting.md)** – Windows and Linux servers, profiles (databases, IIS, log files),
-   site collectors, [network discovery](connecting.md#network-discovery), network devices (SNMP, syslog), website/port/ping checks.
+   site collectors, [network discovery](connecting.md#network-discovery), [Greenbone scans](connecting.md#network-vulnerability-scans-greenbone--openvas), network devices (SNMP, syslog), website/port/ping checks.
 3. **[Using Ironwatch](using.md)** – overview page, system detail page, log explorer, checks & devices, alerts,
    [topology map](using.md#topology-map), maintenance windows,
    [reports & SLA](using.md#reports--sla) (availability per tenant, PDF, monthly e-mail).

@@ -510,7 +510,8 @@ func TestHardwareCondition(t *testing.T) {
 	}{
 		{"Switch 24", "1.0", true, false},
 		{"", "1.0", false, true},           // model unknown
-		{"Switch 8", "1.0", false, true},   // model not among the named ones by name: possibly affected
+		{"Switch 8", "1.0", false, false},  // a model of the same family not among the named ones: not affected
+		{"Router X1", "1.0", false, true},  // a model named otherwise: possibly affected
 		{"Switch 24", "2.0", false, false}, // fixed version
 		{"Switch 24", "3.0", false, true},  // needs another product that cannot be checked
 	} {

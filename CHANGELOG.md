@@ -22,13 +22,26 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   with KEV/EPSS priority and fixed version in the new card *Device firmware* on the *Security* page and on the device's
   detail page, with the firmware change history. What cannot be matched or compared is *not assessed*, never "no
   vulnerabilities"; NVD entries that apply only to certain hardware models are checked against the device's model
-  (unknown or unmatched model: *possibly affected*, no alert), and data older than 3 days is marked as outdated.
+  (another model of the same family: not affected; unknown or differently named model: *possibly affected*, no alert), and data older than 3 days is marked as outdated.
   Devices with assessed firmware count in the security score (new categories for exploited and critical firmware
   vulnerabilities). Only product names are sent to the NVD (no versions, no device names); answers are cached in the
   database and refreshed daily, rate-limited, no API key needed. New alert rule **Vulnerable device firmware**
   (actively exploited or critical with a fix). See
   [Using → Security](docs/en/using.md#security) · [Bedienung → Sicherheit](docs/de/using.md#sicherheit) and
   [Extensions → Inventory](docs/en/extensions.md#inventory) · [Erweiterungen → Inventar](docs/de/extensions.md#inventar).
+- **Network vulnerability scans from Greenbone / OpenVAS** (#28): connect an existing Greenbone Community Edition or
+  OpenVAS installation under *Settings → Greenbone*. The core – or the runner of a site collector when gvmd is in a
+  remote network – reads the last report of each scan task over GMP (TLS with certificate verification by default, or
+  gvmd's unix socket from a collector; read-only commands, scans stay scheduled in Greenbone). Results above the
+  quality of detection threshold (default 70) are matched to the monitored systems by address and host name, tenant
+  and site aware, and listed under *Security → Network vulnerability scans* with KEV/EPSS; results without a monitored
+  system are listed separately; results missing from the next report are removed (except after an import cut short
+  at 50,000 results, which keeps the most severe). A connection for all tenants assigns private addresses only when
+  the host name agrees (overlapping customer networks). GMP credentials are stored encrypted and never returned. New
+  alert rule **Network vulnerability** (high, critical or actively exploited findings on monitored systems); findings
+  on agent systems count in the security score. See
+  [Connecting → Network vulnerability scans](docs/en/connecting.md#network-vulnerability-scans-greenbone--openvas) ·
+  [Anbinden → Netzwerk-Schwachstellenscans](docs/de/connecting.md#netzwerk-schwachstellenscans-greenbone--openvas).
 - **Topology map** (#35): *Topology* in the main menu draws systems and devices with their live state, linked by
   the LLDP/CDP neighbours of SNMP devices, the dependencies used for follow-on faults (guest → Proxmox node or ESXi
   host, device → site collector, set by an administrator) and links drawn by hand. Neighbours are read every
@@ -88,6 +101,8 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ### Upgrade notes
 
+- Greenbone connections read by a site collector need the collector's runner from this version: run the
+  collector's install command again.
 - Site collectors read the neighbours of their devices only with an updated runner: run the collector's install
   command again. Database migration `0041` adds the tables for neighbours, drawn links, pinned positions and
   dismissed suggestions.

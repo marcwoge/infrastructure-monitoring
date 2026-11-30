@@ -6,10 +6,14 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
+	"os"
 	"testing"
 	"time"
 
 	"ironwatch/internal/alerting"
+	"ironwatch/internal/extensions"
 	"ironwatch/internal/store"
 )
 
@@ -18,15 +22,15 @@ func seedFirmware(t *testing.T, e *env) (bmc, router store.InventoryRecord) {
 	t.Helper()
 	ctx := context.Background()
 	t0 := time.Now().Add(-48 * time.Hour)
-	if changed, err := e.st.SyncInventory(ctx, "acme", "bmc01", "redfish-bmc", []store.InventoryItem{
+	if changed, _, err := e.st.SyncInventory(ctx, "acme", "bmc01", "redfish-bmc", []store.InventoryItem{
 		{Kind: "bmc", Component: "BMC iDRAC.Embedded.1", Model: "14G Monolithic", Version: "4.40.00.00"},
 		{Kind: "bios", Component: "BIOS System.Embedded.1", Vendor: "Dell Inc.", Product: "BIOS", Model: "PowerEdge R640", Version: "2.19.1"},
-	}, t0); err != nil || !changed {
+	}, nil, t0); err != nil || !changed {
 		t.Fatalf("sync: %v %v", changed, err)
 	}
-	if _, err := e.st.SyncInventory(ctx, "other", "router", "avm-fritzbox", []store.InventoryItem{
+	if _, _, err := e.st.SyncInventory(ctx, "other", "router", "avm-fritzbox", []store.InventoryItem{
 		{Kind: "os", Vendor: "AVM", Product: "FRITZ!OS", Model: "FRITZ!Box 7590", Version: "154.07.57"},
-	}, t0); err != nil {
+	}, nil, t0); err != nil {
 		t.Fatal(err)
 	}
 	items, err := e.st.ListInventory(ctx, store.InventoryQuery{})
@@ -155,14 +159,14 @@ func TestFirmwareAPI(t *testing.T) {
 	v.expect("GET", "/api/v1/hosts/"+itoa(hostID["router"])+"/firmware", nil, 200)
 
 	// firmware update: the history records it, the item is assessed again, unchanged polls change nothing
-	if changed, err := e.st.SyncInventory(ctx, "acme", "bmc01", "redfish-bmc", []store.InventoryItem{
+	if changed, _, err := e.st.SyncInventory(ctx, "acme", "bmc01", "redfish-bmc", []store.InventoryItem{
 		{Kind: "bmc", Component: "BMC iDRAC.Embedded.1", Model: "14G Monolithic", Version: "4.40.00.00"},
-	}, time.Now()); err != nil || changed {
+	}, nil, time.Now()); err != nil || changed {
 		t.Fatalf("unchanged: %v %v", changed, err)
 	}
-	if changed, err := e.st.SyncInventory(ctx, "acme", "bmc01", "redfish-bmc", []store.InventoryItem{
+	if changed, _, err := e.st.SyncInventory(ctx, "acme", "bmc01", "redfish-bmc", []store.InventoryItem{
 		{Kind: "bmc", Component: "BMC iDRAC.Embedded.1", Model: "14G Monolithic", Version: "7.20.10.50"},
-	}, time.Now()); err != nil || !changed {
+	}, nil, time.Now()); err != nil || !changed {
 		t.Fatalf("updated: %v %v", changed, err)
 	}
 	// the old assessment does not overwrite the new version's
@@ -188,11 +192,11 @@ func TestFirmwareAPI(t *testing.T) {
 		t.Fatalf("findings: %v", host.Vulnerabilities)
 	}
 
-	// a component the last poll did not report no longer alerts (renamed), but stays listed until purged
-	if _, err := e.st.SyncInventory(ctx, "acme", "bmc01", "redfish-bmc", []store.InventoryItem{
+	// components gone for several polls no longer alert (renamed), but stay listed until purged
+	if _, cur, err := e.st.SyncInventory(ctx, "acme", "bmc01", "redfish-bmc", []store.InventoryItem{
 		{Kind: "bmc", Component: "BMC 1", Model: "14G Monolithic", Version: "7.20.10.50"},
-	}, time.Now()); err != nil {
-		t.Fatal(err)
+	}, []string{"BMC iDRAC.Embedded.1", "BIOS System.Embedded.1"}, time.Now()); err != nil || len(cur) != 1 || cur[0] != "BMC 1" {
+		t.Fatal(cur, err)
 	}
 	if f, _, err := e.st.FirmwareFindings(ctx, store.FirmwareFindingQuery{Alerting: true, Host: "bmc01"}); err != nil || len(f) != 0 {
 		t.Fatalf("alerting for a component no longer reported: %+v %v", f, err)
@@ -281,5 +285,65 @@ func TestFirmwareScore(t *testing.T) {
 	}
 	if cov := r.body["coverage"].(map[string]any); cov["firmware"] != true {
 		t.Fatalf("coverage: %v", r.body["coverage"])
+	}
+}
+
+// One poll without the inventory metric does not end the firmware alerts: a component counts as gone only after
+// several successful polls in a row without it. Disabling the instance keeps the inventory and its history.
+func TestInventoryFlapping(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	a := e.adminClient()
+	a.expect("POST", "/api/v1/tenants", map[string]string{"slug": "acme", "name": "Acme"}, 201)
+	raw, err := os.ReadFile("../../../extensions/redfish-bmc.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	man, err := extensions.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := extensions.NewManager(e.st, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), "http://127.0.0.1:1")
+	inst := store.ExtensionInstance{ID: 4242, ExtensionID: man.ID, TenantSlug: "acme", Name: "bmc01"}
+	bmc := extensions.Sample{Name: "redfish_manager_info", Value: 1, Labels: map[string]string{"manager": "1", "type": "BMC", "model": "14G Monolithic", "firmware": "7.00.00.171"}}
+	bios := extensions.Sample{Name: "redfish_system_info", Value: 1, Labels: map[string]string{"system": "1", "model": "R640", "bios": "2.19.1"}}
+	poll := func(samples ...extensions.Sample) {
+		m.Record(ctx, man, inst, extensions.Result{Up: true, Samples: samples}, nil)
+	}
+	current := func() map[string]bool {
+		items, err := e.st.ListInventory(ctx, store.InventoryQuery{Tenant: "acme", Host: "bmc01"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]bool{}
+		for _, it := range items {
+			out[it.Component] = it.Current
+		}
+		return out
+	}
+	poll(bmc, bios)
+	if c := current(); !c["BMC 1"] || !c["BIOS 1"] {
+		t.Fatalf("first poll: %v", c)
+	}
+	// up, but without inventory metrics (optional request failed): nothing changes
+	poll()
+	poll()
+	if c := current(); !c["BMC 1"] || !c["BIOS 1"] {
+		t.Fatalf("after empty polls: %v", c)
+	}
+	// the BMC is missing three polls in a row: gone
+	poll(bios)
+	if c := current(); !c["BMC 1"] {
+		t.Fatalf("gone after one poll: %v", c)
+	}
+	poll(bios)
+	poll(bios)
+	if c := current(); c["BMC 1"] || !c["BIOS 1"] {
+		t.Fatalf("after three polls without the BMC: %v", c)
+	}
+	// back again
+	poll(bmc, bios)
+	if c := current(); !c["BMC 1"] || !c["BIOS 1"] {
+		t.Fatalf("BMC back: %v", c)
 	}
 }

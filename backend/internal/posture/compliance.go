@@ -22,6 +22,8 @@ type Coverage struct {
 	Images bool `json:"images"` // at least one system of the tenant scans its container images
 	// Firmware: at least one device of the tenant has assessed firmware (inventory matched against the NVD)
 	Firmware bool `json:"firmware"`
+	// Network: a Greenbone connection covers the tenant (network vulnerability scans)
+	Network bool `json:"network"`
 	// Partial: a source answered only in part (e.g. the configuration audit of some agents could not be read).
 	Partial bool `json:"partial,omitempty"`
 	// Incomplete: a query hit its size limit, findings may be missing.
@@ -161,8 +163,8 @@ func EvaluateSignals(t Tenant, cov Coverage) map[string]SignalState {
 		"security_agents": state("security_agents", cov.Wazuh, count(t, CatNoAgent, CatAgentInactive)),
 		"software":        state("software", wazuh, 0),
 		"lifecycle":       state("lifecycle", wazuh && cov.EOL, count(t, CatOSEOL, CatSoftwareEOL)),
-		"vulnerabilities": state("vulnerabilities", wazuh, count(t, CatExploited, CatLikely, CatCritical, CatHigh)),
-		"exploited": state("exploited", (wazuh || cov.Images || cov.Firmware) && (cov.KEV || cov.EPSS),
+		"vulnerabilities": state("vulnerabilities", wazuh || cov.Network, count(t, CatExploited, CatLikely, CatCritical, CatHigh)),
+		"exploited": state("exploited", (wazuh || cov.Images || cov.Network || cov.Firmware) && (cov.KEV || cov.EPSS),
 			count(t, CatExploited, CatLikely, CatImageExploited, CatFirmwareExploited)),
 		"images":          state("images", cov.Images, count(t, CatImageExploited, CatImageCritical)),
 		"config_audit":    state("config_audit", wazuh && cov.SCA && sca, count(t, CatConfig)),

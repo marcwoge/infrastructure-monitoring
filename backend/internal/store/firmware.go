@@ -88,9 +88,12 @@ type FirmwareChange struct {
 }
 
 // SyncInventory stores the inventory of one instance. Changed versions are recorded in the history; an item whose
-// vendor, product, model, version or CPE changed is assessed again (changed = true). Items the poll did not report
-// are kept (an optional request may have failed); PurgeInventory removes them once they are old.
-func (s *Store) SyncInventory(ctx context.Context, tenant, host, extension string, items []InventoryItem, now time.Time) (changed bool, err error) {
+// vendor, product, model, version or CPE changed is assessed again (changed = true). The components in gone (missing
+// from several polls in a row) no longer count as current; other items the poll did not report are left as they are
+// (an optional request may have failed); PurgeInventory removes items once they are old. It returns the components
+// of the instance that are current afterwards.
+func (s *Store) SyncInventory(ctx context.Context, tenant, host, extension string, items []InventoryItem, gone []string,
+	now time.Time) (changed bool, current []string, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT component, vendor, product, model, version, cpe FROM device_inventory WHERE tenant = $1 AND host = $2`, tenant, host)
 		if err != nil {
@@ -130,27 +133,43 @@ func (s *Store) SyncInventory(ctx context.Context, tenant, host, extension strin
 		if err := tx.SendBatch(ctx, b).Close(); err != nil {
 			return err
 		}
-		// components this poll did not report no longer alert (renamed, removed); PurgeInventory deletes them later
+		// reported components are current again; those gone for several polls no longer alert (renamed, removed)
 		components := make([]string, 0, len(items))
 		for _, it := range items {
 			components = append(components, it.Component)
 		}
-		_, err = tx.Exec(ctx, `UPDATE device_inventory SET current = (component = ANY($3))
-			WHERE tenant = $1 AND host = $2 AND extension = $4 AND current <> (component = ANY($3))`, tenant, host, components, extension)
+		if _, err := tx.Exec(ctx, `UPDATE device_inventory SET current = (component = ANY($3))
+			WHERE tenant = $1 AND host = $2 AND extension = $4 AND (component = ANY($3) OR component = ANY($5))`,
+			tenant, host, components, extension, nonNilStrings(gone)); err != nil {
+			return err
+		}
+		rows, err = tx.Query(ctx, `SELECT component FROM device_inventory WHERE tenant = $1 AND host = $2 AND extension = $3 AND current
+			ORDER BY component`, tenant, host, extension)
+		if err != nil {
+			return err
+		}
+		current, err = pgx.CollectRows(rows, pgx.RowTo[string])
 		return err
 	})
-	return changed, err
+	return changed, current, err
 }
 
-// PurgeInventory removes items not reported since before and the inventory of systems that are no longer enabled
-// instances of the enabled package that reported them (instance deleted, renamed or disabled, package removed or
-// disabled), with their history.
+// PurgeInventory removes items not reported since before and the inventory of systems that are no longer instances
+// of the package that reported them (instance deleted or renamed, package removed), with their history. Items of
+// disabled instances or packages are kept with their history but no longer count as current (no alerts, no score);
+// their next poll after enabling makes them current again.
 func (s *Store) PurgeInventory(ctx context.Context, before time.Time) (int64, error) {
 	tag, err := s.pool.Exec(ctx, `
 		DELETE FROM device_inventory d WHERE d.last_seen < $1 OR NOT EXISTS (
-			SELECT 1 FROM extension_instances i JOIN tenants t ON t.id = i.tenant_id JOIN extensions e ON e.id = i.extension_id
-			WHERE t.slug = d.tenant AND i.name = d.host AND i.extension_id = d.extension AND i.enabled AND e.enabled)`, before)
+			SELECT 1 FROM extension_instances i JOIN tenants t ON t.id = i.tenant_id
+			WHERE t.slug = d.tenant AND i.name = d.host AND i.extension_id = d.extension)`, before)
 	if err != nil {
+		return 0, err
+	}
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE device_inventory d SET current = false WHERE d.current AND NOT EXISTS (
+			SELECT 1 FROM extension_instances i JOIN tenants t ON t.id = i.tenant_id JOIN extensions e ON e.id = i.extension_id
+			WHERE t.slug = d.tenant AND i.name = d.host AND i.extension_id = d.extension AND i.enabled AND e.enabled)`); err != nil {
 		return 0, err
 	}
 	_, err = s.pool.Exec(ctx, `

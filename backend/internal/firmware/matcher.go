@@ -399,9 +399,10 @@ const (
 	condMaybe
 )
 
-// condition checks the other parts of an AND configuration against the item's hardware model. Only an exact match
-// of the model with a listed hardware product counts as affected; an unknown model or one that cannot be mapped is
-// "possibly affected" – never silently dropped.
+// condition checks the other parts of an AND configuration against the item's hardware model. A match of the model
+// with a listed hardware product counts as affected. A model named like the listed ones (same family, e.g.
+// fritz!box_7590 against fritz!box_7490) but not among them is not affected; an unknown model or one that cannot be
+// mapped is "possibly affected" – never silently dropped.
 func condition(rg Range, model string) int {
 	if len(rg.Hardware) == 0 && !rg.Other {
 		return condYes
@@ -410,13 +411,28 @@ func condition(rg Range, model string) int {
 		return condMaybe
 	}
 	norm := normalizeModel(model)
+	sameFamily := false
 	for _, hw := range rg.Hardware {
-		product := hw[strings.IndexByte(hw, ':')+1:]
-		if product == norm || strings.TrimSuffix(product, "_firmware") == norm {
+		product := strings.TrimSuffix(hw[strings.IndexByte(hw, ':')+1:], "_firmware")
+		if product == norm {
 			return condYes
 		}
+		if f := family(product); f != "" && f == family(norm) {
+			sameFamily = true
+		}
+	}
+	if sameFamily {
+		return condNo
 	}
 	return condMaybe
+}
+
+// family is a hardware product name up to its last underscore ("fritz!box_7490" → "fritz!box_"; "" without one).
+func family(product string) string {
+	if i := strings.LastIndexByte(product, '_'); i > 0 {
+		return product[:i+1]
+	}
+	return ""
 }
 
 // normalizeModel writes a model name as the NVD writes hardware products: lower case, spaces as underscores

@@ -193,15 +193,22 @@ func InventoryItems(d *Device, samples []Sample) []store.InventoryItem {
 // inventoryRefresh: an unchanged inventory is written again after this time (it keeps last_seen current).
 const inventoryRefresh = time.Hour
 
-// inventoryCache remembers what was last written per instance, so polls every minute do not write the same rows.
+// inventoryMisses: a component counts as gone (no longer alerting) once this many polls in a row reported an
+// inventory without it. Polls without any inventory (an optional request that failed) change nothing.
+const inventoryMisses = 3
+
+// inventoryCache remembers per instance what was last written and which components are missing since when, so polls
+// every minute do not write the same rows.
 type inventoryCache struct {
 	mu   sync.Mutex
-	last map[int64]inventoryWrite
+	last map[int64]*inventoryWrite
 }
 
 type inventoryWrite struct {
-	sum [32]byte
-	at  time.Time
+	sum    [32]byte
+	at     time.Time
+	known  map[string]bool // components stored as current
+	missed map[string]int  // known components missing from consecutive polls
 }
 
 // InventoryNotify is called after an instance's inventory changed (the firmware matcher looks at it soon).
@@ -215,27 +222,62 @@ func (m *Manager) recordInventory(ctx context.Context, man *Manifest, inst store
 	if man.Device == nil || len(man.Device.Inventory) == 0 || !res.Up {
 		return
 	}
-	// an empty inventory is stored too: components no longer reported stop alerting
 	items := InventoryItems(man.Device, res.Samples)
+	if len(items) == 0 {
+		// no inventory metric in this poll (e.g. an optional request failed): no change, nothing counts as missing
+		return
+	}
+	present := make(map[string]bool, len(items))
+	for _, it := range items {
+		present[it.Component] = true
+	}
+	m.inv.mu.Lock()
+	if m.inv.last == nil {
+		m.inv.last = map[int64]*inventoryWrite{}
+	}
+	prev := m.inv.last[inst.ID]
+	if prev == nil {
+		prev = &inventoryWrite{missed: map[string]int{}}
+		m.inv.last[inst.ID] = prev
+	}
+	// components gone for several polls in a row stop counting as current
+	var gone []string
+	for c := range prev.missed {
+		if present[c] || !prev.known[c] {
+			delete(prev.missed, c)
+		}
+	}
+	for c := range prev.known {
+		if present[c] {
+			continue
+		}
+		prev.missed[c]++
+		if prev.missed[c] >= inventoryMisses {
+			gone = append(gone, c)
+		}
+	}
+	sort.Strings(gone)
+	m.inv.mu.Unlock()
+
 	h := sha256.New()
 	fmt.Fprint(h, man.ID, "\x00", inst.TenantSlug, "\x00", inst.Name)
 	for _, it := range items {
 		fmt.Fprint(h, "\x00", it.Kind, "\x00", it.Component, "\x00", it.Vendor, "\x00", it.Product, "\x00", it.Model, "\x00",
 			it.Version, "\x00", it.Serial, "\x00", it.Hardware, "\x00", it.CPE)
 	}
+	for _, c := range gone {
+		fmt.Fprint(h, "\x01", c)
+	}
 	var sum [32]byte
 	copy(sum[:], h.Sum(nil))
 	now := time.Now()
 	m.inv.mu.Lock()
-	if m.inv.last == nil {
-		m.inv.last = map[int64]inventoryWrite{}
-	}
-	prev, ok := m.inv.last[inst.ID]
+	unchanged := prev.sum == sum && now.Sub(prev.at) < inventoryRefresh
 	m.inv.mu.Unlock()
-	if ok && prev.sum == sum && now.Sub(prev.at) < inventoryRefresh {
+	if unchanged {
 		return
 	}
-	changed, err := m.st.SyncInventory(ctx, inst.TenantSlug, inst.Name, man.ID, items, now)
+	changed, known, err := m.st.SyncInventory(ctx, inst.TenantSlug, inst.Name, man.ID, items, gone, now)
 	if err != nil {
 		if ctx.Err() == nil {
 			m.log.Warn("device inventory not stored", "extension", man.ID, "instance", inst.Name, "err", err)
@@ -243,7 +285,11 @@ func (m *Manager) recordInventory(ctx context.Context, man *Manifest, inst store
 		return
 	}
 	m.inv.mu.Lock()
-	m.inv.last[inst.ID] = inventoryWrite{sum: sum, at: now}
+	prev.sum, prev.at = sum, now
+	prev.known = make(map[string]bool, len(known))
+	for _, c := range known {
+		prev.known[c] = true
+	}
 	m.inv.mu.Unlock()
 	if changed && m.invNotify != nil {
 		m.invNotify()

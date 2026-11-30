@@ -193,17 +193,26 @@ all for the product name, version not comparable, data not loaded yet) – never
 **incomplete** marks items where some NVD entries could not be compared, **outdated data** items whose NVD data is
 older than 3 days because downloads keep failing. Matching by CPE is less reliable than a vendor advisory. Where the NVD
 lists a vulnerability only for certain hardware models (e.g. a FRITZ!OS version on one FRITZ!Box model), the device's
-model decides; if the model is unknown or not among the listed ones by name, the finding is shown as **possibly
-affected** – not counted, no alert. The device's detail page shows its inventory, firmware changes and findings. The
+model decides: a model of the same family that is not listed (e.g. a FRITZ!Box 7590 for a 7490-only CVE) is not
+affected; if the model is unknown or named differently, the finding is shown as **possibly affected** – not counted,
+no alert. The device's detail page shows its inventory, firmware changes and findings. The
 alert rule **Vulnerable device firmware** fires for actively exploited (KEV) or critical vulnerabilities with a fix,
-only for components the device reported in its last poll (renamed or removed components stop alerting at once and
-are removed after 7 days; so is the inventory of disabled instances and packages, right away). Matching can be switched
+only for components the device currently reports (a component missing from three polls in a row that report an inventory stops
+alerting and is removed after 7 days; disabled instances and packages keep their inventory and firmware history but
+do not alert). Matching can be switched
 off under *Settings → Integrations* (see [Administration](administration.md)).
+
+**Network vulnerability scans:** with a Greenbone / OpenVAS connection (see
+[Connecting → Network vulnerability scans](connecting.md#network-vulnerability-scans-greenbone--openvas)) the card
+**Network vulnerability scans** lists the results of the last Greenbone reports – finding, severity, CVSS, KEV/EPSS,
+address and port, the monitored system it belongs to and Greenbone's quality of detection; click a finding for the
+solution, NVT and task. *Systems* filters for findings on monitored systems or on addresses without one. The alert
+rule **Network vulnerability** fires for high, critical or actively exploited findings on monitored systems.
 
 ### Security score and compliance
 
 **Security → Security score** rates each tenant and each of its systems from 0 to 100 – only from data Ironwatch
-already has: vulnerabilities (with KEV and EPSS), container images, end of support, Wazuh configuration audits (SCA,
+already has: vulnerabilities (with KEV and EPSS, from the security module and Greenbone network scans), container images, end of support, Wazuh configuration audits (SCA,
 e.g. the CIS benchmarks the Wazuh agent checks by default), security events, unacknowledged security alerts and
 missing or silent security agents. You see only your own tenants; the API filters on the server.
 

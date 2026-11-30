@@ -22,7 +22,7 @@ export function ruleUnit(kind: string): string {
   if (kind === "security_event") return "level";
   if (kind === "disk_temperature") return "°C";
   if (kind === "ad_replication") return "count";
-  if (["platform_component", "device_down", "check_failed", "database_down", "container_down", "service_down", "vuln_exploited", "image_vuln", "firmware_vuln", "redis_persistence", "proxy_backend_down", "proxy_server_down", "disk_smart", "disk_sectors", "raid_degraded", "raid_rebuild", "ad_sysvol", "dhcp_failover", "hyperv_replication", "vm_heartbeat", "role_query_failed", "unknown_device"].includes(kind))
+  if (["platform_component", "device_down", "check_failed", "database_down", "container_down", "service_down", "vuln_exploited", "image_vuln", "firmware_vuln", "network_vuln", "redis_persistence", "proxy_backend_down", "proxy_server_down", "disk_smart", "disk_sectors", "raid_degraded", "raid_rebuild", "ad_sysvol", "dhcp_failover", "hyperv_replication", "vm_heartbeat", "role_query_failed", "unknown_device"].includes(kind))
     return "";
   return "%";
 }
