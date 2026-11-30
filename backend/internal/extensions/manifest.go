@@ -203,14 +203,18 @@ type Request struct {
 	Headers map[string]string `json:"headers,omitempty"`
 	Body    string            `json:"body,omitempty"`
 	Auth    *Auth             `json:"auth,omitempty"`
-	Format  string            `json:"format"` // json, xml, text, prometheus, snmp, nut, modbus
+	Format  string            `json:"format"` // json, xml, text, prometheus, snmp, nut, modbus, bacnet, mqtt
 	// SNMP queries an SNMP agent instead of an HTTP request (format "snmp").
 	SNMP *SNMP `json:"snmp,omitempty"`
 	// NUT reads the variables of a UPS from a Network UPS Tools server (format "nut").
 	NUT *NUT `json:"nut,omitempty"`
 	// Modbus reads registers of a Modbus TCP device, read-only (format "modbus").
-	Modbus   *Modbus `json:"modbus,omitempty"`
-	Optional bool    `json:"optional,omitempty"`
+	Modbus *Modbus `json:"modbus,omitempty"`
+	// BACnet reads properties of a BACnet/IP device, read-only (format "bacnet").
+	BACnet *BACnet `json:"bacnet,omitempty"`
+	// MQTT subscribes to topics of an MQTT broker, subscribe-only (format "mqtt").
+	MQTT     *MQTT `json:"mqtt,omitempty"`
+	Optional bool  `json:"optional,omitempty"`
 	// Insecure skips TLS certificate checks: "true" or a setting such as "{{skip_tls_verify}}".
 	Insecure Flag     `json:"insecureTLS,omitempty"`
 	Metrics  []Metric `json:"metrics,omitempty"`
@@ -474,10 +478,30 @@ func (m *Manifest) Validate() error {
 				}
 				r.Modbus.modbusDefaults()
 			}
+			if r.Format == "" && r.BACnet != nil {
+				r.Format = "bacnet"
+			}
+			if r.Format == "bacnet" {
+				if r.BACnet == nil {
+					r.BACnet = &BACnet{}
+				}
+				r.BACnet.bacnetDefaults()
+			}
+			if r.Format == "" && r.MQTT != nil {
+				r.Format = "mqtt"
+			}
+			if r.Format == "mqtt" {
+				if r.MQTT == nil {
+					r.MQTT = &MQTT{}
+				}
+				r.MQTT.mqttDefaults()
+			}
 		}
 		addSNMPSettings(d)
 		addNUTSettings(d)
 		addModbusSettings(d)
+		addBACnetSettings(d)
+		addMQTTSettings(d)
 		keys := map[string]bool{}
 		for i, s := range d.Settings {
 			p := fmt.Sprintf("device.settings[%d]", i)
@@ -615,6 +639,66 @@ func (m *Manifest) Validate() error {
 			if r.Modbus != nil {
 				fail("%s.modbus: only with format modbus", p)
 			}
+			if r.Format == "bacnet" {
+				if r.URL != "" || r.Method != "" || r.Body != "" || r.Auth != nil || len(r.Headers) > 0 || r.Insecure != "" || r.Include != "" || r.Prefix != "" || len(r.Follow) > 0 {
+					fail("%s: url, method, body, auth, headers, insecureTLS, include, prefix and follow are not used with BACnet", p)
+				}
+				if len(r.Metrics) == 0 {
+					fail("%s.metrics: at least one metric", p)
+				}
+				reads := validateBACnet(r.BACnet, fail, p+".bacnet")
+				validateCredentials(d, r, p, fail)
+				for j, mt := range r.Metrics {
+					mp := fmt.Sprintf("%s.metrics[%d]", p, j)
+					metrics++
+					if !metricPattern.MatchString(mt.Name) || mt.Name == "up" {
+						fail("%s.name: Prometheus metric name (not \"up\")", mp)
+					}
+					validateBACnetMetric(mt, reads, fail, mp)
+					if mt.Timestamp && (mt.Const != nil || len(mt.Map) > 0) {
+						fail("%s.timestamp: not with const or map", mp)
+					}
+					for l := range mt.Labels {
+						if !keyPattern.MatchString(l) || reservedLabels[l] {
+							fail("%s.labels.%s: invalid or reserved label name", mp, l)
+						}
+					}
+				}
+				continue
+			}
+			if r.BACnet != nil {
+				fail("%s.bacnet: only with format bacnet", p)
+			}
+			if r.Format == "mqtt" {
+				if r.URL != "" || r.Method != "" || r.Body != "" || r.Auth != nil || len(r.Headers) > 0 || r.Include != "" || r.Prefix != "" || len(r.Follow) > 0 {
+					fail("%s: url, method, body, auth, headers, include, prefix and follow are not used with MQTT", p)
+				}
+				if len(r.Metrics) == 0 {
+					fail("%s.metrics: at least one metric", p)
+				}
+				validateMQTT(r.MQTT, fail, p+".mqtt")
+				validateCredentials(d, r, p, fail)
+				for j, mt := range r.Metrics {
+					mp := fmt.Sprintf("%s.metrics[%d]", p, j)
+					metrics++
+					if !metricPattern.MatchString(mt.Name) || mt.Name == "up" {
+						fail("%s.name: Prometheus metric name (not \"up\")", mp)
+					}
+					validateMQTTMetric(mt, fail, mp)
+					if mt.Timestamp && (mt.Const != nil || len(mt.Map) > 0) {
+						fail("%s.timestamp: not with const or map", mp)
+					}
+					for l := range mt.Labels {
+						if !keyPattern.MatchString(l) || reservedLabels[l] {
+							fail("%s.labels.%s: invalid or reserved label name", mp, l)
+						}
+					}
+				}
+				continue
+			}
+			if r.MQTT != nil {
+				fail("%s.mqtt: only with format mqtt", p)
+			}
 			if r.Method == "" {
 				r.Method = "GET"
 			}
@@ -671,7 +755,7 @@ func (m *Manifest) Validate() error {
 					fail("%s.prefix: metric name characters", p)
 				}
 			default:
-				fail("%s.format: json, xml, text, prometheus, snmp, nut or modbus", p)
+				fail("%s.format: json, xml, text, prometheus, snmp, nut, modbus, bacnet or mqtt", p)
 			}
 			for j, mt := range r.Metrics {
 				mp := fmt.Sprintf("%s.metrics[%d]", p, j)

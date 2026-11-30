@@ -77,8 +77,14 @@ func (r *Request) credentialFields() []string {
 		}
 		return out
 	}
-	if r.Format == "nut" || r.Format == "modbus" {
-		return nil // NUT and Modbus requests read anonymously
+	if r.Format == "nut" || r.Format == "modbus" || r.Format == "bacnet" {
+		return nil // NUT, Modbus and BACnet requests read anonymously
+	}
+	if r.Format == "mqtt" {
+		if m := r.MQTT; m != nil {
+			out = append(out, m.Username, m.Password, m.ClientCert, m.ClientKey)
+		}
+		return out
 	}
 	out = append(out, r.Body)
 	for _, v := range r.Headers {
@@ -110,6 +116,18 @@ func (r *Request) targetTemplate() string {
 		}
 		return r.Modbus.Target
 	}
+	if r.Format == "bacnet" {
+		if r.BACnet == nil || strings.TrimSpace(r.BACnet.Target) == "" {
+			return "{{address}}"
+		}
+		return r.BACnet.Target
+	}
+	if r.Format == "mqtt" {
+		if r.MQTT == nil || strings.TrimSpace(r.MQTT.Target) == "" {
+			return "{{address}}"
+		}
+		return r.MQTT.Target
+	}
 	return r.URL
 }
 
@@ -139,7 +157,18 @@ func validateCredentials(d *Device, r *Request, p string, fail func(string, ...a
 	if r.Format == "modbus" {
 		target = "modbus.target"
 	}
-	if keys := referencedSecrets(secrets, r.targetTemplate(), string(r.Insecure)); len(keys) > 0 {
+	if r.Format == "bacnet" {
+		target = "bacnet.target"
+	}
+	tls := ""
+	if r.Format == "mqtt" {
+		target = "mqtt.target"
+		if r.MQTT != nil {
+			// switching TLS off would send the credentials in clear text, so it is no place for them either
+			tls = string(r.MQTT.TLS)
+		}
+	}
+	if keys := referencedSecrets(secrets, r.targetTemplate(), string(r.Insecure), tls); len(keys) > 0 {
 		fail("%s.%s: password settings (%s) may only be used in auth, headers and body", p, target, strings.Join(keys, ", "))
 		return
 	}
@@ -224,6 +253,10 @@ type Network struct {
 	NUT bool `json:"nut,omitempty"`
 	// Modbus: some requests read Modbus TCP registers (TCP 502, read-only) instead of HTTP.
 	Modbus bool `json:"modbus,omitempty"`
+	// BACnet: some requests read BACnet/IP objects (UDP 47808, read-only) instead of HTTP.
+	BACnet bool `json:"bacnet,omitempty"`
+	// MQTT: some requests subscribe to topics of an MQTT broker (TCP 1883/8883, never publish).
+	MQTT bool `json:"mqtt,omitempty"`
 }
 
 // NetworkOf summarises the network access of a package.
@@ -241,7 +274,12 @@ func NetworkOf(m *Manifest) Network {
 			n.NUT = true
 		} else if r.Format == "modbus" {
 			n.Modbus = true
+		} else if r.Format == "bacnet" {
+			n.BACnet = true
 		} else {
+			if r.Format == "mqtt" {
+				n.MQTT = true
+			}
 			switch ins := strings.TrimSpace(string(r.Insecure)); {
 			case ins == "true":
 				n.InsecureTLS = "always"

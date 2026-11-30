@@ -325,6 +325,8 @@ function NetworkSummary({ network: n, hasDevice }: { network: ExtNetwork; hasDev
       {n.snmp && <li>{t("settings.extensions.review.snmp")}</li>}
       {n.nut && <li>{t("settings.extensions.review.nut")}</li>}
       {n.modbus && <li>{t("settings.extensions.review.modbus")}</li>}
+      {n.bacnet && <li>{t("settings.extensions.review.bacnet")}</li>}
+      {n.mqtt && <li>{t("settings.extensions.review.mqtt")}</li>}
       <li className={n.insecureTls === "always" ? "warn-text" : undefined}>{t(`settings.extensions.review.tls.${n.insecureTls}`)}</li>
     </ul>
   );
@@ -396,6 +398,8 @@ function ExtensionCard(props: {
         {x.snmp && <span className="chip">SNMP</span>}
         {x.nut && <span className="chip">NUT</span>}
         {x.modbus && <span className="chip">Modbus</span>}
+        {x.bacnet && <span className="chip">BACnet</span>}
+        {x.mqtt && <span className="chip">MQTT</span>}
         {x.network?.hosts.map((h) => (
           <span key={h} className="chip" title={t("settings.extensions.review.hosts")}>
             {h}

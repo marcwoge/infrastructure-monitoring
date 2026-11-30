@@ -1,0 +1,173 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: temperature and humidity sensors that publish flat JSON over MQTT – Zigbee
+# sensors through Zigbee2MQTT ("zigbee2mqtt/<name>" → {"temperature": 21.4, "humidity": 48, "battery": 91,
+# "linkquality": 120}) and other gateways or devices with the same field names. Ironwatch subscribes to the
+# topics on an existing broker and keeps the last message per topic; it never publishes.
+# One instance is one broker connection; every topic below the topic filter becomes one sensor (label
+# "topic"). Topics without a matching field (switches, lamps) give no values; narrow the filter if needed.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: mqtt-sensors
+version: 1.0.0
+name: {en: MQTT temperature and humidity sensors, de: MQTT-Temperatur- und Feuchtesensoren}
+description:
+  en: Temperature, humidity, air pressure, battery and link quality of sensors that publish JSON over MQTT (e.g. Zigbee2MQTT), with alerts for sensors that stopped reporting – subscribe-only.
+  de: Temperatur, Luftfeuchte, Luftdruck, Batterie und Funkqualität von Sensoren, die JSON per MQTT veröffentlichen (z. B. Zigbee2MQTT), mit Alarmen für Sensoren, die nicht mehr melden – nur abonnierend.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: facility
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13.5V5a2 2 0 1 1 4 0v8.5a4 4 0 1 1-4 0z"/><path d="M15 7a4 4 0 0 1 0 6M17.5 4.5a7.5 7.5 0 0 1 0 11"/></svg>
+
+device:
+  class: service
+  # The setting "address" (broker, port 1883 or with TLS 8883) is added automatically.
+  settings:
+    - key: topic
+      type: text
+      required: true
+      default: zigbee2mqtt/+
+      label: {en: Topic filter, de: Topic-Filter}
+      help: {en: "Topics of the sensors; + stands for one level, # for any number at the end. Zigbee2MQTT: zigbee2mqtt/+ (or a group, e.g. zigbee2mqtt/serverroom/+ with friendly names like serverroom/rack1).", de: "Topics der Sensoren; + steht für eine Ebene, # am Ende für beliebig viele. Zigbee2MQTT: zigbee2mqtt/+ (oder eine Gruppe, z. B. zigbee2mqtt/serverraum/+ bei Namen wie serverraum/rack1)."}
+    - key: stale_minutes
+      type: number
+      required: true
+      default: "90"
+      label: {en: Stale after (minutes), de: Veraltet nach (Minuten)}
+      help: {en: A sensor without a message for this long counts as stale. Many battery sensors only report on change – at least once an hour., de: Ein Sensor ohne Nachricht seit dieser Zeit gilt als veraltet. Viele Batteriesensoren melden nur bei Änderung – mindestens einmal pro Stunde.}
+    - key: username
+      type: text
+      label: {en: User, de: Benutzer}
+      help: {en: A broker user that may only subscribe (read) to the topics. Empty for an anonymous broker., de: Ein Broker-Benutzer, der die Topics nur abonnieren (lesen) darf. Leer bei einem anonymen Broker.}
+    - key: password
+      type: password
+      label: {en: Password, de: Passwort}
+    - key: tls
+      type: bool
+      default: "false"
+      label: {en: TLS, de: TLS}
+      help: {en: Connect with TLS (default port 8883)., de: Mit TLS verbinden (Standardport 8883).}
+    - key: skip_tls_verify
+      type: bool
+      default: "false"
+      showIf: {tls: "true"}
+      label: {en: Skip certificate check, de: Zertifikatsprüfung überspringen}
+    - key: ca
+      type: text
+      showIf: {tls: "true"}
+      label: {en: CA certificate (PEM), de: CA-Zertifikat (PEM)}
+      help: {en: Only for a broker certificate from a private CA. Paste the PEM block., de: Nur für ein Broker-Zertifikat einer eigenen CA. Den PEM-Block einfügen.}
+    - key: client_cert
+      type: text
+      showIf: {tls: "true"}
+      label: {en: Client certificate (PEM), de: Client-Zertifikat (PEM)}
+      help: {en: Optional, for brokers that require client certificates., de: Optional, für Broker, die Client-Zertifikate verlangen.}
+    - key: client_key
+      type: password
+      showIf: {tls: "true"}
+      label: {en: Client key (PEM), de: Client-Schlüssel (PEM)}
+  collect:
+    interval: 1m
+    timeout: 10s
+    requests:
+      - id: sensors
+        insecureTLS: "{{skip_tls_verify}}"
+        mqtt:
+          tls: "{{tls}}"
+          username: "{{username}}"
+          password: "{{password}}"
+          ca: "{{ca}}"
+          clientCert: "{{client_cert}}"
+          clientKey: "{{client_key}}"
+          topics: ["{{topic}}"]
+          stale: "{{stale_minutes}}"
+        # every metric applies to every topic of the subscription; fields a sensor does not have are skipped
+        metrics:
+          - {name: mqtt_sensor_temperature_celsius, value: temperature, optional: true, labels: {topic: $topic}}
+          - {name: mqtt_sensor_humidity_percent, value: humidity, optional: true, labels: {topic: $topic}}
+          - {name: mqtt_sensor_pressure_hpa, value: pressure, optional: true, labels: {topic: $topic}}
+          - {name: mqtt_sensor_battery_percent, value: battery, optional: true, labels: {topic: $topic}}
+          - {name: mqtt_sensor_linkquality, value: linkquality, optional: true, labels: {topic: $topic}}
+          - {name: mqtt_sensor_last_message_age_seconds, value: $age, labels: {topic: $topic}}
+          - {name: mqtt_sensor_stale, value: $stale, labels: {topic: $topic}}
+
+  views:
+    facts:
+      - {label: {en: Sensors, de: Sensoren}, query: count(mqtt_sensor_last_message_age_seconds)}
+      - {label: {en: Stale sensors, de: Veraltete Sensoren}, query: sum(mqtt_sensor_stale)}
+      - {label: {en: Highest temperature, de: Höchste Temperatur}, query: max(mqtt_sensor_temperature_celsius), unit: "°C"}
+      - {label: {en: Highest humidity, de: Höchste Luftfeuchte}, query: max(mqtt_sensor_humidity_percent), unit: "%"}
+      - {label: {en: Lowest battery, de: Niedrigste Batterie}, query: min(mqtt_sensor_battery_percent), unit: "%"}
+    charts:
+      - id: temperature
+        title: {en: Temperature, de: Temperatur}
+        unit: "°C"
+        series:
+          - {query: mqtt_sensor_temperature_celsius, label: topic}
+      - id: humidity
+        title: {en: Humidity, de: Luftfeuchte}
+        unit: "%"
+        series:
+          - {query: mqtt_sensor_humidity_percent, label: topic}
+      - id: age
+        title: {en: Time since last message, de: Zeit seit letzter Nachricht}
+        unit: s
+        series:
+          - {query: mqtt_sensor_last_message_age_seconds, label: topic}
+
+  alerts:
+    # only sensors that reported a temperature or humidity in the last 7 days: switches and lamps that only
+    # publish on change do not count as stale
+    - id: sensor_stale
+      name: {en: Sensor stale, de: Sensor veraltet}
+      message: {en: "{host}: no message from {subject} for a while", de: "{host}: Seit Längerem keine Nachricht von {subject}"}
+      query: >-
+        max by (tenant, site, host, topic) (mqtt_sensor_stale)
+        and on (tenant, site, host, topic)
+        (max by (tenant, site, host, topic) (last_over_time(mqtt_sensor_temperature_celsius[7d]))
+        or max by (tenant, site, host, topic) (last_over_time(mqtt_sensor_humidity_percent[7d])))
+      subject: topic
+      condition: above
+      threshold: 0.5
+      severity: warning
+    - id: temperature_high
+      name: {en: Sensor temperature high, de: Sensortemperatur hoch}
+      message: {en: "{host}: {subject} at {value}", de: "{host}: {subject} bei {value}"}
+      query: max by (tenant, site, host, topic) (mqtt_sensor_temperature_celsius)
+      subject: topic
+      condition: above
+      threshold: 30
+      unit: "°C"
+      severity: warning
+      for: 10m
+    - id: humidity_high
+      name: {en: Sensor humidity high, de: Sensor-Luftfeuchte hoch}
+      message: {en: "{host}: {subject} at {value}", de: "{host}: {subject} bei {value}"}
+      query: max by (tenant, site, host, topic) (mqtt_sensor_humidity_percent)
+      subject: topic
+      condition: above
+      threshold: 70
+      unit: "%"
+      severity: warning
+      for: 15m
+    - id: humidity_low
+      name: {en: Sensor humidity low, de: Sensor-Luftfeuchte niedrig}
+      message: {en: "{host}: {subject} at {value}", de: "{host}: {subject} bei {value}"}
+      query: min by (tenant, site, host, topic) (mqtt_sensor_humidity_percent)
+      subject: topic
+      condition: below
+      threshold: 20
+      unit: "%"
+      severity: warning
+      for: 30m
+    - id: battery_low
+      name: {en: Sensor battery low, de: Sensor-Batterie schwach}
+      message: {en: "{host}: {subject} at {value}", de: "{host}: {subject} bei {value}"}
+      query: min by (tenant, site, host, topic) (mqtt_sensor_battery_percent)
+      subject: topic
+      condition: below
+      threshold: 15
+      unit: "%"
+      severity: info
+      for: 1h

@@ -1,0 +1,192 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: precision cooling units (CRAC/CRAH), in-row coolers and chillers with a BACnet/IP
+# interface (built in, a BACnet/IP card, or BACnet MS/TP behind a BACnet router). Ironwatch only reads
+# (ReadProperty / ReadPropertyMultiple); it never writes a setpoint or a command.
+# Every vendor numbers its BACnet objects differently, so the objects are settings: take them from the
+# point list (PICS / BACnet object list) of the unit or its controller, e.g. "analog-input:1" or "ai:1".
+# Binary inputs read 1 for "active" (alarm present, compressor running, filter dirty); if a unit reports
+# the opposite, check its polarity property. Temperatures are expected in °C.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: bacnet-cooling
+version: 1.0.0
+name: {en: Cooling unit (BACnet/IP), de: Klimagerät (BACnet/IP)}
+description:
+  en: Supply and return air temperature, setpoints, humidity, compressor, common alarm and filter state of a precision cooling unit (CRAC/CRAH, in-row cooler) over BACnet/IP – read-only, objects configurable per unit.
+  de: Zuluft- und Rücklufttemperatur, Sollwerte, Luftfeuchte, Verdichter, Sammelstörung und Filterzustand eines Präzisionsklimageräts (Umluftkühlgerät, Reihenkühler) über BACnet/IP – nur lesend, Objekte je Gerät einstellbar.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: facility
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="12" r="4.5"/><path d="M12 7.5v9M7.5 12h9M8.8 8.8l6.4 6.4M15.2 8.8l-6.4 6.4"/></svg>
+
+device:
+  class: network
+  # The settings "address" (BACnet/IP device or router, UDP 47808) and "device_instance" are added
+  # automatically.
+  settings:
+    - key: supply_temp_object
+      type: text
+      required: true
+      default: analog-input:1
+      label: {en: Supply air temperature (object), de: Zulufttemperatur (Objekt)}
+      help: {en: "BACnet object of the supply air temperature, e.g. analog-input:1 or ai:1 (see the point list of the unit).", de: "BACnet-Objekt der Zulufttemperatur, z. B. analog-input:1 oder ai:1 (siehe Datenpunktliste des Geräts)."}
+    - key: return_temp_object
+      type: text
+      default: analog-input:2
+      label: {en: Return air temperature (object), de: Rücklufttemperatur (Objekt)}
+      help: {en: Leave empty if the unit has none., de: Leer lassen, wenn das Gerät keine liefert.}
+    - key: supply_setpoint_object
+      type: text
+      default: analog-value:1
+      label: {en: Supply air setpoint (object), de: Zuluft-Sollwert (Objekt)}
+      help: {en: Usually an analog-value. Leave empty if the unit has none., de: Meist ein analog-value. Leer lassen, wenn das Gerät keinen liefert.}
+    - key: return_setpoint_object
+      type: text
+      label: {en: Return air setpoint (object), de: Rückluft-Sollwert (Objekt)}
+      help: {en: For units that control on return air. Optional., de: Für Geräte, die auf die Rückluft regeln. Optional.}
+    - key: humidity_object
+      type: text
+      label: {en: Return air humidity (object), de: Rückluftfeuchte (Objekt)}
+      help: {en: Relative humidity in %. Optional., de: Relative Luftfeuchte in %. Optional.}
+    - key: compressor_object
+      type: text
+      default: binary-input:1
+      label: {en: Compressor running (object), de: Verdichter läuft (Objekt)}
+      help: {en: "Binary object, active = running. Optional.", de: "Binärobjekt, aktiv = läuft. Optional."}
+    - key: alarm_object
+      type: text
+      default: binary-input:2
+      label: {en: Common alarm (object), de: Sammelstörung (Objekt)}
+      help: {en: "Binary object, active = alarm. Optional.", de: "Binärobjekt, aktiv = Störung. Optional."}
+    - key: filter_object
+      type: text
+      default: binary-input:3
+      label: {en: Filter change due (object), de: Filterwechsel fällig (Objekt)}
+      help: {en: "Binary object, active = filter dirty. Optional.", de: "Binärobjekt, aktiv = Filter verschmutzt. Optional."}
+  collect:
+    interval: 1m
+    timeout: 15s
+    requests:
+      - id: unit
+        bacnet:
+          device: "{{device_instance}}"
+          reads:
+            - {name: supply_temp, object: "{{supply_temp_object}}"}
+            # status-flags: bit 0 in-alarm, 1 fault, 2 overridden, 3 out-of-service
+            - {name: supply_temp_fault, object: "{{supply_temp_object}}", property: status-flags, bit: 1}
+            - {name: return_temp, object: "{{return_temp_object}}"}
+            - {name: supply_setpoint, object: "{{supply_setpoint_object}}"}
+            - {name: return_setpoint, object: "{{return_setpoint_object}}"}
+            - {name: humidity, object: "{{humidity_object}}"}
+            - {name: compressor, object: "{{compressor_object}}"}
+            - {name: alarm, object: "{{alarm_object}}"}
+            - {name: filter, object: "{{filter_object}}"}
+        metrics:
+          - {name: cooling_supply_temperature_celsius, value: supply_temp}
+          - {name: cooling_supply_sensor_fault, value: supply_temp_fault, optional: true}
+          # optional: objects left empty in the settings give no value and no warning
+          - {name: cooling_return_temperature_celsius, value: return_temp, optional: true}
+          - {name: cooling_supply_setpoint_celsius, value: supply_setpoint, optional: true}
+          - {name: cooling_return_setpoint_celsius, value: return_setpoint, optional: true}
+          - {name: cooling_humidity_percent, value: humidity, optional: true}
+          - {name: cooling_compressor_running, value: compressor, optional: true}
+          - {name: cooling_alarm_active, value: alarm, optional: true}
+          - {name: cooling_filter_change_due, value: filter, optional: true}
+
+      # the device object: vendor, model and state of the controller (not every unit allows reading it)
+      - id: device
+        optional: true
+        bacnet:
+          device: "{{device_instance}}"
+          reads:
+            - {name: vendor, object: device, property: vendor-name}
+            - {name: model, object: device, property: model-name}
+            - {name: firmware, object: device, property: firmware-revision}
+            - {name: system_status, object: device, property: system-status}
+        metrics:
+          - {name: cooling_unit_info, const: 1, labels: {vendor: vendor, model: model, firmware: firmware}}
+          # 0 operational, 1 operational-read-only, 2 download-required, 3 download-in-progress, 4 non-operational
+          - {name: cooling_unit_system_status, value: system_status}
+
+  views:
+    facts:
+      - {label: {en: Supply air, de: Zuluft}, query: cooling_supply_temperature_celsius, unit: "°C"}
+      - {label: {en: Supply setpoint, de: Zuluft-Sollwert}, query: cooling_supply_setpoint_celsius, unit: "°C"}
+      - {label: {en: Return air, de: Rückluft}, query: cooling_return_temperature_celsius, unit: "°C"}
+      - {label: {en: Humidity, de: Luftfeuchte}, query: cooling_humidity_percent, unit: "%"}
+      - {label: {en: Compressor running, de: Verdichter läuft}, query: cooling_compressor_running}
+      - {label: {en: Common alarm, de: Sammelstörung}, query: cooling_alarm_active}
+      - {label: {en: Filter change due, de: Filterwechsel fällig}, query: cooling_filter_change_due}
+      - {label: {en: Vendor, de: Hersteller}, query: cooling_unit_info, field: vendor}
+      - {label: {en: Model, de: Modell}, query: cooling_unit_info, field: model}
+    charts:
+      - id: temperatures
+        title: {en: Air temperatures, de: Lufttemperaturen}
+        unit: "°C"
+        series:
+          - {name: {en: Supply, de: Zuluft}, query: cooling_supply_temperature_celsius}
+          - {name: {en: Supply setpoint, de: Zuluft-Sollwert}, query: cooling_supply_setpoint_celsius}
+          - {name: {en: Return, de: Rückluft}, query: cooling_return_temperature_celsius}
+      - id: compressor
+        title: {en: Compressor running (share of time), de: Verdichter-Laufzeit (Anteil)}
+        unit: "%"
+        series:
+          - {query: "avg_over_time(cooling_compressor_running[1h]) * 100"}
+      - id: humidity
+        title: {en: Humidity, de: Luftfeuchte}
+        unit: "%"
+        series:
+          - {query: cooling_humidity_percent}
+
+  alerts:
+    - id: alarm
+      name: {en: Cooling unit alarm, de: Störung Klimagerät}
+      message: {en: "{host}: the unit reports a common alarm", de: "{host}: Das Gerät meldet eine Sammelstörung"}
+      query: max by (tenant, site, host) (cooling_alarm_active)
+      condition: above
+      threshold: 0.5
+      severity: critical
+    - id: supply_temperature_high
+      name: {en: Supply air temperature high, de: Zulufttemperatur hoch}
+      message: {en: "{host}: supply air at {value}", de: "{host}: Zuluft bei {value}"}
+      query: max by (tenant, site, host) (cooling_supply_temperature_celsius)
+      condition: above
+      threshold: 27
+      unit: "°C"
+      severity: warning
+      for: 5m
+    - id: supply_above_setpoint
+      name: {en: Supply air above setpoint, de: Zuluft über Sollwert}
+      message: {en: "{host}: supply air {value} above the setpoint", de: "{host}: Zuluft {value} über dem Sollwert"}
+      query: max by (tenant, site, host) (cooling_supply_temperature_celsius - cooling_supply_setpoint_celsius)
+      condition: above
+      threshold: 3
+      unit: K
+      severity: warning
+      for: 15m
+    - id: sensor_fault
+      name: {en: Supply air sensor fault, de: Zuluftfühler gestört}
+      message: {en: "{host}: the supply air temperature reports a fault", de: "{host}: Die Zulufttemperatur meldet eine Störung"}
+      query: max by (tenant, site, host) (cooling_supply_sensor_fault)
+      condition: above
+      threshold: 0.5
+      severity: warning
+      for: 5m
+    - id: not_operational
+      name: {en: Cooling unit not operational, de: Klimagerät nicht betriebsbereit}
+      message: {en: "{host}: the controller reports that it is not operational", de: "{host}: Der Regler meldet, dass er nicht betriebsbereit ist"}
+      query: max by (tenant, site, host) (cooling_unit_system_status == bool 4)
+      condition: above
+      threshold: 0.5
+      severity: critical
+      for: 2m
+    - id: filter_change
+      name: {en: Filter change due, de: Filterwechsel fällig}
+      message: {en: "{host}: the air filter needs changing", de: "{host}: Der Luftfilter muss gewechselt werden"}
+      query: max by (tenant, site, host) (cooling_filter_change_due)
+      condition: above
+      threshold: 0.5
+      severity: info
+      for: 10m

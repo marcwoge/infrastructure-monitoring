@@ -127,6 +127,10 @@ func PollWith(ctx context.Context, d *Device, v Values, dial DialFunc) Result {
 			samples, rr = runNUT(ctx, d, r, v, dial)
 		case r.Format == "modbus":
 			samples, rr = runModbus(ctx, d, r, v, dial)
+		case r.Format == "bacnet":
+			samples, rr = runBACnet(ctx, d, r, v, dial)
+		case r.Format == "mqtt":
+			samples, rr = runMQTT(ctx, d, r, v, dial)
 		case r.Auth != nil && r.Auth.Type == "login" && token == "":
 			rr = RequestResult{ID: r.ID, Error: "not sent – the login failed"}
 		default:
