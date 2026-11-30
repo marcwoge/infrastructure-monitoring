@@ -188,7 +188,7 @@ Test it: upload it under *Settings → Extensions*, add a service and press *Tes
 | `headers`, `body` | optional; templates allowed |
 | `auth` | `{type: basic, username, password}`, `{type: digest, …}` (e.g. FRITZ!Box), `{type: bearer, token}` or `{type: login}` (the token of [`collect.login`](#login-with-a-session-token)) |
 | `insecureTLS` | `true` or a `bool` setting like `"{{skip_tls_verify}}"` to accept self-signed certificates |
-| `format` | `json`, `xml` (also SOAP), `text` (regular expressions), `prometheus` (text exposition format), `snmp` ([below](#snmp-requests)), `nut` ([below](#nut-requests)) or `modbus` ([below](#modbus-requests)) |
+| `format` | `json`, `xml` (also SOAP), `text` (regular expressions), `prometheus` (text exposition format), `snmp` ([below](#snmp-requests)), `nut` ([below](#nut-requests)), `modbus` ([below](#modbus-requests)), `bacnet` ([below](#bacnet-requests)) or `mqtt` ([below](#mqtt-requests)) |
 | `optional` | `true`: a failure does not mark the device as down (e.g. features only some models have) |
 | `metrics` | values to extract (json, xml, text) |
 | `include`, `prefix` | only `prometheus`: keep metrics whose name matches the regex, add a prefix |
@@ -403,6 +403,127 @@ each). **Test connection** lists every read with its address, raw registers and 
 reported for that block and the other blocks are still read; a timeout, a closed connection or an answer with the
 wrong transaction ID or unit fail the request. Modbus requests go through the network guard like HTTP requests.
 Site collectors need version 0.1.34 or later for Modbus packages.
+
+### BACnet requests
+
+A request with a `bacnet` block reads properties of BACnet/IP objects – building automation such as cooling units
+(CRAC/CRAH, in-row coolers, chillers), air handling, heating and the controllers of these systems, also BACnet MS/TP
+devices behind a BACnet router (`format: bacnet` is implied). The client is **read-only by construction**: the only
+confirmed services it can encode are *ReadProperty* and *ReadPropertyMultiple*, the only unconfirmed one is
+*Who-Is*; there is no code path for *WriteProperty*, commands or any other service. BACnet/IP has no
+authentication, so poll such devices from a site collector inside the building network.
+
+```yaml
+requests:
+  - id: unit
+    bacnet:
+      device: "{{device_instance}}"
+      reads:
+        - {name: supply, object: analog-input:1}
+        - {name: supply_fault, object: ai:1, property: status-flags, bit: 1}
+        - {name: setpoint, object: "{{setpoint_object}}"}
+        - {name: alarm, object: binary-input:2}
+        - {name: mode, object: msv:4}
+        - {name: vendor, object: device, property: vendor-name}
+    metrics:
+      - {name: mycrac_supply_celsius, value: supply}
+      - {name: mycrac_supply_fault, value: supply_fault}
+      - {name: mycrac_setpoint_celsius, value: setpoint, optional: true}
+      - {name: mycrac_alarm, value: alarm}
+      - {name: mycrac_info, const: 1, labels: {vendor: vendor}}
+```
+
+| Field | Meaning |
+|---|---|
+| `bacnet.target` | device or BACnet router as `host` or `host:port` (default port 47808); default `{{address}}` |
+| `bacnet.device` | device instance (0–4194302), a number or a setting; only needed for the device object and discovery. Without it the device object is read with the wildcard instance 4194303 |
+| `bacnet.network`, `bacnet.mac` | for a device behind a BACnet router: its network number (1–65534) and its address there (MS/TP 0–254, or hex bytes such as `c0a80a32bac0`) |
+| `bacnet.discover` | `true` or a `bool` setting: send *Who-Is* to the target first and read the device that answers with *I-Am*. On a site collector the target may be the broadcast address of the local subnet (e.g. `192.0.2.255`), and the collector listens on the BACnet port (shared with other BACnet software where possible), because many devices broadcast their *I-Am* there – only for *Who-Is*/*I-Am* and one discovery at a time; the reads then use a port of their own. The central Ironwatch only sends *Who-Is* to the address itself and only sees devices that answer the sender |
+| `bacnet.batch` | properties per *ReadPropertyMultiple* request (default 16, at most 50); `1` reads every property with *ReadProperty* |
+| `bacnet.reads` | 1 to 200 properties, see below |
+
+Each read:
+
+| Field | Meaning |
+|---|---|
+| `name` | identifier; metrics name it in `value`, labels may name text properties |
+| `object` | `type:instance` – `analog-input`, `analog-output`, `analog-value`, `binary-input`, `binary-output`, `binary-value`, `multi-state-input`, `multi-state-output`, `multi-state-value` (short `ai`, `ao`, `av`, `bi`, `bo`, `bv`, `msi`, `mso`, `msv`) – or `device`. May be a setting such as `"{{supply_object}}"`; a setting left empty skips the read |
+| `property` | `present-value` (default), `status-flags`, `event-state`, `out-of-service`, `units`, `reliability`, `object-name`, `description`, `high-limit`, `low-limit`, `number-of-states`, `system-status`, `vendor-name`, `vendor-identifier`, `model-name`, `firmware-revision`, `application-software-version`, `location`, `protocol-revision`, or a property number |
+| `index` | array index of an array property |
+| `bit` | one flag of a bit string, 0 to 31 – for `status-flags`: 0 in-alarm, 1 fault, 2 overridden, 3 out-of-service. Without `bit` a bit string is a number (bit 0 = 1, bit 1 = 2, …) |
+
+Values become numbers as they come: `real`, `double`, `unsigned`, `signed`, enumerations (binary objects:
+0 inactive, 1 active; `event-state`: 0 normal, 1 fault, 2 offnormal, 3 high-limit, 4 low-limit; `units`: the BACnet
+engineering unit, e.g. 62 °C, 64 °F, 98 %), booleans 1/0; character strings serve as labels. A `null` gives no
+value. Properties of the same object share one read access specification; when a device rejects
+*ReadPropertyMultiple* or the answer would need segmentation, Ironwatch reads the properties one by one. A device
+that fails a whole *ReadPropertyMultiple* because of one unknown object or property gets that batch read property
+by property, so the other values still count.
+**Test connection** lists every read with object, property, data type and value, e.g.
+`supply (analog-input:1 present-value) real = 19.5`, plus the *I-Am* answer with discovery. Errors of single
+properties (*unknown object*, *unknown property*) are reported per read and the others still count; no answer
+within three attempts fails the request. Unicast requests go through the network guard like HTTP requests. Site
+collectors need version 0.1.36 or later for BACnet packages.
+
+### MQTT requests
+
+A request with an `mqtt` block subscribes to topics on an existing MQTT broker – IoT sensors, Zigbee gateways
+(Zigbee2MQTT), Tasmota or Shelly devices, energy meters – and turns the last message of each topic into metrics
+(`format: mqtt` is implied). The client speaks MQTT 3.1.1 (also accepted by MQTT 5 brokers) and is **subscribe-only
+by construction**: it can encode CONNECT, SUBSCRIBE, PINGREQ and DISCONNECT, there is no code path that publishes. It
+subscribes with QoS 0, so it never acknowledges messages either.
+
+Unlike the other request types the connection outlives a poll: the first poll connects and subscribes (retained
+messages arrive at once), the broker pushes messages in between, and every poll reads the last message per topic.
+A lost connection is re-established in the background (after 5 s, then up to every minute); the values received
+before stay until they are stale. Retained messages count from the moment of subscribing (the broker does not say
+when they were sent), and when the broker repeats an unchanged retained message after a reconnect it keeps its age –
+a sensor that died long ago does not look fresh again. Empty messages carry no value (an empty retained message
+clears the topic). The subscription ends at once when the instance is deleted, disabled, moved to a collector or its
+settings change, after a connection test that opened it, and otherwise when the instance has not been polled for
+three intervals (at least 5 minutes).
+
+```yaml
+requests:
+  - id: sensors
+    insecureTLS: "{{skip_tls_verify}}"
+    mqtt:
+      tls: "{{tls}}"
+      username: "{{username}}"
+      password: "{{password}}"
+      topics: ["zigbee2mqtt/+", "tele/+/SENSOR"]
+      stale: 90m
+    metrics:
+      - {name: mysensor_temperature_celsius, each: "zigbee2mqtt/+", value: temperature, optional: true, labels: {sensor: $topic.1}}
+      - {name: myplug_power_watts, each: "tele/+/SENSOR", value: ENERGY.Power, labels: {plug: $topic.1}}
+      - {name: mysensor_stale, value: $stale, labels: {topic: $topic}}
+```
+
+| Field | Meaning |
+|---|---|
+| `mqtt.target` | broker as `host` or `host:port` (default 1883, with TLS 8883; `mqtts://host` switches TLS on); default `{{address}}` |
+| `mqtt.tls` | `true` or a `bool` setting: connect with TLS. `insecureTLS` of the request skips the certificate check |
+| `mqtt.username`, `mqtt.password` | sign-in at the broker (optional) |
+| `mqtt.clientCert`, `mqtt.clientKey` | client certificate and key (PEM, only with TLS) for brokers that require one |
+| `mqtt.ca` | CA certificate (PEM) of a broker certificate from a private CA |
+| `mqtt.topics` | 1 to 32 topic filters; `+` stands for one level, `#` at the end for any number |
+| `mqtt.stale` | a topic without a message for this long is stale: a duration (`90m`) or minutes (`90`), default 1 hour |
+
+Metrics apply to every topic of the subscription, or with `each` only to the topics that match this topic filter.
+`value` and `labels` are paths in the JSON payload as for `format: json`; `.` is the whole payload – for plain
+payloads such as `21.5` or `ON` (with a `map`). In addition every topic has `$topic` (the topic), `$topic.N` (level N,
+counted from 0; `-1` is the last), `$age` (seconds since the last message), `$stale` (1 when it is older than
+`stale`) and `$staleAfter` (the stale time in seconds, for alert rules). Stale topics give no values any more, only `$age` and `$stale` – so an alert can tell a sensor that stopped
+reporting from a value that does not change. Fields a payload does not have give a warning unless the metric is
+`optional`. The instance is down while there is no connection to the broker (and no values from before), when
+every topic is stale (the broker answers, but nothing publishes any more), and when no message at all arrived for
+longer than `stale` after subscribing.
+
+At most 2000 topics are kept per subscription, messages larger than 64 KB are skipped (counted in the test output).
+Password settings may be used in `username`, `password` and `clientKey`; the broker must then be the instance's own
+address. Since setting fields are single lines, PEM blocks may be pasted with spaces instead of line breaks.
+Connections go through the network guard like HTTP requests. Site collectors need version 0.1.36 or later for MQTT
+packages.
 
 ### Metrics
 
@@ -653,6 +774,10 @@ its line to `index.json.sig`), let the administrators add the new public key, an
   metrics, a fact computed from two flags.
 - [eastron-sdm630.yaml](../../extensions/eastron-sdm630.yaml) – `format: modbus` with float32 input registers in
   several blocks, fixed `phase` labels, a pause for slow gateways.
+- [bacnet-cooling.yaml](../../extensions/bacnet-cooling.yaml) – `format: bacnet` with the objects as settings (empty
+  settings skip a read), one flag of `status-flags`, the device object in an `optional` request.
+- [mqtt-sensors.yaml](../../extensions/mqtt-sensors.yaml) – `format: mqtt` with TLS and client certificate settings,
+  one series per topic with `$topic`, `$age` and `$stale`, an alert that only counts sensors with readings.
 - [entity-sensor.yaml](../../extensions/entity-sensor.yaml) – SNMP table with labels from another MIB (same index),
   fixed-point values whose scale and precision are columns of their own, combined in PromQL with `10 ^`.
 - [apc-rpdu.yaml](../../extensions/apc-rpdu.yaml) – YAML anchors for shared label sets, a ratio of two tables joined
@@ -1059,6 +1184,55 @@ Energy is stored in Wh (`sdm630_import_energy_wh` and so on). Alerts: *Phase vol
 *Mains frequency out of range* (more than 0.5 Hz away from 50 Hz for 2 minutes). *Network device not responding*
 fires when the gateway does not answer. Other meters can be added as packages of their own with the same request
 type, see [Modbus requests](#modbus-requests).
+
+### Setting up a cooling unit (BACnet)
+
+The *Cooling unit (BACnet/IP)* package reads a precision cooling unit (CRAC/CRAH, in-row cooler) over BACnet/IP:
+supply and return air temperature, supply and return setpoints, return air humidity, compressor running, common
+alarm and filter change due, plus vendor, model, firmware and system status of the controller. It only reads.
+
+1. Enable BACnet/IP on the unit or its BACnet card (UDP 47808) and get the point list (BACnet object list, PICS) from
+   the vendor documentation or the unit's web interface. Units on BACnet MS/TP are reached through a BACnet router.
+2. In Ironwatch install the package, *Add device*, choose the collector in the building network under *Polled by*,
+   enter the unit's address and, if known, its device instance. Enter the BACnet objects of the points as in the
+   point list, e.g. `analog-input:1` or `ai:1`. Only the supply air temperature is required (default
+   `analog-input:1`); the other points have no defaults on purpose – a guessed object could raise a false alarm – and
+   are not read while empty. Then **Test connection**:
+   it lists every object with its value; *unknown object* means a wrong object number.
+
+Binary objects read 1 for *active* – the package expects *active* to mean alarm, running and filter dirty.
+Temperatures are expected in °C (property `units` = 62). For a unit behind a BACnet router, or to find the device
+by *Who-Is*, copy the package and set `network`/`mac` or `discover`, see [BACnet requests](#bacnet-requests).
+
+Alerts: *Cooling unit alarm* (critical, common alarm active), *Supply air temperature high* (above 27 °C for
+5 minutes, the upper end of the ASHRAE recommended inlet range), *Supply air above setpoint* (more than 3 K for
+15 minutes), *Supply air sensor fault* (fault flag of the supply temperature), *Cooling unit not operational*
+(critical, system status *non-operational*) and *Filter change due* (info). *Network device not responding* fires
+when the unit does not answer.
+
+### Setting up MQTT sensors
+
+The *MQTT temperature and humidity sensors* package subscribes to sensors that publish flat JSON over MQTT, such as
+Zigbee sensors through [Zigbee2MQTT](https://www.zigbee2mqtt.io/) (`zigbee2mqtt/<name>` →
+`{"temperature": 21.4, "humidity": 48, "battery": 91, "linkquality": 120}`). One instance is one broker connection;
+every topic below the topic filter becomes a sensor with the label `topic`. It reads temperature, humidity, air
+pressure, battery and link quality, and the time since the last message of each sensor.
+
+1. On the broker create a user that may only **read** (subscribe to) the sensor topics – e.g. in Mosquitto an ACL
+   `topic read zigbee2mqtt/#`. Ironwatch never publishes; the ACL makes sure of it on the broker side as well.
+2. In Ironwatch install the package, *Add device* and choose the collector that can reach the broker under
+   *Polled by* (or *Central*). Enter the broker address, user and password, the topic filter (default
+   `zigbee2mqtt/+`) and after how many minutes without a message a sensor counts as stale (default 90 – many
+   battery sensors only report on change, at least once an hour). For TLS switch on *TLS* and, if needed, paste the
+   CA certificate and a client certificate with key. Then **Test connection**: it lists the topics with their last
+   message.
+
+Alerts: *Sensor stale* (a sensor that reported a temperature or humidity in the last 7 days sent no reading for
+longer than the stale time – judged from the stored history, so it also fires for a sensor that went quiet before
+Ironwatch or the collector restarted; not while the broker is unreachable, nor for deleted or disabled instances), *Sensor temperature high* (above 30 °C for 10 minutes), *Sensor humidity high* (above 70 % for
+15 minutes), *Sensor humidity low* (below 20 % for 30 minutes) and *Sensor battery low* (info, below 15 % for one
+hour). *System unreachable* fires when the broker cannot be reached. Sensors with other payloads (e.g. Tasmota
+`tele/<device>/SENSOR` with nested objects) can be added as packages of their own, see [MQTT requests](#mqtt-requests).
 
 ### Setting up room sensors
 

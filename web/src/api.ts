@@ -996,6 +996,8 @@ export type Extension = {
   snmp?: boolean;
   nut?: boolean;
   modbus?: boolean;
+  bacnet?: boolean;
+  mqtt?: boolean;
   syslogRules?: number;
   network: ExtNetwork;
   /** How the catalog was checked when the package was installed from it (missing = uploaded). */
@@ -1025,6 +1027,10 @@ export type ExtNetwork = {
   nut?: boolean;
   /** Some requests read Modbus TCP registers (TCP 502, read-only). */
   modbus?: boolean;
+  /** Some requests read BACnet/IP objects (UDP 47808, read-only). */
+  bacnet?: boolean;
+  /** Some requests subscribe to topics of an MQTT broker (never publish). */
+  mqtt?: boolean;
 };
 
 /** A package as it would be installed (preview before installing). */

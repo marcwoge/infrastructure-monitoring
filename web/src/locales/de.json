@@ -1073,6 +1073,8 @@
         "hosts": "Weitere Hosts, die das Paket selbst nennt:",
         "snmp": "Fragt das Gerät per SNMP (UDP) ab.",
         "modbus": "Liest Register über Modbus TCP (TCP 502, nur lesend: Funktionscodes 1 bis 4).",
+        "bacnet": "Liest BACnet/IP-Objekte (UDP 47808, nur lesend: nur ReadProperty und Who-Is).",
+        "mqtt": "Abonniert Topics eines MQTT-Brokers (TCP 1883/8883, nur abonnierend: veröffentlicht nie).",
         "nut": "Liest USV-Werte über das Protokoll von Network UPS Tools (TCP 3493, nur lesend).",
         "tls": {
           "never": "Prüft TLS-Zertifikate immer.",

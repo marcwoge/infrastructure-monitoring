@@ -50,6 +50,18 @@
       "sha256": "baf032b4a3445e9d120ec42d1cead39f421aef81a7d51537fef83407a65ccf1e"
     },
     {
+      "id": "bacnet-cooling",
+      "name": {"en": "Cooling unit (BACnet/IP)", "de": "Klimagerät (BACnet/IP)"},
+      "description": {
+        "en": "Supply and return air temperature, setpoints, humidity, compressor, common alarm and filter state of a precision cooling unit (CRAC/CRAH, in-row cooler) over BACnet/IP – read-only.",
+        "de": "Zuluft- und Rücklufttemperatur, Sollwerte, Luftfeuchte, Verdichter, Sammelstörung und Filterzustand eines Präzisionsklimageräts (Umluftkühlgerät, Reihenkühler) über BACnet/IP – nur lesend."
+      },
+      "version": "1.0.0",
+      "category": "facility",
+      "file": "bacnet-cooling.yaml",
+      "sha256": "2b7c474f8607771389b04202f4909156e1d4ff4ad7d08191c8d5423bef044a87"
+    },
+    {
       "id": "eastron-sdm630",
       "name": {"en": "Energy meter Eastron SDM630 (Modbus)", "de": "Energiezähler Eastron SDM630 (Modbus)"},
       "description": {
@@ -192,6 +204,18 @@
       "category": "service",
       "file": "mediawiki.yaml",
       "sha256": "75a7f49bafd5a27a0cafb16df031cb7ec39865d739ad3ffbb10e79c501d3d191"
+    },
+    {
+      "id": "mqtt-sensors",
+      "name": {"en": "MQTT temperature and humidity sensors", "de": "MQTT-Temperatur- und Feuchtesensoren"},
+      "description": {
+        "en": "Temperature, humidity, air pressure, battery and link quality of sensors that publish JSON over MQTT (e.g. Zigbee2MQTT), with alerts for stale sensors – subscribe-only.",
+        "de": "Temperatur, Luftfeuchte, Luftdruck, Batterie und Funkqualität von Sensoren, die JSON per MQTT veröffentlichen (z. B. Zigbee2MQTT), mit Alarmen für veraltete Sensoren – nur abonnierend."
+      },
+      "version": "1.0.0",
+      "category": "facility",
+      "file": "mqtt-sensors.yaml",
+      "sha256": "cf14a2e7d8f6344cfe21116eb4407bc593499944124dea8c69ec62a9f1d941ff"
     },
     {
       "id": "nextcloud",

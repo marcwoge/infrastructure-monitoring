@@ -227,7 +227,7 @@ func (m *Manager) Run(ctx context.Context) {
 }
 
 func (m *Manager) poll(ctx context.Context, man *Manifest, inst store.ExtensionInstance) {
-	res, err := m.Test(ctx, man, inst)
+	res, err := m.Test(WithInstance(ctx, inst.ID), man, inst)
 	m.Record(ctx, man, inst, res, err)
 }
 

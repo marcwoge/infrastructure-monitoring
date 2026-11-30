@@ -8,6 +8,7 @@ or upload the `.yaml` file there.
 | [apc-environment.yaml](apc-environment.yaml) | APC / Schneider Electric probes and dry contacts on the universal I/O ports of network management cards | SNMP (PowerNet-MIB): temperature, humidity, contacts (water, door, smoke), sensor connection |
 | [apc-rpdu.yaml](apc-rpdu.yaml) | APC / Schneider Electric metered and switched rack PDUs (rPDU2) | SNMP (PowerNet-MIB, read-only): power, energy, current per phase, bank and outlet, breaker headroom, outlet states, temperature, humidity, door, smoke and leak sensors |
 | [avm-fritzbox.yaml](avm-fritzbox.yaml) | AVM FRITZ!Box routers | TR-064 (port 49000): model, firmware, internet connection, public IP, DSL sync/noise margin, traffic, Wi-Fi clients, known devices |
+| [bacnet-cooling.yaml](bacnet-cooling.yaml) | Precision cooling units (CRAC/CRAH, in-row coolers) with BACnet/IP | BACnet/IP (UDP 47808, read-only): supply/return air temperature, setpoints, humidity, compressor, common alarm, filter change, controller state – objects configurable per unit |
 | [eastron-sdm630.yaml](eastron-sdm630.yaml) | Eastron SDM630 three-phase energy meters behind a Modbus TCP gateway | Modbus TCP (port 502, read-only): voltage, current, power and power factor per phase, total power, frequency, imported/exported/total energy |
 | [eaton-epdu.yaml](eaton-epdu.yaml) | Eaton ePDU G3/G4 rack PDUs | SNMP (EATON-EPDU-MIB, read-only): voltage, current, rated current and load per phase, power, energy, breaker groups (load, state), outlet states, current, power and energy per outlet |
 | [elasticsearch.yaml](elasticsearch.yaml) | Elasticsearch / OpenSearch clusters | REST API: cluster health, nodes, shards, JVM heap, disk, CPU |
@@ -20,6 +21,7 @@ or upload the `.yaml` file there.
 | [kibana.yaml](kibana.yaml) | Kibana | status API: availability, response times, requests, heap |
 | [mantisbt.yaml](mantisbt.yaml) | Mantis Bug Tracker | operation: web interface shows its login form, REST API accepts the token, response time and unusual slowdowns |
 | [mediawiki.yaml](mediawiki.yaml) | MediaWiki | action API (no login): version, articles, edits, users, job queue, response time |
+| [mqtt-sensors.yaml](mqtt-sensors.yaml) | Temperature/humidity sensors publishing JSON over MQTT (e.g. Zigbee2MQTT) | MQTT subscription (subscribe-only, TLS optional): temperature, humidity, pressure, battery, link quality per topic, stale sensors |
 | [nextcloud.yaml](nextcloud.yaml) | Nextcloud | status.php and serverinfo API (token or administrator app password): maintenance mode, pending database upgrade, version and app updates, free space, files, active users, PHP OPcache and APCu, database size |
 | [nut-ups.yaml](nut-ups.yaml) | UPS devices on a Network UPS Tools server (also USB) | NUT protocol (port 3493, read-only): on battery, low battery, replace battery, charge, runtime, load, input and output voltage |
 | [opnsense.yaml](opnsense.yaml) | OPNsense firewalls | REST API with API key and secret: gateways (down, latency, loss), services, updates, CPU, memory, disk, state table, CARP, IPsec/WireGuard/OpenVPN, interface links and errors |

@@ -57,6 +57,31 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   per control OK, findings, no data or not covered – no compliance claims. Users see only their own tenants. See
   [Using → Security score](docs/en/using.md#security-score-and-compliance) ·
   [Bedienung → Sicherheitsbewertung](docs/de/using.md#sicherheitsbewertung-und-compliance).
+- Extension packages: **BACnet/IP requests** (#69). A request with a `bacnet` block reads properties of analog,
+  binary and multi-state objects and of the device object – present value, status flags, event state,
+  out-of-service, units, names and more – with *ReadPropertyMultiple*, falling back to *ReadProperty* for devices
+  without it. Read-only by construction: the client can only encode ReadProperty, ReadPropertyMultiple and Who-Is.
+  Objects can be settings (an empty one skips the read), devices behind a BACnet router are reached with network
+  number and MS/TP address, and `discover` finds the device by Who-Is/I-Am – on site collectors also by broadcast on
+  the local subnet. *Test connection* lists every read with object, property, data type and value. See
+  [Extensions → BACnet requests](docs/en/extensions.md#bacnet-requests).
+- Extension packages: **MQTT requests** (#69). A request with an `mqtt` block subscribes to topics on an existing
+  broker (TLS, user and password, client certificate optional) and keeps the last message per topic; JSON paths or
+  the plain payload become metrics, `$topic`, `$age` and `$stale` tell which sensor sent what and when. Topics
+  without a message for the `stale` time give no values any more; retained messages repeated after a reconnect keep
+  their age. The connection stays open between polls, on the server and on site collectors, is re-established after
+  a loss, and ends when the instance is deleted, changed or moved and after a connection test. Subscribe-only by construction: the client
+  cannot encode a PUBLISH. See [Extensions → MQTT requests](docs/en/extensions.md#mqtt-requests).
+- Extension package **Cooling unit (BACnet/IP)**: supply and return air temperature, setpoints, humidity,
+  compressor, common alarm and filter state of a precision cooling unit, with the BACnet objects as settings per
+  unit. Alerts for a unit alarm, supply air above 27 °C or 3 K above its setpoint, a supply sensor fault, a
+  controller that is not operational and a filter change. See
+  [Extensions → Cooling unit](docs/en/extensions.md#setting-up-a-cooling-unit-bacnet).
+- Extension package **MQTT temperature and humidity sensors**: temperature, humidity, air pressure, battery and
+  link quality of sensors that publish JSON over MQTT (e.g. Zigbee2MQTT), one series per topic. Alerts for stale
+  sensors (judged from the stored history, so also for sensors that went quiet before a restart), high temperature,
+  high and low humidity and a low battery. See
+  [Extensions → MQTT sensors](docs/en/extensions.md#setting-up-mqtt-sensors).
 
 ### Changed
 
@@ -68,6 +93,7 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 - Network discovery runs in the runner of site collectors: run the collector's install command again to update the
   runner. Database migration `0038` adds the tables for discovery configurations and discovered devices.
+- Site collectors need version 0.1.36 or later for packages with BACnet or MQTT requests.
 
 ## [0.1.35] - 2026-11-29
 

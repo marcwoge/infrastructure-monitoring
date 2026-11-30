@@ -1073,6 +1073,8 @@
         "hosts": "Further hosts named by the package:",
         "snmp": "Uses SNMP (UDP) towards the device.",
         "modbus": "Reads registers over Modbus TCP (TCP 502, read-only: function codes 1 to 4).",
+        "bacnet": "Reads BACnet/IP objects (UDP 47808, read-only: ReadProperty and Who-Is only).",
+        "mqtt": "Subscribes to topics of an MQTT broker (TCP 1883/8883, subscribe-only: never publishes).",
         "nut": "Reads UPS values over the Network UPS Tools protocol (TCP 3493, read-only).",
         "tls": {
           "never": "Always verifies TLS certificates.",
