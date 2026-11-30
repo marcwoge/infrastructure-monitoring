@@ -145,11 +145,11 @@ func TestFetchRecorded(t *testing.T) {
 	if got := strings.Join(f.commands, ","); got != "get_version,authenticate,get_tasks,get_reports" {
 		t.Fatalf("commands: %s", got)
 	}
-	if f.attrs[2]["usage_type"] != "scan" || !strings.Contains(f.attrs[2]["filter"], "rows=500") {
+	if f.attrs[2]["usage_type"] != "scan" || !strings.Contains(f.attrs[2]["filter"], "rows=501") {
 		t.Fatalf("get_tasks: %v", f.attrs[2])
 	}
 	rf := f.attrs[3]["filter"]
-	if !strings.Contains(rf, "apply_overrides=1") || !strings.Contains(rf, "min_qod=70") || !strings.Contains(rf, "first=1") || f.attrs[3]["format_id"] != xmlFormat {
+	if !strings.Contains(rf, "apply_overrides=1") || !strings.Contains(rf, "min_qod=70") || !strings.Contains(rf, "first=1") || !strings.Contains(rf, "sort-reverse=severity") || f.attrs[3]["format_id"] != xmlFormat {
 		t.Fatalf("get_reports: %v", f.attrs[3])
 	}
 }
@@ -176,7 +176,7 @@ func TestTaskFilterEscaped(t *testing.T) {
 	if rep.Error != "" {
 		t.Fatal(rep.Error)
 	}
-	if got := f.attrs[2]["filter"]; got != `name="prod" tag="a&b" rows=500 first=1` {
+	if got := f.attrs[2]["filter"]; got != `name="prod" tag="a&b" rows=501 first=1` {
 		t.Fatalf("filter: %q", got)
 	}
 }
@@ -229,6 +229,87 @@ func TestPagingAndLimit(t *testing.T) {
 	}
 	if _, _, err := c.ReportResults(`x" injected="1`, 70, 10); err == nil {
 		t.Fatal("report ID not checked")
+	}
+}
+
+// gvmd's "Max Rows Per Page" may be lower than the rows asked for: shorter pages are not the end.
+func TestShortPages(t *testing.T) {
+	const total, maxRows = 2500, 300
+	var firsts []string
+	reply := func(name string, attrs map[string]string, body string) string {
+		if name != "get_reports" {
+			return recorded(t)(name, attrs, body)
+		}
+		var first int
+		for _, kw := range strings.Fields(attrs["filter"]) {
+			if v, ok := strings.CutPrefix(kw, "first="); ok {
+				fmt.Sscan(v, &first)
+				firsts = append(firsts, v)
+			}
+		}
+		return page(first, max(0, min(maxRows, total-first+1)), total)
+	}
+	f := &fakeGVMD{}
+	c, err := Dial(context.Background(), testJob(), f.dialer(t, reply))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	res, more, err := c.ReportResults("5e8f2a91-7c3d-4b6e-9a10-2d4c6e8f0a12", 70, MaxResults)
+	if err != nil || more || len(res) != total {
+		t.Fatalf("short pages: %d %v %v (pages %v)", len(res), more, err, firsts)
+	}
+	if firsts[1] != "301" || len(firsts) != 9 {
+		t.Fatalf("pages: %v", firsts)
+	}
+
+	// without a filtered count, an empty page ends the report
+	reply2 := func(name string, attrs map[string]string, body string) string {
+		if name != "get_reports" {
+			return recorded(t)(name, attrs, body)
+		}
+		var first int
+		for _, kw := range strings.Fields(attrs["filter"]) {
+			if v, ok := strings.CutPrefix(kw, "first="); ok {
+				fmt.Sscan(v, &first)
+			}
+		}
+		return strings.Replace(page(first, max(0, min(maxRows, 700-first+1)), 0), "<filtered>0</filtered>", "", 1)
+	}
+	c2, err := Dial(context.Background(), testJob(), (&fakeGVMD{}).dialer(t, reply2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c2.Close()
+	if res, more, err := c2.ReportResults("5e8f2a91-7c3d-4b6e-9a10-2d4c6e8f0a12", 70, MaxResults); err != nil || more || len(res) != 700 {
+		t.Fatalf("no count: %d %v %v", len(res), more, err)
+	}
+}
+
+func TestTaskCapTruncates(t *testing.T) {
+	reply := func(name string, attrs map[string]string, body string) string {
+		if name != "get_tasks" {
+			return recorded(t)(name, attrs, body)
+		}
+		var b strings.Builder
+		b.WriteString(`<get_tasks_response status="200" status_text="OK">`)
+		for i := 0; i <= MaxTasks; i++ {
+			fmt.Fprintf(&b, `<task id="00000000-0000-4000-8000-%012d"><name>Task %d</name><usage_type>scan</usage_type></task>`, i, i)
+		}
+		b.WriteString(`</get_tasks_response>`)
+		return b.String()
+	}
+	rep := Fetch(context.Background(), testJob(), (&fakeGVMD{}).dialer(t, reply))
+	if rep.Error != "" || !rep.Truncated {
+		t.Fatalf("task cap must truncate: %+v", rep.Truncated)
+	}
+}
+
+func TestKeepMostSevere(t *testing.T) {
+	r := []Result{{OID: "a", Severity: 5}, {OID: "b", Severity: 9.8}, {OID: "c", Severity: 7.5}, {OID: "d", Severity: 9.8}}
+	got := keepMostSevere(r, 3)
+	if len(got) != 3 || got[0].OID != "b" || got[1].OID != "d" || got[2].OID != "c" {
+		t.Fatalf("kept: %+v", got)
 	}
 }
 

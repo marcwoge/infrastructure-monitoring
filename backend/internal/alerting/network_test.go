@@ -27,10 +27,11 @@ func TestNetworkFindings(t *testing.T) {
 	}
 	hits := GroupNetworkFindings([]store.GreenboneFinding{
 		f(m("host", 1, "web01"), "192.0.2.10", "443/tcp", "critical", 9.8, "CVE-2026-10001"),
-		f(m("host", 1, "web01"), "192.0.2.10", "8443/tcp", "high", 7.5, "CVE-2026-10001"), // same CVE again
-		f(m("host", 1, "web01"), "192.0.2.10", "22/tcp", "medium", 5.3),                   // medium: left out
-		f(m("host", 1, "web01"), "192.0.2.11", "25/tcp", "medium", 5.0, "CVE-2026-10009"), // exploited: whatever its severity
-		f(store.GreenboneMatch{Tenant: "acme"}, "192.0.2.99", "80/tcp", "critical", 10),   // no system
+		f(m("host", 1, "web01"), "192.0.2.10", "443/tcp", "critical", 9.8, "CVE-2026-10001"), // same finding, second connection
+		f(m("host", 1, "web01"), "192.0.2.10", "8443/tcp", "high", 7.5, "CVE-2026-10001"),    // same CVE again
+		f(m("host", 1, "web01"), "192.0.2.10", "22/tcp", "medium", 5.3),                      // medium: left out
+		f(m("host", 1, "web01"), "192.0.2.11", "25/tcp", "medium", 5.0, "CVE-2026-10009"),    // exploited: whatever its severity
+		f(store.GreenboneMatch{Tenant: "acme"}, "192.0.2.99", "80/tcp", "critical", 10),      // no system
 	}, map[string]bool{"CVE-2026-10001": true, "CVE-2026-10009": true})
 	if len(hits) != 2 || hits[0].Count != 2 || strings.Join(hits[0].Exploited, ",") != "CVE-2026-10001" || hits[1].IP != "192.0.2.11" || hits[1].Count != 1 {
 		t.Fatalf("hits: %+v", hits)

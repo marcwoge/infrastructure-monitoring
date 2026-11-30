@@ -40,6 +40,9 @@ func GroupNetworkFindings(findings []store.GreenboneFinding, kev map[string]bool
 	idx := map[string]int{}
 	var out []NetworkHit
 	seenCVE := map[string]bool{}
+	// the same test on the same port, reported by two connections (e.g. two Greenbone installations scanning the
+	// same network), counts once
+	seenFinding := map[string]bool{}
 	for _, f := range findings {
 		if f.SystemKind == "" {
 			continue
@@ -61,14 +64,17 @@ func GroupNetworkFindings(findings []store.GreenboneFinding, kev map[string]bool
 			out = append(out, NetworkHit{Tenant: f.Tenant, Site: f.Site, System: f.System, Kind: f.SystemKind, IP: f.IP})
 		}
 		h := &out[i]
-		h.Count++
 		for _, c := range exploited {
 			if !seenCVE[key+"|"+c] {
 				seenCVE[key+"|"+c] = true
 				h.Exploited = append(h.Exploited, c)
 			}
 		}
-		h.Findings = append(h.Findings, fmt.Sprintf("%s (%s, CVSS %.1f)", f.Name, f.Port, f.Score))
+		if fk := key + "|" + f.Port + "|" + f.OID; !seenFinding[fk] {
+			seenFinding[fk] = true
+			h.Count++
+			h.Findings = append(h.Findings, fmt.Sprintf("%s (%s, CVSS %.1f)", f.Name, f.Port, f.Score))
+		}
 	}
 	return out
 }

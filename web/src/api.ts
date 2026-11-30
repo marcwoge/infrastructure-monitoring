@@ -115,7 +115,7 @@ export type ScoreSystem = {
   score: number;
   deductions: ScoreDeduction[];
 };
-export type ScoreCoverage = { wazuh: boolean; sca: boolean; kev: boolean; epss: boolean; eol: boolean; images: boolean; partial?: boolean; incomplete?: boolean };
+export type ScoreCoverage = { wazuh: boolean; sca: boolean; kev: boolean; epss: boolean; eol: boolean; images: boolean; network?: boolean; partial?: boolean; incomplete?: boolean };
 export type SecurityScore = {
   tenants: { tenant: string; score: number | null; systems: number }[];
   computedAt: string;

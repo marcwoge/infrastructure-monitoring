@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -240,17 +241,18 @@ type tasksResponse struct {
 // uuidLike: IDs of gvmd objects (UUIDs); anything else is not put into a command.
 var uuidLike = regexp.MustCompile(`^[0-9a-fA-F-]{1,64}$`)
 
-// Tasks lists the scan tasks (not compliance audits) matching filter.
-func (c *Client) Tasks(filter string) ([]Task, error) {
-	f := strings.TrimSpace(filter + " rows=" + strconv.Itoa(MaxTasks) + " first=1")
+// Tasks lists the scan tasks (not compliance audits) matching filter, at most MaxTasks; more reports whether there
+// were more.
+func (c *Client) Tasks(filter string) (out []Task, more bool, err error) {
+	f := strings.TrimSpace(filter + " rows=" + strconv.Itoa(MaxTasks+1) + " first=1")
 	var resp tasksResponse
 	if err := c.command("get_tasks", `<get_tasks usage_type="scan" details="0" filter="`+esc(f)+`"/>`, &resp); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if err := resp.err("get_tasks"); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	out := make([]Task, 0, len(resp.Tasks))
+	out = make([]Task, 0, len(resp.Tasks))
 	for _, t := range resp.Tasks {
 		if t.UsageType != "" && t.UsageType != "scan" {
 			continue
@@ -261,12 +263,12 @@ func (c *Client) Tasks(filter string) ([]Task, error) {
 			tk.ReportID = r.ID
 			tk.ReportTime = firstNonEmpty(r.ScanEnd, r.Timestamp, r.ScanStart)
 		}
-		out = append(out, tk)
 		if len(out) == MaxTasks {
-			break
+			return out, true, nil
 		}
+		out = append(out, tk)
 	}
-	return out, nil
+	return out, false, nil
 }
 
 func firstNonEmpty(v ...string) string {
@@ -384,14 +386,23 @@ func convert(g gmpResult, minQoD int) (Result, bool) {
 	return r, true
 }
 
-// ReportResults reads the results of a report page by page (at most limit), applying Greenbone's overrides and
-// leaving out results below minQoD. more reports whether the limit cut the report short.
+// maxPages bounds the pages read per report (a gvmd that ignores first= would otherwise be asked forever).
+const maxPages = 2 * MaxResults / 100
+
+// ReportResults reads the results of a report page by page, most severe first (at most limit), applying Greenbone's
+// overrides and leaving out results below minQoD. more reports whether the limit cut the report short. Pages may be
+// shorter than asked for (gvmd's "Max Rows Per Page" setting): the next page starts after the results received, until
+// an empty page or the filtered count is reached.
 func (c *Client) ReportResults(reportID string, minQoD, limit int) (out []Result, more bool, err error) {
 	if !uuidLike.MatchString(reportID) {
 		return nil, false, fmt.Errorf("invalid report ID %q", reportID)
 	}
-	for first := 1; ; first += pageSize {
-		f := fmt.Sprintf("apply_overrides=1 min_qod=%d levels=chml rows=%d first=%d sort=host", minQoD, pageSize, first)
+	first := 1
+	for pages := 0; ; pages++ {
+		if pages == maxPages {
+			return out, true, nil
+		}
+		f := fmt.Sprintf("apply_overrides=1 min_qod=%d levels=chml rows=%d first=%d sort-reverse=severity", minQoD, pageSize, first)
 		cmd := `<get_reports report_id="` + esc(reportID) + `" format_id="` + xmlFormat + `" details="1" ignore_pagination="0" filter="` + esc(f) + `"/>`
 		var resp reportResponse
 		if err := c.command("get_reports", cmd, &resp); err != nil {
@@ -411,11 +422,21 @@ func (c *Client) ReportResults(reportID string, minQoD, limit int) (out []Result
 			}
 			out = append(out, r)
 		}
+		first += len(page)
 		total, _ := strconv.Atoi(strings.TrimSpace(resp.Report.Inner.ResultCount.Filtered))
-		if len(page) < pageSize || (total > 0 && first+pageSize > total) {
+		if len(page) == 0 || (total > 0 && first > total) {
 			return out, false, nil
 		}
 	}
+}
+
+// keepMostSevere orders results by severity (highest first, stable) and keeps at most n.
+func keepMostSevere(r []Result, n int) []Result {
+	sort.SliceStable(r, func(i, j int) bool { return r[i].Severity > r[j].Severity })
+	if len(r) > n {
+		r = r[:n]
+	}
+	return r
 }
 
 // Fetch logs in and reads the last report of every selected task. A failure is reported in Report.Error.
@@ -450,32 +471,29 @@ func (c *Client) fetch(j Job, rep *Report) error {
 	if err := c.Authenticate(j.Username, j.Password); err != nil {
 		return err
 	}
-	tasks, err := c.Tasks(j.TaskFilter)
+	tasks, more, err := c.Tasks(j.TaskFilter)
 	if err != nil {
 		return err
 	}
+	rep.Truncated = more
+	// every task is read (most severe results first); above MaxResults in all, the least severe go
 	for _, t := range tasks {
 		if t.ReportID == "" {
 			continue
 		}
-		left := MaxResults - len(rep.Results)
-		if left <= 0 {
-			rep.Truncated = true
-			break
-		}
-		res, more, err := c.ReportResults(t.ReportID, j.MinQoD, left)
+		res, more, err := c.ReportResults(t.ReportID, j.MinQoD, MaxResults)
 		if err != nil {
 			return fmt.Errorf("task %q: %w", t.Name, err)
 		}
 		for i := range res {
 			res[i].Task = t.Name
 		}
+		rep.Truncated = rep.Truncated || more
 		rep.Results = append(rep.Results, res...)
-		rep.Reports = append(rep.Reports, TaskReport{TaskID: t.ID, Task: t.Name, ReportID: t.ReportID, Time: t.ReportTime, Results: len(res)})
-		if more {
-			rep.Truncated = true
-			break
+		if len(rep.Results) > MaxResults {
+			rep.Results, rep.Truncated = keepMostSevere(rep.Results, MaxResults), true
 		}
+		rep.Reports = append(rep.Reports, TaskReport{TaskID: t.ID, Task: t.Name, ReportID: t.ReportID, Time: t.ReportTime, Results: len(res)})
 	}
 	return nil
 }

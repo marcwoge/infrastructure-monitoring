@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"ironwatch/internal/greenbone"
+	"ironwatch/internal/posture"
 	"ironwatch/internal/store"
 	"ironwatch/internal/threatintel"
 )
@@ -273,6 +274,26 @@ func TestGreenboneIntegration(t *testing.T) {
 		}
 	}
 
+	// ---- the security score counts the findings on agent hosts ----
+	pd, err := e.srv.computePosture(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pd.coverage["acme"].Network {
+		t.Fatalf("coverage: %+v", pd.coverage["acme"])
+	}
+	exploited := false
+	for _, sys := range pd.tenants["acme"].Systems {
+		for _, d := range sys.Deductions {
+			if sys.Host == "web01" && d.Category == posture.CatExploited && d.Count == 1 {
+				exploited = true
+			}
+		}
+	}
+	if !exploited {
+		t.Fatalf("score without the exploited network finding: %+v", pd.tenants["acme"])
+	}
+
 	// ---- the next report no longer has the critical finding: it goes; a failed fetch keeps the findings ----
 	claimAgain := func() {
 		if err := e.st.RequestGreenboneRun(ctx, siteID); err != nil {
@@ -297,7 +318,20 @@ func TestGreenboneIntegration(t *testing.T) {
 	if one := a.networkVulns(t, "?tenant=acme&kind=host&system="+itoa(hostID("acme", "web01"))); one.Total != 1 {
 		t.Fatalf("a failed fetch removed findings: %+v", one)
 	}
-	if c, _ := e.st.GreenboneConnectionByID(ctx, siteID); c.LastError != "connect: refused" || c.LastSuccessAt == nil || c.LastResults != 1 {
+	// a truncated import does not remove findings (the left-out results may still be there)
+	claimAgain()
+	if st, _ := agentCall(t, e, token, "POST", "/agent/greenbone/report?id=collector-hq", greenbone.Report{Connection: siteID, Truncated: true,
+		Results: []greenbone.Result{}}); st != 204 {
+		t.Fatal("truncated report")
+	}
+	if one := a.networkVulns(t, "?tenant=acme&kind=host&system="+itoa(hostID("acme", "web01"))); one.Total != 1 {
+		t.Fatalf("a truncated import removed findings: %+v", one)
+	}
+	claimAgain()
+	if st, _ := agentCall(t, e, token, "POST", "/agent/greenbone/report?id=collector-hq", greenbone.Report{Connection: siteID, Error: "connect: refused"}); st != 204 {
+		t.Fatal("error report")
+	}
+	if c, _ := e.st.GreenboneConnectionByID(ctx, siteID); c.LastError != "connect: refused" || c.LastSuccessAt == nil || c.LastResults != 0 || !c.Truncated {
 		t.Fatalf("connection state: %+v", c)
 	}
 
@@ -328,27 +362,53 @@ func TestGreenboneMatch(t *testing.T) {
 	ix.add(gbSystem{Tenant: "acme", Site: "hq", Kind: "host", Name: "db01.example.org", ID: 1}, "db01.example.org")
 	ix.add(gbSystem{Tenant: "acme", Site: "branch", Kind: "host", Name: "db01", ID: 2}, "db01")
 	ix.add(gbSystem{Tenant: "acme", Site: "hq", Kind: "device", Name: "sw-core", ID: 3}, "192.168.1.2")
-	ix.add(gbSystem{Tenant: "acme", Site: "hq", Kind: "extension", Name: "fw", ID: 4}, "https://192.168.1.1:8443/api")
+	fw := gbSystem{Tenant: "acme", Site: "hq", Kind: "extension", Name: "fw", ID: 4}
+	ix.add(fw, "192.168.1.1")
+	ix.add(fw, "https://fw.example.org:8443/api")
+	ix.add(gbSystem{Tenant: "acme", Site: "hq", Kind: "extension", Name: "website", ID: 5}, "https://www.example.org")
+	ix.add(gbSystem{Tenant: "acme", Site: "hq", Kind: "host", Name: "app", ID: 6}, "app")
+	ix.add(gbSystem{Tenant: "acme", Site: "branch", Kind: "host", Name: "app", ID: 7}, "app")
+	ix.add(gbSystem{Tenant: "other", Kind: "host", Name: "db01", ID: 8}, "db01")
 
 	if m := ix.match("acme", "", "192.168.1.2", ""); m.SystemKind != "device" || m.SystemID != 3 {
 		t.Fatalf("by address: %+v", m)
-	}
-	if m := ix.match("acme", "", "192.168.1.1", "fw.example.org"); m.SystemKind != "extension" || m.SystemID != 4 {
-		t.Fatalf("by URL setting: %+v", m)
 	}
 	// full name first
 	if m := ix.match("acme", "", "10.0.0.5", "DB01.example.org."); m.SystemID != 1 {
 		t.Fatalf("by full name: %+v", m)
 	}
-	// short name of two systems: ambiguous unless the collector's site decides
-	if m := ix.match("acme", "", "10.0.0.6", "db01.other.example"); !m.Ambiguous || m.Tenant != "acme" || m.SystemKind != "" {
+	// the bare agent host name
+	if m := ix.match("acme", "", "10.0.0.6", "db01.other.example"); m.SystemID != 2 {
+		t.Fatalf("by bare host name: %+v", m)
+	}
+	// short names of device or extension addresses do not count: www.other.example is not www.example.org
+	if m := ix.match("acme", "", "203.0.113.80", "www.other.example"); m.SystemKind != "" || m.Ambiguous {
+		t.Fatalf("short name of an extension address: %+v", m)
+	}
+	// two hosts with the same bare name: ambiguous unless the collector's site decides
+	if m := ix.match("acme", "", "10.0.0.7", "app.example.org"); !m.Ambiguous || m.Tenant != "acme" || m.SystemKind != "" {
 		t.Fatalf("ambiguous: %+v", m)
 	}
-	if m := ix.match("acme", "branch", "10.0.0.6", "db01.other.example"); m.SystemID != 2 {
+	if m := ix.match("acme", "branch", "10.0.0.7", "app.example.org"); m.SystemID != 7 {
 		t.Fatalf("by site: %+v", m)
 	}
 	// another tenant's connection does not see acme's systems
 	if m := ix.match("other", "", "192.168.1.2", ""); m.SystemKind != "" || m.Tenant != "other" {
 		t.Fatalf("tenant: %+v", m)
+	}
+	// a connection for all tenants does not trust a private address alone (it may be another tenant's host) ...
+	if m := ix.match("", "", "192.168.1.2", ""); m.SystemKind != "" || m.Tenant != "" {
+		t.Fatalf("private address alone: %+v", m)
+	}
+	if m := ix.match("", "", "192.168.1.1", "unrelated.example.net"); m.SystemKind != "" || m.Tenant != "" {
+		t.Fatalf("private address with another name: %+v", m)
+	}
+	// ... unless the scanned name names the same system
+	if m := ix.match("", "", "192.168.1.1", "fw.example.org"); m.SystemID != 4 || m.Tenant != "acme" {
+		t.Fatalf("private address and name: %+v", m)
+	}
+	// bare names in two tenants: no tenant
+	if m := ix.match("", "", "203.0.113.9", "db01.example.net"); !m.Ambiguous || m.Tenant != "" {
+		t.Fatalf("name in two tenants: %+v", m)
 	}
 }

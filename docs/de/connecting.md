@@ -824,20 +824,34 @@ gesperrt, solange ein Administrator sie nicht unter *Einstellungen → Erweiteru
 markierte Ergebnisse fallen weg; die Übersteuerungen von Greenbone gelten), mit Adresse, Hostname, Port, NVT (OID und
 Name), Schweregrad und CVSS-Wert, QoD, CVEs und der empfohlenen Lösung. Ein Ergebnis, das im nächsten Bericht fehlt,
 wird entfernt; ein fehlgeschlagener Import behält die bisherigen Ergebnisse und zeigt den Fehler unter
-*Einstellungen → Greenbone*. Höchstens 50.000 Ergebnisse je Verbindung werden übernommen (die Liste zeigt, wenn
-gekürzt wurde).
+*Einstellungen → Greenbone*. Höchstens 50.000 Ergebnisse je Verbindung werden übernommen, die schwersten zuerst
+(alle Berichte werden nach Schweregrad absteigend gelesen, die leichtesten Ergebnisse über der Grenze fallen weg). Ein
+so gekürzter Import – auch bei mehr als 500 passenden Aufgaben – ist als *zu viele Ergebnisse* markiert und entfernt
+keine bisherigen Ergebnisse, da die ausgelassenen noch bestehen können; engen Sie den Aufgabenfilter ein oder erhöhen
+Sie die QoD-Schwelle.
 
 **Zuordnung zu Systemen.** Ironwatch ordnet jede gescannte Adresse einem überwachten System des Mandanten der
-Verbindung zu – einem Agent-System (über seinen Namen, auch den Kurznamen), einem SNMP-Gerät oder einer
-Erweiterungsinstanz (über deren Adresse): zuerst über die Adresse, dann über den Hostnamen. Passen mehrere Systeme,
-gewinnen die am Standort des lesenden Collectors; sonst bleibt das Ergebnis ohne System und ist als *mehrere Systeme
-passen* markiert. Ergebnisse ohne System werden gesondert gelistet (*Sicherheit → Netzwerk-Schwachstellenscans →
-Ohne überwachtes System*), damit unverwaltete Hosts nicht untergehen. Die Zuordnung wird alle paar Minuten
-aktualisiert, wenn Systeme hinzukommen oder wegfallen.
+Verbindung zu – einem Agent-System, einem SNMP-Gerät oder einer Erweiterungsinstanz: zuerst über die Adresse (von
+Geräten und Erweiterungsinstanzen), dann über den vollen Hostnamen, den Greenbone meldet, dann – bei Agent-Systemen,
+die ohne Domäne benannt sind, etwa `web01` – über den ersten Teil dieses Namens (`web01.example.org`). Kurznamen von
+Geräte- oder Erweiterungsadressen zählen nie. Passen mehrere Systeme, gewinnen die am Standort des lesenden
+Collectors; sonst bleibt das Ergebnis ohne System und ist als *mehrere Systeme passen* markiert. Ergebnisse ohne
+System werden gesondert gelistet (*Sicherheit → Netzwerk-Schwachstellenscans → Ohne überwachtes System*), damit
+unverwaltete Hosts nicht untergehen. Die Zuordnung wird alle paar Minuten aktualisiert, wenn Systeme hinzukommen
+oder wegfallen.
+
+> **Überlappende private Netze.** Verschiedene Mandanten nutzen oft dieselben privaten Adressen (z. B.
+> 192.168.1.10). Eine Verbindung für *alle Mandanten* ordnet eine private, CGNAT- oder Link-local-Adresse daher nur
+> dann einem System zu, wenn auch der von Greenbone gemeldete Hostname dasselbe System nennt; die Adresse allein
+> könnte zu einem nicht überwachten Host im Netz eines anderen Mandanten gehören. Solche Ergebnisse bleiben ohne
+> System und nur für Administratoren aller Mandanten sichtbar. Geben Sie jedem Mandanten mit überlappenden Netzen
+> eine eigene Verbindung (eine mandantenbezogene Verbindung vertraut Adressen innerhalb ihres Mandanten).
 
 Die Funde erscheinen unter *Sicherheit* mit KEV und EPSS wie die anderen Schwachstellen (siehe
 [Bedienung → Sicherheit](using.md#sicherheit)). Die Alarmregel **Netzwerk-Schwachstelle** meldet sich einmal je
 System und gescannter Adresse mit hohen oder kritischen Funden oder Funden mit aktiv ausgenutzter CVE (CISA KEV).
+Funde auf Agent-Systemen zählen außerdem in der [Sicherheitsbewertung](using.md#sicherheitsbewertung-und-compliance)
+wie die Schwachstellen des Sicherheitsmoduls (jede CVE einmal je System).
 
 ## 7. Weitere Geräte und Tools
 

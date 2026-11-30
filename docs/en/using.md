@@ -190,7 +190,7 @@ rule **Network vulnerability** fires for high, critical or actively exploited fi
 ### Security score and compliance
 
 **Security → Security score** rates each tenant and each of its systems from 0 to 100 – only from data Ironwatch
-already has: vulnerabilities (with KEV and EPSS), container images, end of support, Wazuh configuration audits (SCA,
+already has: vulnerabilities (with KEV and EPSS, from the security module and Greenbone network scans), container images, end of support, Wazuh configuration audits (SCA,
 e.g. the CIS benchmarks the Wazuh agent checks by default), security events, unacknowledged security alerts and
 missing or silent security agents. You see only your own tenants; the API filters on the server.
 

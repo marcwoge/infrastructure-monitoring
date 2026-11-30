@@ -19,9 +19,11 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   gvmd's unix socket from a collector; read-only commands, scans stay scheduled in Greenbone). Results above the
   quality of detection threshold (default 70) are matched to the monitored systems by address and host name, tenant
   and site aware, and listed under *Security → Network vulnerability scans* with KEV/EPSS; results without a monitored
-  system are listed separately; results missing from the next report are removed. GMP credentials are stored
-  encrypted and never returned. New alert rule **Network vulnerability** (high, critical or actively exploited
-  findings on monitored systems). See
+  system are listed separately; results missing from the next report are removed (except after an import cut short
+  at 50,000 results, which keeps the most severe). A connection for all tenants assigns private addresses only when
+  the host name agrees (overlapping customer networks). GMP credentials are stored encrypted and never returned. New
+  alert rule **Network vulnerability** (high, critical or actively exploited findings on monitored systems); findings
+  on agent systems count in the security score. See
   [Connecting → Network vulnerability scans](docs/en/connecting.md#network-vulnerability-scans-greenbone--openvas) ·
   [Anbinden → Netzwerk-Schwachstellenscans](docs/de/connecting.md#netzwerk-schwachstellenscans-greenbone--openvas).
 

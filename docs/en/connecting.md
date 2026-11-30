@@ -798,18 +798,32 @@ blocked unless an administrator allows them under *Settings → Extensions*.
 Greenbone are left out; Greenbone's overrides are applied), with address, host name, port, NVT (OID and name),
 severity and CVSS score, QoD, CVEs and the suggested solution. A result that is no longer in the next report is
 removed; a failed import keeps the previous results and shows the error under *Settings → Greenbone*. At most 50,000
-results per connection are imported (the list shows when it was cut short).
+results per connection are imported, the most severe first (all reports are read most severe first and the least
+severe results beyond the limit are left out). An import cut short this way – also with more than 500 matching
+tasks – is marked *too many results*, and it removes no previous results, since the ones left out may still be
+there; narrow the task filter or raise the QoD threshold.
 
-**Matching to systems.** Ironwatch assigns each scanned address to a monitored system – an agent system (by its name,
-also its short name), an SNMP device or an extension instance (by their address) – of the connection's tenant: first
-by address, then by host name. If several systems match, those at the site of the reading collector win; otherwise
-the result stays without a system and is marked *several systems match*. Results without a system are listed
-separately (*Security → Network vulnerability scans → No monitored system*), so unmanaged hosts do not go unnoticed.
-The assignment is updated every few minutes when systems are added or removed.
+**Matching to systems.** Ironwatch assigns each scanned address to a monitored system of the connection's tenant –
+an agent system, an SNMP device or an extension instance: first by address (of devices and extension instances), then
+by the full host name Greenbone reports, then – for agent systems named without a domain, such as `web01` – by the
+first part of that name (`web01.example.org`). Short names of device or extension addresses are never used. If
+several systems match, those at the site of the reading collector win; otherwise the result stays without a system
+and is marked *several systems match*. Results without a system are listed separately (*Security → Network
+vulnerability scans → No monitored system*), so unmanaged hosts do not go unnoticed. The assignment is updated every
+few minutes when systems are added or removed.
+
+> **Overlapping private networks.** Different tenants often use the same private addresses (e.g. 192.168.1.10). A
+> connection for *all tenants* therefore assigns a private, CGNAT or link-local address to a system only when the
+> host name Greenbone reports names the same system; the address alone could belong to an unmonitored host in
+> another tenant's network. Such results stay without a system and visible only to administrators of all tenants.
+> Give each tenant with overlapping networks its own connection (a tenant-scoped connection trusts addresses
+> within its tenant).
 
 The findings appear under *Security* with KEV and EPSS like the other vulnerabilities (see
 [Using → Security](using.md#security)). The alert rule **Network vulnerability** fires once per system and
-scanned address with high or critical findings or findings with an actively exploited CVE (CISA KEV).
+scanned address with high or critical findings or findings with an actively exploited CVE (CISA KEV). Findings on
+agent systems also count in the [security score](using.md#security-score-and-compliance) like the security module's
+vulnerabilities (each CVE once per system).
 
 ## 7. Other devices and tools
 

@@ -186,7 +186,7 @@ type GreenboneOutcome struct {
 }
 
 // RecordGreenbone stores the outcome of a fetch. A successful fetch replaces the findings (results no longer in the
-// reports go); a failed one only records the error and keeps them.
+// reports go, unless the fetch was truncated); a failed one only records the error and keeps them.
 func (s *Store) RecordGreenbone(ctx context.Context, id int64, o GreenboneOutcome) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if o.Error != "" {
@@ -215,8 +215,11 @@ func (s *Store) RecordGreenbone(ctx context.Context, id int64, o GreenboneOutcom
 		if err := tx.SendBatch(ctx, b).Close(); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM greenbone_findings WHERE connection = $1 AND last_seen < $2`, id, now); err != nil {
-			return err
+		// a truncated import does not show what is gone (the left-out results may still be there): keep the rest
+		if !o.Truncated {
+			if _, err := tx.Exec(ctx, `DELETE FROM greenbone_findings WHERE connection = $1 AND last_seen < $2`, id, now); err != nil {
+				return err
+			}
 		}
 		reports := o.Reports
 		if len(reports) == 0 {
@@ -347,6 +350,26 @@ func (s *Store) GreenboneFindings(ctx context.Context, q GreenboneFindingQuery) 
 		return f, err
 	})
 	return out, total, err
+}
+
+// GreenboneHostFinding is a finding on an agent host, for the security score.
+type GreenboneHostFinding struct {
+	Tenant, Host, Severity, Name string
+	CVEs                         []string
+}
+
+// GreenboneHostFindings lists, without limit, the findings matched to agent hosts.
+func (s *Store) GreenboneHostFindings(ctx context.Context) ([]GreenboneHostFinding, error) {
+	rows, err := s.pool.Query(ctx, `SELECT tenant, system, severity, name, cves FROM greenbone_findings WHERE system_kind = 'host'
+		ORDER BY tenant, system`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (GreenboneHostFinding, error) {
+		var f GreenboneHostFinding
+		err := r.Scan(&f.Tenant, &f.Host, &f.Severity, &f.Name, &f.CVEs)
+		return f, err
+	})
 }
 
 // GreenboneCVEs returns the distinct CVE IDs of all findings (for the threat intelligence data).
