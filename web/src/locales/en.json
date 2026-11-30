@@ -26,6 +26,7 @@
     "dashboards": "Dashboards",
     "security": "Security",
     "services": "Services",
+    "topology": "Topology",
     "reports": "Reports"
   },
   "common": {
@@ -2483,6 +2484,79 @@
       "proxmox": "Proxmox",
       "vsphere": "vSphere",
       "collector": "site collector"
+    }
+  },
+  "topology": {
+    "title": "Topology",
+    "external": "other tenant",
+    "empty": "Nothing to show yet: the map is built from monitored systems, the neighbours (LLDP/CDP) of SNMP devices, the dependencies of hypervisors and site collectors, and links drawn by hand.",
+    "fit": "Fit",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "edit": "Edit",
+    "editHint": "Drag nodes to pin them (for everyone). Click a node to select it, then \"Link from here\" and a second system to draw a link; click a drawn link to delete it.",
+    "linkPickSecond": "Link from {{name}}: click the second system.",
+    "linkLabel": "Label (optional)",
+    "linkFrom": "Link from here",
+    "pinAll": "Pin all shown positions",
+    "unpin": "Unpin",
+    "open": "Open system",
+    "deleteLink": "Delete this link?",
+    "filter": {
+      "tenant": "Tenant",
+      "site": "Site",
+      "type": "Type",
+      "allTenants": "All tenants",
+      "allSites": "All sites",
+      "allTypes": "All types"
+    },
+    "types": {
+      "linux": "Linux",
+      "windows": "Windows",
+      "network": "Network device",
+      "other": "Other",
+      "neighbor": "Not monitored (neighbour)",
+      "external": "Other tenant"
+    },
+    "status": {
+      "ok": "OK",
+      "warning": "Warning",
+      "critical": "Critical",
+      "down": "Down",
+      "maintenance": "Maintenance",
+      "unknown": "Unknown"
+    },
+    "sources": {
+      "lldp": "LLDP",
+      "cdp": "CDP",
+      "link": "drawn by hand",
+      "parent": "dependency (set manually)",
+      "proxmox": "Proxmox guest",
+      "vsphere": "vSphere guest",
+      "collector": "polled by site collector"
+    },
+    "legend": {
+      "cable": "neighbour (LLDP/CDP)",
+      "dependency": "dependency",
+      "manual": "drawn by hand"
+    },
+    "suggestions": {
+      "title": "Suggested dependencies",
+      "intro": "These systems are connected to a network device (LLDP/CDP) but do not depend on anything yet. Confirming sets the dependency: while the switch is down, their alerts become follow-on faults. Nothing changes until you confirm.",
+      "item": "{{child}} depends on {{parent}} (seen by {{via}})",
+      "confirm": "Set dependency",
+      "dismiss": "Dismiss"
+    },
+    "walks": {
+      "title_one": "Neighbour walks ({{count}} device)",
+      "title_other": "Neighbour walks ({{count}} devices)",
+      "intro": "Every 30 minutes Ironwatch (central collector) or the site collector reads the LLDP and CDP neighbour tables of the SNMP devices (read-only, with the device's credentials).",
+      "device": "Device",
+      "collector": "Collector",
+      "central": "central",
+      "walkedAt": "Last walk",
+      "neighbors": "Neighbours",
+      "error": "Error"
     }
   },
   "unknownSenders": {

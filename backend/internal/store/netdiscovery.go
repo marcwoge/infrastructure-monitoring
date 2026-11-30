@@ -279,17 +279,23 @@ type DiscoveredQuery struct {
 	// AlertingOnly: sites with the alert switched on, status new, seen within two intervals of the site (plus an
 	// hour), so a device that misses one run (switched off, run cut short) keeps its alert
 	AlertingOnly bool
+	// SeenSince leaves out devices not seen since then (zero = all)
+	SeenSince time.Time
 }
 
 // ListDiscovered lists devices found (ordered by tenant, collector and address).
 func (s *Store) ListDiscovered(ctx context.Context, q DiscoveredQuery) ([]DiscoveredDevice, error) {
-	where := `WHERE ($1 = 0 OR d.site = $1) AND ($2::text[] IS NULL OR t.slug = ANY($2))`
+	where := `WHERE ($1 = 0 OR d.site = $1) AND ($2::text[] IS NULL OR t.slug = ANY($2)) AND ($3::timestamptz IS NULL OR d.last_seen >= $3)`
 	if q.AlertingOnly {
 		where += ` AND s.alert_unknown AND s.enabled AND d.status = 'new'
 			AND d.last_seen >= now() - make_interval(hours => 2 * s.interval_hours + 1)`
 	}
+	var seenSince *time.Time
+	if !q.SeenSince.IsZero() {
+		seenSince = &q.SeenSince
+	}
 	rows, err := s.pool.Query(ctx, `SELECT `+discoveredCols+discoveredFrom+where+` ORDER BY t.slug, s.collector, inet(d.ip), d.id`,
-		q.Site, q.Tenants)
+		q.Site, q.Tenants, seenSince)
 	if err != nil {
 		return nil, err
 	}

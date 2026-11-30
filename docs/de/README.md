@@ -8,7 +8,8 @@
    Konfiguration.
 2. **[Systeme anbinden](connecting.md)** – Windows- und Linux-Server, Profile (Datenbanken, IIS, Logdateien),
    Standort-Collectoren, [Netzwerk-Erkennung](connecting.md#netzwerk-erkennung), [Greenbone-Scans](connecting.md#netzwerk-schwachstellenscans-greenbone--openvas), Netzwerkgeräte (SNMP, Syslog), Web-/Port-/Ping-Checks.
-3. **[Bedienung](using.md)** – Übersicht, Detailseite pro System, Log-Explorer, Checks & Geräte, Alarme, Wartungsfenster,
+3. **[Bedienung](using.md)** – Übersicht, Detailseite pro System, Log-Explorer, Checks & Geräte, Alarme,
+   [Topologiekarte](using.md#topologiekarte), Wartungsfenster,
    [Berichte & SLA](using.md#berichte--sla) (Verfügbarkeit je Mandant, PDF, monatlicher E-Mail-Versand).
 4. **[Verwaltung](administration.md)** – Benutzer und Rollen, Zwei-Faktor-Anmeldung, Single Sign-on (OIDC), LDAP / Active Directory, Mandanten und Sichtbarkeit, Benachrichtigungen,
    Alarmregeln, Log-Verarbeitung (Maskierung, Felder), Erscheinungsbild (White-Label), Integrationen, Audit-Log.

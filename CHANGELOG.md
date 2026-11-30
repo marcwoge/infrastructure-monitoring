@@ -26,11 +26,31 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   on agent systems count in the security score. See
   [Connecting → Network vulnerability scans](docs/en/connecting.md#network-vulnerability-scans-greenbone--openvas) ·
   [Anbinden → Netzwerk-Schwachstellenscans](docs/de/connecting.md#netzwerk-schwachstellenscans-greenbone--openvas).
+- **Topology map** (#35): *Topology* in the main menu draws systems and devices with their live state, linked by
+  the LLDP/CDP neighbours of SNMP devices, the dependencies used for follow-on faults (guest → Proxmox node or ESXi
+  host, device → site collector, set by an administrator) and links drawn by hand. Neighbours are read every
+  30 minutes with read-only SNMP walks of `LLDP-MIB` and `CISCO-CDP-MIB` – by Ironwatch for devices of the central
+  collector, by the runner for those of a site collector – and matched to systems by name, management address or
+  chassis MAC (network discovery), within the device's tenant only. Filters by tenant, site and type, zoom and pan,
+  a click opens the system; the layout is deterministic, operators can pin positions and draw links. From the
+  neighbours the map **suggests dependencies** on switches; nothing changes until an administrator confirms one.
+  Links to tenants a user may not see end at an anonymous node (no name, state, port or label). Plain SVG, no new
+  library. See [Using → Topology map](docs/en/using.md#topology-map) ·
+  [Bedienung → Topologiekarte](docs/de/using.md#topologiekarte).
+
+### Fixed
+
+- A dependency set on a system's detail page can no longer close a cycle – also not through dependencies found
+  automatically (e.g. a site collector made to depend on a switch it polls). In a cycle every outage counted as a
+  follow-on fault and none was notified.
 
 ### Upgrade notes
 
 - Greenbone connections read by a site collector need the collector's runner from this version: run the
   collector's install command again.
+- Site collectors read the neighbours of their devices only with an updated runner: run the collector's install
+  command again. Database migration `0041` adds the tables for neighbours, drawn links, pinned positions and
+  dismissed suggestions.
 
 ## [0.1.36] - 2026-11-30
 

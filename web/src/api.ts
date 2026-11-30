@@ -371,6 +371,26 @@ export type Alert = {
 export type IncidentTicket = { incidentId: number; channelId: number; channel: string; number: string; openedAt: string | null; closedAt: string | null };
 
 /** A system in a dependency (id 0/missing = not visible or not in the registry). */
+// ---------- topology map ----------
+export type TopoStatus = "ok" | "warning" | "critical" | "down" | "maintenance" | "unknown";
+export type TopoNode = {
+  id: string;
+  kind: "system" | "neighbor" | "external";
+  tenant?: string;
+  name?: string;
+  site?: string;
+  type?: string;
+  hostId?: number;
+  status: TopoStatus;
+  detail?: string;
+  x?: number;
+  y?: number;
+};
+export type TopoEdge = { id: string; from: string; to: string; sources: string[]; fromPort?: string; toPort?: string; label?: string; linkId?: number };
+export type TopoSuggestion = { child: string; childHostId: number; parent: string; parentTenant: string; parentHost: string; via: string };
+export type TopoWalk = { device: string; tenant: string; collector: string; walkedAt: string | null; error?: string; neighbors: number };
+export type Topology = { nodes: TopoNode[]; edges: TopoEdge[]; suggestions: TopoSuggestion[]; walks: TopoWalk[] };
+
 export type SystemRef = { id?: number; tenant: string; host: string; source?: "manual" | "proxmox" | "vsphere" | "collector" };
 
 export type MaintenanceWindow = {
@@ -1382,6 +1402,13 @@ export const api = {
   deleteHost: (id: number) => request<void>("DELETE", `/api/v1/hosts/${id}`),
   hostDependency: (id: number) => get<{ parent: SystemRef | null; dependents: SystemRef[] }>(`/api/v1/hosts/${id}/dependency`),
   setHostParent: (id: number, parent: { tenant: string; host: string }) => request<void>("PUT", `/api/v1/hosts/${id}/parent`, parent),
+  topology: () => get<Topology>("/api/v1/topology"),
+  saveTopologyPositions: (body: { pin?: { node: string; x: number; y: number }[]; unpin?: string[] }) =>
+    request<void>("PUT", "/api/v1/topology/positions", body),
+  createTopologyLink: (body: { a: { tenant: string; host: string }; b: { tenant: string; host: string }; label: string }) =>
+    request<{ id: number }>("POST", "/api/v1/topology/links", body),
+  deleteTopologyLink: (id: number) => request<void>("DELETE", `/api/v1/topology/links/${id}`),
+  dismissTopologySuggestion: (child: string, parent: string) => request<void>("POST", "/api/v1/topology/suggestions/dismiss", { child, parent }),
 
   agents: () => get<{ agents: Agent[] }>("/api/v1/agents"),
   deleteAgent: (id: number) => request<void>("DELETE", `/api/v1/agents/${id}`),
