@@ -19,7 +19,7 @@ function ScoreBadge({ score }: { score: number | null | undefined }) {
   return <span className={`badge ${cls} num`}>{score ?? "–"}</span>;
 }
 
-const STATUS_CLASS: Record<SignalStatus, string> = { ok: "badge-up", findings: "badge-down", no_data: "badge-off", not_covered: "badge-off" };
+const STATUS_CLASS: Record<SignalStatus, string> = { ok: "badge-up", findings: "badge-down", partial: "badge-warn", no_data: "badge-off", not_covered: "badge-off" };
 
 function StatusBadge({ status, count }: { status: SignalStatus; count?: number }) {
   const { t } = useTranslation();
@@ -117,11 +117,13 @@ function SystemDetail({ tenant, sys }: { tenant: string; sys: ScoreSystem }) {
 function CoverageNote({ c }: { c: ScoreCoverage }) {
   const { t } = useTranslation();
   const missing = (["wazuh", "sca", "kev", "epss", "eol", "images"] as const).filter((k) => !c[k] && (k === "wazuh" || c.wazuh || k === "images"));
-  if (missing.length === 0) return null;
+  if (missing.length === 0 && !c.partial && !c.incomplete) return null;
   return (
-    <div className={`${c.wazuh ? "banner-maint" : "banner-warn"} section`}>
+    <div className={`${c.wazuh && !c.partial && !c.incomplete ? "banner-maint" : "banner-warn"} section`}>
       {!c.wazuh && <div>{t("score.coverage.noWazuh")}</div>}
-      <div className="small">{t("score.coverage.missing", { list: missing.map((k) => t(`score.coverage.${k}`)).join(", ") })}</div>
+      {c.partial && <div>{t("score.coverage.partial")}</div>}
+      {c.incomplete && <div>{t("score.coverage.incomplete")}</div>}
+      {missing.length > 0 && <div className="small">{t("score.coverage.missing", { list: missing.map((k) => t(`score.coverage.${k}`)).join(", ") })}</div>}
     </div>
   );
 }

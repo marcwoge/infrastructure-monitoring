@@ -190,16 +190,18 @@ missing or silent security agents. You see only your own tenants; the API filter
 **How it is computed.** Every system starts at 100 points. Each kind of finding deducts a fixed number of points per
 finding, up to a cap per system; the score is 100 minus all deductions, at least 0. A tenant's score is the mean of
 its systems. Network devices and services polled by extensions are not scored. The same findings always give the same
-score.
+score. Each CVE of a system counts once, in the first category that applies: exploited (KEV), likely exploited (EPSS),
+critical, high. A CVE found both in the system's packages and in one of its container images counts in both: they are
+fixed separately.
 
 | Finding | Points per finding | Cap |
 |---|---|---|
 | No security agent (only with the security module) | 25 | 25 |
 | Security agent not reporting | 10 | 10 |
 | Vulnerability exploited in the wild (CISA KEV) | 15 | 45 |
-| Critical vulnerability finding (CVE and package, as Wazuh counts) | 4 | 20 |
-| High vulnerability finding | 1 | 10 |
-| Critical/high CVE with EPSS ≥ 10 %, not in KEV | 3 | 15 |
+| CVE with EPSS ≥ 10 % (any severity), not in KEV | 3 | 15 |
+| Other critical CVE | 4 | 20 |
+| Other high CVE | 1 | 10 |
 | Exploited CVE in an image of a running container | 10 | 30 |
 | Critical CVE in an image of a running container | 2 | 10 |
 | Operating system out of vendor support | 20 | 20 |
@@ -211,17 +213,21 @@ score.
 | Unacknowledged security alert (event, exploited vulnerability, end of support, container image) | 2 | 10 |
 
 **Why is my score 62?** Next to the score each line names what one kind of finding takes off the tenant's mean, with
-the number of findings and a link to them; 100 minus all lines is the score. Under *Systems* every system shows its
-own deductions with examples (CVE IDs, products, rules), its configuration audit results and its trend. The score is
-recomputed at most every 5 minutes.
+the number of findings and a link to them. The lines are shown in tenths of a point and apportioned so that they add
+up to exactly 100 minus the score; a system whose deductions exceed 100 points has them scaled down to 100. Every kind
+of finding is listed, even when its share rounds to 0. Under *Systems* every system shows its own deductions with
+examples (CVE IDs, products, rules), its configuration audit results and its trend. The score is recomputed in the
+background at most every 5 minutes; until then the previous one is shown. If a source answers only in part (e.g. the
+configuration audit of some agents cannot be read) or a query hits its size limit, the page says so.
 
-**Trend.** Once a day Ironwatch stores the score of every tenant and system (kept two years); the chart appears from
-the second day on.
+**Trend.** Once a day (UTC day) Ironwatch stores the score of every tenant and system (kept two years); the chart
+appears from the second day on. A score computed from partial data is not stored: Ironwatch tries again every hour.
 
 **Compliance view.** For the **CIS Controls v8** and a selection of **ISO/IEC 27001:2022 Annex A** the view lists
 which Ironwatch data relates to each control and its state: **OK** (data there, no findings), **Findings**, **No
-data** (Ironwatch could contribute, but the data source – e.g. the security module or image scanning – is not set up)
-or **Not covered** (Ironwatch has no data about it, e.g. backups, accounts, awareness training). OK only means that
+data** (Ironwatch could contribute, but the data source – e.g. the security module or image scanning – is not set up,
+or no system of the tenant has an active security agent), **Partly** (some of the mapped data shows no findings, the
+rest is missing) or **Not covered** (Ironwatch has no data about it, e.g. backups, accounts, awareness training). OK only means that
 the mapped data shows no findings; it is no statement that the control is met. The mapping is the file
 `backend/internal/posture/controls.yaml`.
 

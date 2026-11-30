@@ -20,6 +20,10 @@ type Coverage struct {
 	EPSS   bool `json:"epss"`   // EPSS scores loaded
 	EOL    bool `json:"eol"`    // endoflife.date data loaded
 	Images bool `json:"images"` // at least one system of the tenant scans its container images
+	// Partial: a source answered only in part (e.g. the configuration audit of some agents could not be read).
+	Partial bool `json:"partial,omitempty"`
+	// Incomplete: a query hit its size limit, findings may be missing.
+	Incomplete bool `json:"incomplete,omitempty"`
 }
 
 // Signal states.
@@ -27,6 +31,7 @@ const (
 	StatusOK         = "ok"          // data available, no findings
 	StatusFindings   = "findings"    // data available, findings
 	StatusNoData     = "no_data"     // Ironwatch could cover it, but the data source is not set up
+	StatusPartial    = "partial"     // controls only: some signals without findings, others without data
 	StatusNotCovered = "not_covered" // Ironwatch has no data about this control
 )
 
@@ -113,17 +118,21 @@ func parseMapping(b []byte, m *mappingFile) error {
 // count sums the findings of categories over a tenant's systems.
 func count(t Tenant, cats ...string) int {
 	n := 0
-	for _, d := range t.Deductions {
-		for _, c := range cats {
-			if d.Category == c {
-				n += d.Count
+	for _, r := range t.Systems {
+		for _, d := range r.Deductions {
+			for _, c := range cats {
+				if d.Category == c {
+					n += d.Count
+				}
 			}
 		}
 	}
 	return n
 }
 
-// EvaluateSignals derives the state of each signal from a tenant's score.
+// EvaluateSignals derives the state of each signal from a tenant's score. Data of the security module counts only
+// when the tenant has at least one system with an active security agent: otherwise nothing is known, which is not
+// the same as no findings.
 func EvaluateSignals(t Tenant, cov Coverage) map[string]SignalState {
 	state := func(id string, available bool, findings int) SignalState {
 		switch {
@@ -134,27 +143,32 @@ func EvaluateSignals(t Tenant, cov Coverage) map[string]SignalState {
 		}
 		return SignalState{ID: id, Status: StatusOK}
 	}
-	sca := false
+	agents, sca := false, false
 	for _, s := range t.Systems {
+		if s.Agent != "" && s.AgentStatus == "active" {
+			agents = true
+		}
 		if len(s.SCA) > 0 {
 			sca = true
 		}
 	}
+	wazuh := cov.Wazuh && agents
 	systems := len(t.Systems)
 	out := map[string]SignalState{
 		"assets":          {ID: "assets", Status: StatusOK, Count: systems},
 		"security_agents": state("security_agents", cov.Wazuh, count(t, CatNoAgent, CatAgentInactive)),
-		"software":        state("software", cov.Wazuh, 0),
-		"lifecycle":       state("lifecycle", cov.Wazuh && cov.EOL, count(t, CatOSEOL, CatSoftwareEOL)),
-		"vulnerabilities": state("vulnerabilities", cov.Wazuh, count(t, CatCritical, CatHigh)),
-		"exploited":       state("exploited", (cov.Wazuh || cov.Images) && (cov.KEV || cov.EPSS), count(t, CatExploited, CatLikely, CatImageExploited)),
+		"software":        state("software", wazuh, 0),
+		"lifecycle":       state("lifecycle", wazuh && cov.EOL, count(t, CatOSEOL, CatSoftwareEOL)),
+		"vulnerabilities": state("vulnerabilities", wazuh, count(t, CatExploited, CatLikely, CatCritical, CatHigh)),
+		"exploited":       state("exploited", (wazuh || cov.Images) && (cov.KEV || cov.EPSS), count(t, CatExploited, CatLikely, CatImageExploited)),
 		"images":          state("images", cov.Images, count(t, CatImageExploited, CatImageCritical)),
-		"config_audit":    state("config_audit", cov.Wazuh && cov.SCA && sca, count(t, CatConfig)),
-		"security_events": state("security_events", cov.Wazuh, count(t, CatEventsCritical, CatEventsHigh)),
+		"config_audit":    state("config_audit", wazuh && cov.SCA && sca, count(t, CatConfig)),
+		"security_events": state("security_events", wazuh, count(t, CatEventsCritical, CatEventsHigh)),
 		"alert_handling":  state("alert_handling", true, count(t, CatAlerts)),
 	}
 	if systems == 0 {
 		out["assets"] = SignalState{ID: "assets", Status: StatusNoData}
+		out["security_agents"] = SignalState{ID: "security_agents", Status: StatusNoData}
 	}
 	return out
 }
@@ -171,18 +185,28 @@ func Compliance(t Tenant, cov Coverage) ([]Framework, error) {
 		fw := Framework{ID: f.ID, Name: f.Name, Controls: make([]Control, 0, len(f.Controls))}
 		for _, c := range f.Controls {
 			ctl := Control{ID: c.ID, Title: c.Title, Signals: []SignalState{}, Status: StatusNotCovered}
-			if len(c.Signals) > 0 {
-				ctl.Status = StatusNoData
-			}
+			ok, noData, findings := 0, 0, 0
 			for _, id := range c.Signals {
 				s := sig[id]
 				ctl.Signals = append(ctl.Signals, s)
-				switch {
-				case s.Status == StatusFindings:
-					ctl.Status = StatusFindings
-				case s.Status == StatusOK && ctl.Status == StatusNoData:
-					ctl.Status = StatusOK
+				switch s.Status {
+				case StatusFindings:
+					findings++
+				case StatusOK:
+					ok++
+				default:
+					noData++
 				}
+			}
+			switch {
+			case findings > 0:
+				ctl.Status = StatusFindings
+			case ok > 0 && noData > 0:
+				ctl.Status = StatusPartial
+			case ok > 0:
+				ctl.Status = StatusOK
+			case noData > 0:
+				ctl.Status = StatusNoData
 			}
 			fw.Controls = append(fw.Controls, ctl)
 		}

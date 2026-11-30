@@ -6,6 +6,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -21,9 +22,13 @@ import (
 	"ironwatch/internal/store"
 )
 
-// postureTTL: the score is computed for all tenants at once and reused this long (it reads every agent's
-// configuration audit from the Wazuh API).
-const postureTTL = 5 * time.Minute
+const (
+	// postureTTL: the score is computed for all tenants at once and reused this long (it reads every agent's
+	// configuration audit from the Wazuh API). An older score is served while a new one is computed.
+	postureTTL = 5 * time.Minute
+	// postureTimeout bounds one computation; it runs detached from the request that started it.
+	postureTimeout = 3 * time.Minute
+)
 
 // postureData is the security score of all tenants. Handlers filter it by the user's tenants before answering:
 // a tenant's score depends only on its own systems, so computing all at once leaks nothing between tenants.
@@ -31,6 +36,8 @@ type postureData struct {
 	at       time.Time
 	tenants  map[string]posture.Tenant
 	coverage map[string]posture.Coverage
+	// partial: a source answered only in part; such a score is shown (marked) but never stored as the day's snapshot
+	partial bool
 }
 
 // deviceOS: systems with these "os" labels are devices polled by extensions, not servers that could run a security
@@ -43,27 +50,66 @@ var securityAlertKinds = map[string]bool{
 }
 
 // wazuhOn reports whether the security module is installed and switched on.
-func (s *Server) wazuhOn(ctx context.Context) bool {
+func (s *Server) wazuhOn(ctx context.Context) (bool, error) {
 	if s.opt.Security == nil || !s.opt.Security.Available() {
-		return false
+		return false, nil
 	}
 	is, err := s.loadIntegrations(ctx)
-	return err == nil && is.Wazuh.Enabled
+	if err != nil {
+		return false, err
+	}
+	return is.Wazuh.Enabled, nil
 }
 
-// posture returns the (cached) security score of all tenants.
+// posture returns the security score of all tenants. A score younger than postureTTL is returned at once; an
+// older one too, while a new one is computed in the background. Without any (or with fresh set) the caller waits
+// for the computation – one at a time, shared by all callers, with its own context: a caller that gives up does
+// not cancel it.
 func (s *Server) posture(ctx context.Context, fresh bool) (*postureData, error) {
 	s.postureMu.Lock()
-	defer s.postureMu.Unlock()
-	if !fresh && s.postureCache != nil && time.Since(s.postureCache.at) < postureTTL {
-		return s.postureCache, nil
+	cached := s.postureCache
+	if !fresh && cached != nil && time.Since(cached.at) < postureTTL {
+		s.postureMu.Unlock()
+		return cached, nil
 	}
+	run := s.postureRun
+	if run == nil {
+		run = make(chan struct{})
+		s.postureRun = run
+		go s.refreshPosture(run)
+	}
+	s.postureMu.Unlock()
+	if !fresh && cached != nil {
+		return cached, nil
+	}
+	select {
+	case <-run:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	s.postureMu.Lock()
+	defer s.postureMu.Unlock()
+	if s.postureErr != nil {
+		return nil, s.postureErr
+	}
+	return s.postureCache, nil
+}
+
+func (s *Server) refreshPosture(done chan struct{}) {
+	ctx, cancel := context.WithTimeout(context.Background(), postureTimeout)
+	defer cancel()
 	d, err := s.computePosture(ctx)
 	if err != nil {
-		return nil, err
+		s.log.Warn("security score not computed", "err", err)
 	}
-	s.postureCache = d
-	return d, nil
+	s.postureMu.Lock()
+	s.postureErr = err
+	if err == nil {
+		s.postureCache = d
+	}
+	s.postureRun = nil
+	s.postureMu.Unlock()
+	close(done)
 }
 
 // computePosture collects the findings of all systems and scores them.
@@ -79,7 +125,10 @@ func (s *Server) computePosture(ctx context.Context) (*postureData, error) {
 	}
 	systems := map[string]*posture.System{} // tenant|lower-case host
 	key := func(tenant, host string) string { return tenant + "|" + strings.ToLower(host) }
-	wazuh := s.wazuhOn(ctx)
+	wazuh, err := s.wazuhOn(ctx)
+	if err != nil {
+		return nil, err
+	}
 	intel := s.opt.ThreatIntel.Status()
 	cov := posture.Coverage{Wazuh: wazuh, KEV: intel.KEVCount > 0, EPSS: intel.EPSSCount > 0, EOL: wazuh && s.lifecycleOn()}
 	hostTenants := map[string][]string{}
@@ -96,7 +145,7 @@ func (s *Server) computePosture(ctx context.Context) (*postureData, error) {
 			return nil, err
 		}
 	}
-	imageHosts, err := s.imageFindings(ctx, systems)
+	imageTenants, err := s.imageFindings(ctx, systems)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +177,7 @@ func (s *Server) computePosture(ctx context.Context) (*postureData, error) {
 		sys := systems[k]
 		byTenant[sys.Tenant] = append(byTenant[sys.Tenant], *sys)
 	}
-	out := &postureData{at: now, tenants: map[string]posture.Tenant{}, coverage: map[string]posture.Coverage{}}
+	out := &postureData{at: now, tenants: map[string]posture.Tenant{}, coverage: map[string]posture.Coverage{}, partial: cov.Partial}
 	w := posture.DefaultWeights()
 	for tenant, list := range byTenant {
 		if tenant == "" {
@@ -136,7 +185,7 @@ func (s *Server) computePosture(ctx context.Context) (*postureData, error) {
 		}
 		t := posture.Aggregate(tenant, list, w)
 		c := cov
-		c.Images = imageHosts[tenant]
+		c.Images = imageTenants[tenant]
 		addLinks(&t)
 		out.tenants[tenant] = t
 		out.coverage[tenant] = c
@@ -146,6 +195,8 @@ func (s *Server) computePosture(ctx context.Context) (*postureData, error) {
 
 // wazuhFindings adds the security module's findings to the systems. Agents are tied to tenants as everywhere
 // (security.Binding); an agent of a tenant without an Ironwatch system of its name becomes a system of its own.
+// Errors of the security module fail the whole computation; only configuration audits that cannot be read for
+// some agents leave a partial score (cov.Partial).
 func (s *Server) wazuhFindings(ctx context.Context, now time.Time, hostTenants map[string][]string, systems map[string]*posture.System, cov *posture.Coverage) error {
 	agents, err := s.opt.Security.Agents(ctx)
 	if err != nil {
@@ -153,7 +204,6 @@ func (s *Server) wazuhFindings(ctx context.Context, now time.Time, hostTenants m
 	}
 	bind := security.Bind(agents, hostTenants)
 	sysOf := map[string]*posture.System{} // agent ID → system
-	var bound []string
 	for _, a := range agents {
 		t := bind.Tenant(a.ID)
 		if t == "" {
@@ -169,114 +219,89 @@ func (s *Server) wazuhFindings(ctx context.Context, now time.Time, hostTenants m
 		if sys.Agent != "" && (sys.AgentStatus == "active" || a.Status != "active") {
 			continue
 		}
-		if old := sys.Agent; old != "" {
-			delete(sysOf, old)
-			bound = slices.DeleteFunc(bound, func(id string) bool { return id == old })
-		}
+		delete(sysOf, sys.Agent)
 		sys.Agent, sys.AgentStatus = a.ID, a.Status
 		sysOf[a.ID] = sys
-		bound = append(bound, a.ID)
+	}
+	bound := make([]string, 0, len(sysOf))
+	var connected []string // agents that ever reported: only they can have audit results
+	for id, sys := range sysOf {
+		bound = append(bound, id)
+		if sys.AgentStatus == "active" || sys.AgentStatus == "disconnected" {
+			connected = append(connected, id)
+		}
 	}
 	sort.Strings(bound)
+	sort.Strings(connected)
 	if len(bound) == 0 {
 		return nil
 	}
-	// per tenant: the indexer lists at most 50 agents per CVE
-	perTenant := map[string][]string{}
-	for _, id := range bound {
-		t := sysOf[id].Tenant
-		perTenant[t] = append(perTenant[t], id)
-	}
-	tenantList := make([]string, 0, len(perTenant))
-	for t := range perTenant {
-		tenantList = append(tenantList, t)
-	}
-	sort.Strings(tenantList)
-	perTenantVulns := func(q security.VulnQuery) ([]security.Vulnerability, error) {
-		var out []security.Vulnerability
-		for _, t := range tenantList {
-			q.AgentIDs = perTenant[t]
-			list, _, err := s.opt.Security.Vulnerabilities(ctx, q)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, list...)
+
+	// the CVEs that count whatever their severity: exploited (KEV) and likely to be (EPSS)
+	var kev, likely []string
+	if cov.KEV || cov.EPSS {
+		all, err := s.opt.Security.CVEs(ctx)
+		if err != nil {
+			return errWazuh{err}
 		}
-		return out, nil
+		if security.CVEsTruncated(all) {
+			cov.Incomplete = true
+		}
+		kev = s.opt.ThreatIntel.Exploited(all)
+		if cov.EPSS {
+			for _, c := range all {
+				if !slices.Contains(kev, c) && s.opt.ThreatIntel.Lookup(c).EPSS >= posture.EPSSThreshold {
+					likely = append(likely, c)
+				}
+			}
+		}
+	}
+	isKEV := map[string]bool{}
+	for _, c := range kev {
+		isKEV[c] = true
 	}
 
 	var (
-		vulns   []security.VulnCounts
-		kev     []security.Vulnerability
-		severe  []security.Vulnerability
-		lc      []lifecycle.Item
-		events  []security.RuleHits
-		sca     []security.SCAResult
-		errs    [5]error
-		scaErr  error
-		kevIDs  []string
-		lcOn    = cov.EOL
-		withKEV = cov.KEV
+		vulns    []security.AgentVuln
+		complete bool
+		lc       []lifecycle.Item
+		events   []security.RuleHits
+		sca      []security.SCAResult
+		errs     [3]error
+		scaErr   error
 	)
-	if withKEV {
-		if kevIDs, err = s.exploitedIDs(ctx); err != nil {
-			return errWazuh{err}
-		}
-	}
 	runAll(
-		func() { vulns, errs[0] = s.opt.Security.VulnSummary(ctx, bound) },
 		func() {
-			if len(kevIDs) > 0 {
-				kev, errs[1] = perTenantVulns(security.VulnQuery{IDs: kevIDs, Limit: 500})
-			}
+			vulns, complete, errs[0] = s.opt.Security.AgentVulns(ctx, bound, []string{"critical", "high"}, append(slices.Clone(kev), likely...))
 		},
 		func() {
-			if cov.EPSS {
-				severe, errs[2] = perTenantVulns(security.VulnQuery{Severities: []string{"critical", "high"}, Limit: 500})
+			if cov.EOL {
+				lc, errs[1] = lifecycle.Evaluate(ctx, s.opt.Security, s.opt.ThreatIntel, bound, now)
 			}
 		},
-		func() {
-			if lcOn {
-				lc, errs[3] = lifecycle.Evaluate(ctx, s.opt.Security, s.opt.ThreatIntel, bound, now)
-			}
-		},
-		func() { events, errs[4] = s.opt.Security.Recent(ctx, 12, now.Add(-24*time.Hour)) },
-		func() { sca, scaErr = s.opt.Security.SCA(ctx, bound) },
+		func() { events, errs[2] = s.opt.Security.Recent(ctx, 12, now.Add(-24*time.Hour)) },
+		func() { sca, scaErr = s.opt.Security.SCA(ctx, connected) },
 	)
 	for _, e := range errs {
 		if e != nil {
 			return errWazuh{e}
 		}
 	}
+	if !complete {
+		cov.Incomplete = true
+	}
+	cov.SCA = true
 	if scaErr != nil {
 		s.log.Warn("configuration audit results", "err", scaErr)
-	} else {
-		cov.SCA = true
+		cov.Partial = true
+		if sca == nil {
+			cov.SCA = false
+		}
 	}
 
 	for _, v := range vulns {
 		if sys := sysOf[v.AgentID]; sys != nil {
-			sys.Critical += v.Counts["critical"]
-			sys.High += v.Counts["high"]
-		}
-	}
-	isKEV := map[string]bool{}
-	for _, v := range kev {
-		isKEV[v.ID] = true
-		for _, a := range v.AgentIDs {
-			if sys := sysOf[a]; sys != nil && !slices.Contains(sys.Exploited, v.ID) {
-				sys.Exploited = append(sys.Exploited, v.ID)
-			}
-		}
-	}
-	for _, v := range severe {
-		if isKEV[v.ID] || s.opt.ThreatIntel.Lookup(v.ID).EPSS < posture.EPSSThreshold {
-			continue
-		}
-		for _, a := range v.AgentIDs {
-			if sys := sysOf[a]; sys != nil && !slices.Contains(sys.Likely, v.ID) {
-				sys.Likely = append(sys.Likely, v.ID)
-			}
+			sys.Classify(v.CVE, v.Severity, isKEV[v.CVE], s.opt.ThreatIntel.Lookup(v.CVE).EPSS)
 		}
 	}
 	for _, it := range lc {
@@ -316,8 +341,8 @@ func (s *Server) wazuhFindings(ctx context.Context, now time.Time, hostTenants m
 	return nil
 }
 
-// imageFindings adds exploited and critical vulnerabilities of images used by running containers. It returns the
-// tenants with at least one system that scans its images.
+// imageFindings adds exploited and critical vulnerabilities of images used by running containers (all of them:
+// the database query has no limit). It returns the tenants with at least one system that scans its images.
 func (s *Server) imageFindings(ctx context.Context, systems map[string]*posture.System) (map[string]bool, error) {
 	statuses, err := s.opt.Store.ImageHostStatuses(ctx)
 	if err != nil {
@@ -340,35 +365,19 @@ func (s *Server) imageFindings(ctx context.Context, systems map[string]*posture.
 		}
 		kev = s.opt.ThreatIntel.Exploited(all)
 	}
-	add := func(f store.ImageFinding, exploited bool) {
-		sys := systems[f.Image.Tenant+"|"+strings.ToLower(f.Image.Host)]
-		if sys == nil {
-			return
-		}
-		list := &sys.ImageCritical
-		if exploited {
-			list = &sys.ImageExploited
-		}
-		if !slices.Contains(*list, f.CVE) {
-			*list = append(*list, f.CVE)
-		}
-	}
-	if len(kev) > 0 {
-		list, _, err := s.opt.Store.ImageFindings(ctx, store.ImageFindingQuery{CVEs: kev, RunningOnly: true, BySeverity: true, Limit: 20000})
-		if err != nil {
-			return nil, err
-		}
-		for _, f := range list {
-			add(f, true)
-		}
-	}
-	list, _, err := s.opt.Store.ImageFindings(ctx, store.ImageFindingQuery{Severities: []string{"critical"}, RunningOnly: true, BySeverity: true, Limit: 20000})
+	list, err := s.opt.Store.RunningImageCVEs(ctx, []string{"critical"}, kev)
 	if err != nil {
 		return nil, err
 	}
 	for _, f := range list {
-		if !slices.Contains(kev, f.CVE) {
-			add(f, false)
+		sys := systems[f.Tenant+"|"+strings.ToLower(f.Host)]
+		if sys == nil {
+			continue
+		}
+		if slices.Contains(kev, f.CVE) {
+			sys.ImageExploited = append(sys.ImageExploited, f.CVE)
+		} else {
+			sys.ImageCritical = append(sys.ImageCritical, f.CVE)
 		}
 	}
 	return scanning, nil
@@ -379,15 +388,17 @@ func addLinks(t *posture.Tenant) {
 	for i := range t.Systems {
 		r := &t.Systems[i]
 		for j := range r.Deductions {
-			r.Deductions[j].Link = deductionLink(r.Deductions[j].Category, r.Host, r.HostID)
+			r.Deductions[j].Link = deductionLink(r.Deductions[j].Category, t.Tenant, r.Host, r.HostID)
 		}
 	}
 	for j := range t.Deductions {
-		t.Deductions[j].Link = deductionLink(t.Deductions[j].Category, "", 0)
+		t.Deductions[j].Link = deductionLink(t.Deductions[j].Category, t.Tenant, "", 0)
 	}
 }
 
-func deductionLink(cat, host string, hostID int64) string {
+// deductionLink returns the UI route listing a deduction's findings. Host names repeat across tenants, so lists
+// filtered by system name also carry the tenant.
+func deductionLink(cat, tenant, host string, hostID int64) string {
 	hostPage := ""
 	if hostID > 0 {
 		hostPage = "/hosts/" + strconv.FormatInt(hostID, 10)
@@ -400,7 +411,7 @@ func deductionLink(cat, host string, hostID int64) string {
 		if strings.Contains(base, "?") {
 			sep = "&"
 		}
-		return base + sep + "host=" + url.QueryEscape(host)
+		return base + sep + "tenant=" + url.QueryEscape(tenant) + "&host=" + url.QueryEscape(host)
 	}
 	switch cat {
 	case posture.CatNoAgent:
@@ -429,9 +440,12 @@ func (s *Server) postureFor(w http.ResponseWriter, r *http.Request) (*postureDat
 	d, err := s.posture(r.Context(), false)
 	if err != nil {
 		var we errWazuh
-		if errors.As(err, &we) {
+		switch {
+		case errors.As(err, &we):
 			s.securityFailed(w, err)
-		} else {
+		case r.Context().Err() != nil:
+			// the client went away
+		default:
 			s.internalError(w, err)
 		}
 		return nil, nil, "", false
@@ -492,7 +506,8 @@ func (s *Server) securityScore(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// GET /api/v1/security/score/history?tenant=&host=&days=90 – daily snapshots of a tenant's (or a system's) score.
+// GET /api/v1/security/score/history?tenant=&host=&days=90 – daily snapshots (UTC days) of a tenant's (or a
+// system's) score; days is clamped to the retention.
 func (s *Server) securityScoreHistory(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	tenant := strings.TrimSpace(q.Get("tenant"))
@@ -501,8 +516,8 @@ func (s *Server) securityScoreHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	days := 90
-	if n, err := strconv.Atoi(q.Get("days")); err == nil && n > 0 && n <= snapshotDays {
-		days = n
+	if n, err := strconv.Atoi(q.Get("days")); err == nil && n > 0 {
+		days = min(n, snapshotDays)
 	}
 	since := time.Now().UTC().AddDate(0, 0, -days+1)
 	list, err := s.opt.Store.ScoreHistory(r.Context(), tenant, strings.TrimSpace(q.Get("host")), since)
@@ -535,7 +550,11 @@ func (s *Server) securityCompliance(w http.ResponseWriter, r *http.Request) {
 // snapshotDays: snapshots are kept two years.
 const snapshotDays = 730
 
-// SnapshotScores stores today's score of every tenant and system unless it is already stored.
+// errPartialScore: the day's snapshot waits for a score computed from complete data.
+var errPartialScore = errors.New("security score computed from partial data; snapshot postponed")
+
+// SnapshotScores stores today's (UTC) score of every tenant and system unless it is already stored. A score
+// computed from partial data is not stored: RunScoreSnapshots tries again an hour later.
 func (s *Server) SnapshotScores(ctx context.Context, now time.Time) error {
 	day := now.UTC()
 	if ok, err := s.opt.Store.HasScoreSnapshots(ctx, day); err != nil || ok {
@@ -544,6 +563,9 @@ func (s *Server) SnapshotScores(ctx context.Context, now time.Time) error {
 	d, err := s.posture(ctx, true)
 	if err != nil {
 		return err
+	}
+	if d.partial {
+		return errPartialScore
 	}
 	var snaps []store.ScoreSnapshot
 	for _, t := range d.tenants {
@@ -556,7 +578,7 @@ func (s *Server) SnapshotScores(ctx context.Context, now time.Time) error {
 		}
 	}
 	if err := s.opt.Store.SaveScoreSnapshots(ctx, day, snaps); err != nil {
-		return err
+		return fmt.Errorf("save score snapshots: %w", err)
 	}
 	_, err = s.opt.Store.PurgeScoreSnapshots(ctx, day.AddDate(0, 0, -snapshotDays))
 	return err
@@ -571,7 +593,7 @@ func points(ds []posture.Deduction) map[string]float64 {
 }
 
 // RunScoreSnapshots takes the daily snapshot a few minutes after the start (once Wazuh answers) and then checks
-// every hour whether the day's snapshot is still missing.
+// every hour whether the day's snapshot is still missing (also after a failed or partial computation).
 func (s *Server) RunScoreSnapshots(ctx context.Context) {
 	timer := time.NewTimer(5 * time.Minute)
 	defer timer.Stop()
@@ -582,7 +604,7 @@ func (s *Server) RunScoreSnapshots(ctx context.Context) {
 		case <-timer.C:
 		}
 		if err := s.SnapshotScores(ctx, time.Now()); err != nil && ctx.Err() == nil {
-			s.log.Warn("security score snapshot failed", "err", err)
+			s.log.Warn("security score snapshot not taken", "err", err)
 		}
 		timer.Reset(time.Hour)
 	}

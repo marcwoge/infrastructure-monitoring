@@ -128,8 +128,9 @@ func TestSCA(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err := c.SCA(context.Background(), []string{"001", "002", "../x"})
-	if err != nil {
-		t.Fatal(err)
+	// failed agents make the result partial: reported, while the others' results are kept
+	if err == nil || !strings.Contains(err.Error(), "2 of 3 agents") {
+		t.Errorf("error: %v", err)
 	}
 	if len(res) != 1 || res[0].AgentID != "001" || res[0].Score != 66 || res[0].Fail != 60 || res[0].EndScan.IsZero() {
 		t.Fatalf("results: %+v", res)

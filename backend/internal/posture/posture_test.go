@@ -27,6 +27,63 @@ func find(ds []Deduction, cat string) (Deduction, bool) {
 	return Deduction{}, false
 }
 
+func sumPoints(ds []Deduction) float64 {
+	n := 0
+	for _, d := range ds {
+		n += int(math.Round(d.Points * 10))
+	}
+	return float64(n) / 10
+}
+
+func TestClassify(t *testing.T) {
+	var s System
+	s.Classify("CVE-K", "medium", true, 0.5) // exploited, whatever else
+	s.Classify("CVE-E", "low", false, 0.2)   // likely exploited, also with a low CVSS
+	s.Classify("CVE-C", "critical", false, 0.01)
+	s.Classify("CVE-C", "critical", false, 0.01) // counted once
+	s.Classify("CVE-H", "high", false, 0)
+	s.Classify("CVE-M", "medium", false, 0) // ignored
+	if !reflect.DeepEqual(s.Exploited, []string{"CVE-K"}) || !reflect.DeepEqual(s.Likely, []string{"CVE-E"}) ||
+		!reflect.DeepEqual(s.Critical, []string{"CVE-C"}) || !reflect.DeepEqual(s.High, []string{"CVE-H"}) {
+		t.Errorf("classified: %+v", s)
+	}
+}
+
+func TestLinesAddUp(t *testing.T) {
+	// fractional raw points (configuration audit) and an overflowing system: the lines still add up exactly
+	for _, s := range []System{
+		{Host: "a", Agent: "1", AgentStatus: "active", Wazuh: true, High: cves(3), SCA: []SCAPolicy{{Name: "x", Pass: 2, Fail: 1, Score: 67}, {Name: "y", Pass: 1, Fail: 2, Score: 33}}},
+		{Host: "b", Agent: "1", AgentStatus: "active", Wazuh: true, Exploited: cves(5), Critical: cves(10), OSEOL: []string{"x"}, ImageExploited: cves(3), Likely: cves(1)},
+	} {
+		r := Score(s, DefaultWeights())
+		if got := sumPoints(r.Deductions); got != float64(100-r.Score) {
+			t.Errorf("%s: lines %v, score %d", s.Host, got, r.Score)
+		}
+	}
+}
+
+func TestSmallSharesKept(t *testing.T) {
+	// one high CVE among 21 systems is a share of 0.05 points: it rounds to 0 but must still be listed
+	var systems []System
+	for i := range 21 {
+		systems = append(systems, System{Tenant: "t", Host: fmt.Sprintf("h%02d", i), Agent: fmt.Sprint(i), AgentStatus: "active", Wazuh: true})
+	}
+	systems[0].High = []string{"CVE-1"}
+	tn := Aggregate("t", systems, DefaultWeights())
+	if d, ok := find(tn.Deductions, CatHigh); !ok || d.Count != 1 {
+		t.Fatalf("high finding dropped: %+v", tn.Deductions)
+	}
+	fws, err := Compliance(tn, Coverage{Wazuh: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range fws[0].Controls {
+		if c.ID == "7" && c.Status != StatusFindings {
+			t.Errorf("CIS 7 with a high vulnerability: %s", c.Status)
+		}
+	}
+}
+
 func TestScoreClean(t *testing.T) {
 	r := Score(System{Host: "web1", Agent: "001", AgentStatus: "active", Wazuh: true}, DefaultWeights())
 	if r.Score != 100 || len(r.Deductions) != 0 {
@@ -39,8 +96,8 @@ func TestScoreDeductions(t *testing.T) {
 	s := System{
 		Host: "web1", Agent: "001", AgentStatus: "active", Wazuh: true,
 		Exploited:   []string{"CVE-2026-0002", "CVE-2026-0001"},                // 2 × 15 = 30
-		Critical:    3,                                                         // 3 × 4 = 12
-		High:        25,                                                        // 25 × 1 = 25 → cap 10
+		Critical:    cves(3),                                                   // 3 × 4 = 12
+		High:        cves(25),                                                  // 25 × 1 = 25 → cap 10
 		SoftwareEOL: []string{"Python 3.8"},                                    // 5
 		SCA:         []SCAPolicy{{Name: "CIS", Pass: 70, Fail: 30, Score: 70}}, // 30 × 0.3 = 9
 	}
@@ -105,7 +162,7 @@ func TestScoreAgents(t *testing.T) {
 }
 
 func TestScoreFloor(t *testing.T) {
-	s := System{Host: "bad", Agent: "1", AgentStatus: "active", Wazuh: true, Exploited: cves(5), Critical: 10, High: 50,
+	s := System{Host: "bad", Agent: "1", AgentStatus: "active", Wazuh: true, Exploited: cves(5), Critical: cves(10), High: cves(50),
 		OSEOL: []string{"Debian 10"}, SoftwareEOL: cves(3), ImageExploited: cves(3), EventsCritical: []string{"x", "y"}}
 	r := Score(s, DefaultWeights())
 	if r.Score != 0 {
@@ -127,12 +184,16 @@ func TestAggregate(t *testing.T) {
 	if tn.Systems[0].Host != "app1" || tn.Systems[2].Host != "db1" {
 		t.Errorf("systems must be ordered by score: %v, %v, %v", tn.Systems[0].Host, tn.Systems[1].Host, tn.Systems[2].Host)
 	}
-	// each category's share: its points over all systems / number of systems
-	if d, _ := find(tn.Deductions, CatNoAgent); d.Points != 8.3 || d.Count != 1 {
+	// each category's share: its points over all systems / number of systems (25/3 and 15/3), apportioned in
+	// tenths to add up to exactly 100 - 87 = 13
+	if d, _ := find(tn.Deductions, CatNoAgent); d.Points != 8.1 || d.Count != 1 {
 		t.Errorf("no agent share: %+v", d)
 	}
-	if d, _ := find(tn.Deductions, CatExploited); d.Points != 5 || d.Count != 1 {
+	if d, _ := find(tn.Deductions, CatExploited); d.Points != 4.9 || d.Count != 1 {
 		t.Errorf("exploited share: %+v", d)
+	}
+	if sum := sumPoints(tn.Deductions); sum != 13 {
+		t.Errorf("shares add up to %v, want 13", sum)
 	}
 	if e := Aggregate("empty", nil, w); e.Score != nil || len(e.Deductions) != 0 {
 		t.Errorf("tenant without systems: %+v", e)
@@ -141,7 +202,7 @@ func TestAggregate(t *testing.T) {
 
 func TestAggregateScalesOverflow(t *testing.T) {
 	// a system with more than 100 points of deductions counts them scaled down to 100: the shares still add up
-	bad := System{Tenant: "t", Host: "bad", Agent: "1", AgentStatus: "active", Wazuh: true, Exploited: cves(5), Critical: 10,
+	bad := System{Tenant: "t", Host: "bad", Agent: "1", AgentStatus: "active", Wazuh: true, Exploited: cves(5), Critical: cves(10),
 		OSEOL: []string{"x"}, ImageExploited: cves(3)} // 45+20+20+30 = 115
 	tn := Aggregate("t", []System{bad}, DefaultWeights())
 	sum := 0.0
@@ -194,6 +255,7 @@ func TestCompliance(t *testing.T) {
 	}
 	for ctl, want := range map[string]string{
 		"cis-v8/1":                StatusOK,         // the only system has an active agent
+		"cis-v8/2":                StatusPartial,    // software inventory yes, end of support and images no data
 		"cis-v8/3":                StatusNotCovered, // no Ironwatch data
 		"cis-v8/4":                StatusOK,         // configuration audit passed
 		"cis-v8/7":                StatusFindings,   // exploited vulnerability
@@ -204,6 +266,28 @@ func TestCompliance(t *testing.T) {
 	} {
 		if status[ctl] != want {
 			t.Errorf("%s: %q, want %q", ctl, status[ctl], want)
+		}
+	}
+	// a tenant without an active agent: the security module runs, but nothing is known about this tenant
+	fws, _ = Compliance(Aggregate("acme", []System{{Tenant: "acme", Host: "web1", Wazuh: true}}, w), Coverage{Wazuh: true, SCA: true, KEV: true, EOL: true})
+	for _, f := range fws {
+		for _, c := range f.Controls {
+			for _, s := range c.Signals {
+				switch s.ID {
+				case "software", "lifecycle", "vulnerabilities", "exploited", "config_audit", "security_events":
+					if s.Status != StatusNoData {
+						t.Errorf("%s %s: %s is %s without an agent", f.ID, c.ID, s.ID, s.Status)
+					}
+				case "security_agents":
+					if s.Status != StatusFindings {
+						t.Errorf("%s %s: missing agent not reported", f.ID, c.ID)
+					}
+				}
+			}
+			// alert handling (CIS 17) relies on Ironwatch's own alerts only
+			if c.Status == StatusOK && c.ID != "17" {
+				t.Errorf("%s %s: OK without data", f.ID, c.ID)
+			}
 		}
 	}
 	// without the security module nothing that depends on it may look fine

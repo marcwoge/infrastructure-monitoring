@@ -149,6 +149,8 @@ type Server struct {
 	// postureMu guards the cached security score of all tenants (see posture_handlers.go)
 	postureMu    sync.Mutex
 	postureCache *postureData
+	postureErr   error         // of the last computation
+	postureRun   chan struct{} // closed when the running computation ends (nil = none running)
 }
 
 type requestKey struct {

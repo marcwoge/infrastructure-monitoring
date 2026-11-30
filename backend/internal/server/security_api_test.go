@@ -132,6 +132,17 @@ func (f *fakeSecurity) SCA(_ context.Context, ids []string) ([]security.SCAResul
 	}
 	return slices.DeleteFunc(all, func(p security.SCAResult) bool { return !in(ids, p.AgentID) }), nil
 }
+func (f *fakeSecurity) AgentVulns(_ context.Context, ids, sevs, cves []string) ([]security.AgentVuln, bool, error) {
+	f.seen(ids)
+	all := []security.AgentVuln{
+		{AgentID: "001", CVE: "CVE-1", Severity: "critical"}, {AgentID: "001", CVE: "CVE-3", Severity: "critical"},
+		{AgentID: "002", CVE: "CVE-1", Severity: "critical"}, {AgentID: "002", CVE: "CVE-4", Severity: "high"},
+		{AgentID: "004", CVE: "CVE-1", Severity: "critical"}, {AgentID: "004", CVE: "CVE-5", Severity: "low"},
+	}
+	return slices.DeleteFunc(all, func(v security.AgentVuln) bool {
+		return !slices.Contains(ids, v.AgentID) || !(slices.Contains(sevs, v.Severity) || slices.Contains(cves, v.CVE))
+	}), true, nil
+}
 func (f *fakeSecurity) CVEs(context.Context) ([]string, error) {
 	return []string{"CVE-1", "CVE-2"}, nil
 }

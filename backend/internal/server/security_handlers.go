@@ -32,6 +32,7 @@ type SecuritySource interface {
 	Packages(ctx context.Context, agentIDs, prefixes, names []string) ([]security.Package, error)
 	Recent(ctx context.Context, minLevel int, since time.Time) ([]security.RuleHits, error)
 	SCA(ctx context.Context, agentIDs []string) ([]security.SCAResult, error)
+	AgentVulns(ctx context.Context, agentIDs, severities, ids []string) ([]security.AgentVuln, bool, error)
 }
 
 // exploitedIDs returns the CVEs present in the systems that are in the KEV catalogue (nil without threat intel).
@@ -411,6 +412,10 @@ func (s *Server) securityVulnerabilities(w http.ResponseWriter, r *http.Request)
 	vq := security.VulnQuery{AgentIDs: sc.agents, Text: q.Get("q"), Limit: 200}
 	if host := strings.TrimSpace(q.Get("host")); host != "" {
 		vq.AgentIDs = sc.hostAgents(host)
+		// the same host name can exist in several tenants: with a tenant only its system
+		if t := strings.TrimSpace(q.Get("tenant")); t != "" {
+			vq.AgentIDs = sc.bind.IDs(func(x string) bool { return x == t && sc.allow(x) }, host)
+		}
 	}
 	for _, sev := range strings.Split(q.Get("severity"), ",") {
 		if sev = strings.ToLower(strings.TrimSpace(sev)); sev != "" {

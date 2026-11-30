@@ -20,12 +20,12 @@ import (
 const (
 	CatNoAgent        = "no_agent"         // a server without security agent: nothing known about it
 	CatAgentInactive  = "agent_inactive"   // the security agent does not report: findings may be outdated
-	CatExploited      = "exploited"        // vulnerabilities exploited in the wild (CISA KEV)
-	CatCritical       = "critical"         // critical vulnerability findings
-	CatHigh           = "high"             // high vulnerability findings
-	CatLikely         = "likely_exploited" // critical/high CVEs with a high exploit probability (EPSS), not in KEV
+	CatExploited      = "exploited"        // CVEs exploited in the wild (CISA KEV)
+	CatLikely         = "likely_exploited" // CVEs with a high exploit probability (EPSS), not in KEV
+	CatCritical       = "critical"         // other critical CVEs
+	CatHigh           = "high"             // other high CVEs
 	CatImageExploited = "image_exploited"  // exploited CVEs in images of running containers
-	CatImageCritical  = "image_critical"   // critical CVEs in images of running containers
+	CatImageCritical  = "image_critical"   // other critical CVEs in images of running containers
 	CatOSEOL          = "os_eol"           // the operating system is out of vendor support
 	CatSoftwareEOL    = "software_eol"     // tracked software releases out of vendor support
 	CatEOLSoon        = "eol_soon"         // support ends within the warning period
@@ -54,9 +54,9 @@ func DefaultWeights() Weights {
 		CatNoAgent:        {Per: 25, Cap: 25},
 		CatAgentInactive:  {Per: 10, Cap: 10},
 		CatExploited:      {Per: 15, Cap: 45},
+		CatLikely:         {Per: 3, Cap: 15},
 		CatCritical:       {Per: 4, Cap: 20},
 		CatHigh:           {Per: 1, Cap: 10},
-		CatLikely:         {Per: 3, Cap: 15},
 		CatImageExploited: {Per: 10, Cap: 30},
 		CatImageCritical:  {Per: 2, Cap: 10},
 		CatOSEOL:          {Per: 20, Cap: 20},
@@ -70,7 +70,7 @@ func DefaultWeights() Weights {
 }
 
 // Order is the display order of categories with equal points.
-var Order = []string{CatNoAgent, CatAgentInactive, CatExploited, CatImageExploited, CatCritical, CatImageCritical, CatLikely, CatHigh,
+var Order = []string{CatNoAgent, CatAgentInactive, CatExploited, CatImageExploited, CatLikely, CatCritical, CatImageCritical, CatHigh,
 	CatOSEOL, CatSoftwareEOL, CatEOLSoon, CatConfig, CatEventsCritical, CatEventsHigh, CatAlerts}
 
 // SCAPolicy is the result of one configuration audit policy on a system.
@@ -101,10 +101,13 @@ type System struct {
 	// Wazuh is true when the security module runs: only then is a missing agent a finding.
 	Wazuh bool `json:"-"`
 
-	Exploited      []string    `json:"-"`
-	Critical       int         `json:"-"` // findings (CVE and package), as Wazuh counts them
-	High           int         `json:"-"`
-	Likely         []string    `json:"-"`
+	// Vulnerabilities of the system's packages as distinct CVE IDs. Each CVE belongs to one category only – the
+	// first that applies of exploited, likely exploited, critical, high (see Classify).
+	Exploited []string `json:"-"`
+	Likely    []string `json:"-"`
+	Critical  []string `json:"-"`
+	High      []string `json:"-"`
+	// Vulnerabilities of images used by running containers: exploited, or else critical.
 	ImageExploited []string    `json:"-"`
 	ImageCritical  []string    `json:"-"`
 	OSEOL          []string    `json:"-"`
@@ -116,14 +119,39 @@ type System struct {
 	Alerts         []Alert     `json:"-"`
 }
 
+// Classify sorts a CVE into the system's first category that applies: exploited (kev), likely exploited
+// (EPSS at least EPSSThreshold), critical, high; other CVEs are ignored. Each CVE is counted once.
+func (s *System) Classify(cve, severity string, kev bool, epss float64) {
+	var list *[]string
+	switch {
+	case kev:
+		list = &s.Exploited
+	case epss >= EPSSThreshold:
+		list = &s.Likely
+	case severity == "critical":
+		list = &s.Critical
+	case severity == "high":
+		list = &s.High
+	default:
+		return
+	}
+	for _, c := range *list {
+		if c == cve {
+			return
+		}
+	}
+	*list = append(*list, cve)
+}
+
 // Deduction is what one category takes off a score.
 type Deduction struct {
-	Category string   `json:"category"`
-	Points   float64  `json:"points"`          // rounded to one decimal
-	Count    int      `json:"count"`           // number of findings (systems for tenant totals of no_agent/agent_inactive)
-	Capped   bool     `json:"capped"`          // the category reached its cap
-	Items    []string `json:"items,omitempty"` // up to MaxItems examples
-	Link     string   `json:"link,omitempty"`  // where the findings are listed in the web UI (set by the API)
+	Category string `json:"category"`
+	// Points in tenths: the points of all deductions of a score add up to exactly 100 minus the score (apportion).
+	Points float64  `json:"points"`
+	Count  int      `json:"count"`           // number of findings (systems for tenant totals of no_agent/agent_inactive)
+	Capped bool     `json:"capped"`          // the category reached its cap
+	Items  []string `json:"items,omitempty"` // up to MaxItems examples
+	Link   string   `json:"link,omitempty"`  // where the findings are listed in the web UI (set by the API)
 }
 
 // MaxItems is the number of examples a deduction lists.
@@ -134,45 +162,43 @@ type Result struct {
 	System
 	Score      int         `json:"score"`
 	Deductions []Deduction `json:"deductions"`
-	raw        float64     // sum of the deductions (may exceed 100)
+	raw        float64     // sum of the deductions before apportioning (may exceed 100)
+	rawPoints  map[string]float64
 }
 
 // Score computes the score of one system.
 func Score(s System, w Weights) Result {
 	var ds []Deduction
-	add := func(cat string, count int, items []string) {
+	var raw []float64
+	add := func(cat string, count int, points float64, items []string) {
 		if count <= 0 {
 			return
 		}
 		wt := w[cat]
-		p := wt.Per * float64(count)
-		d := Deduction{Category: cat, Count: count}
-		if wt.Cap > 0 && p >= wt.Cap {
-			p, d.Capped = wt.Cap, true
+		d := Deduction{Category: cat, Count: count, Items: examples(items)}
+		if wt.Cap > 0 && points >= wt.Cap {
+			points, d.Capped = wt.Cap, true
 		}
-		if p <= 0 {
-			return
-		}
-		d.Points = p
-		d.Items = examples(items)
 		ds = append(ds, d)
+		raw = append(raw, math.Max(0, points))
 	}
+	per := func(cat string, items []string) { add(cat, len(items), w[cat].Per*float64(len(items)), items) }
 	if s.Agent == "" {
 		if s.Wazuh {
-			add(CatNoAgent, 1, nil)
+			add(CatNoAgent, 1, w[CatNoAgent].Per, nil)
 		}
 	} else if s.AgentStatus != "" && s.AgentStatus != "active" {
-		add(CatAgentInactive, 1, []string{s.AgentStatus})
+		add(CatAgentInactive, 1, w[CatAgentInactive].Per, []string{s.AgentStatus})
 	}
-	add(CatExploited, len(s.Exploited), s.Exploited)
-	add(CatCritical, s.Critical, nil)
-	add(CatHigh, s.High, nil)
-	add(CatLikely, len(s.Likely), s.Likely)
-	add(CatImageExploited, len(s.ImageExploited), s.ImageExploited)
-	add(CatImageCritical, len(s.ImageCritical), s.ImageCritical)
-	add(CatOSEOL, len(s.OSEOL), s.OSEOL)
-	add(CatSoftwareEOL, len(s.SoftwareEOL), s.SoftwareEOL)
-	add(CatEOLSoon, len(s.EOLSoon), s.EOLSoon)
+	per(CatExploited, s.Exploited)
+	per(CatLikely, s.Likely)
+	per(CatCritical, s.Critical)
+	per(CatHigh, s.High)
+	per(CatImageExploited, s.ImageExploited)
+	per(CatImageCritical, s.ImageCritical)
+	per(CatOSEOL, s.OSEOL)
+	per(CatSoftwareEOL, s.SoftwareEOL)
+	per(CatEOLSoon, s.EOLSoon)
 	if len(s.SCA) > 0 {
 		sum, failed := 0, 0
 		names := make([]string, 0, len(s.SCA))
@@ -183,33 +209,62 @@ func Score(s System, w Weights) Result {
 		}
 		// points per percentage point below 100, of the average over the policies
 		gap := 100 - float64(sum)/float64(len(s.SCA))
-		wt := w[CatConfig]
-		if p := wt.Per * gap; p > 0 && failed > 0 {
-			d := Deduction{Category: CatConfig, Count: failed, Points: p, Items: examples(names)}
-			if wt.Cap > 0 && p >= wt.Cap {
-				d.Points, d.Capped = wt.Cap, true
-			}
-			ds = append(ds, d)
-		}
+		add(CatConfig, failed, w[CatConfig].Per*gap, names)
 	}
-	add(CatEventsCritical, len(s.EventsCritical), s.EventsCritical)
-	add(CatEventsHigh, len(s.EventsHigh), s.EventsHigh)
+	per(CatEventsCritical, s.EventsCritical)
+	per(CatEventsHigh, s.EventsHigh)
 	alerts := make([]string, 0, len(s.Alerts))
 	for _, a := range s.Alerts {
 		alerts = append(alerts, a.Subject)
 	}
-	add(CatAlerts, len(s.Alerts), alerts)
+	per(CatAlerts, alerts)
 
-	raw := 0.0
-	for i := range ds {
-		raw += ds[i].Points
-		ds[i].Points = round1(ds[i].Points)
+	total := 0.0
+	rawPoints := map[string]float64{}
+	for i, p := range raw {
+		total += p
+		rawPoints[ds[i].Category] = p
 	}
+	score := int(math.Round(math.Max(0, 100-total)))
+	apportion(ds, raw, float64(100-score))
 	sortDeductions(ds)
 	if ds == nil {
 		ds = []Deduction{}
 	}
-	return Result{System: s, Score: int(math.Round(math.Max(0, 100-raw))), Deductions: ds, raw: raw}
+	return Result{System: s, Score: score, Deductions: ds, raw: total, rawPoints: rawPoints}
+}
+
+// apportion sets the deductions' points so that they add up to exactly target, in tenths of a point and in
+// proportion to their raw points; the tenths left over by rounding down go to the largest remainders (ties: the
+// earlier deduction). Raw points above 100 are thereby scaled down to the 100 points a score can lose.
+func apportion(ds []Deduction, raw []float64, target float64) {
+	total := 0.0
+	for _, r := range raw {
+		total += r
+	}
+	tenths := int(math.Round(target * 10))
+	units := make([]int, len(ds))
+	if total > 0 && tenths > 0 {
+		rem := make([]float64, len(ds))
+		left := tenths
+		for i, r := range raw {
+			exact := r / total * float64(tenths)
+			units[i] = int(math.Floor(exact))
+			rem[i] = exact - float64(units[i])
+			left -= units[i]
+		}
+		idx := make([]int, len(ds))
+		for i := range idx {
+			idx[i] = i
+		}
+		sort.SliceStable(idx, func(a, b int) bool { return rem[idx[a]] > rem[idx[b]] })
+		for k := 0; k < left && k < len(idx); k++ {
+			units[idx[k]]++
+		}
+	}
+	for i := range ds {
+		ds[i].Points = float64(units[i]) / 10
+	}
 }
 
 func examples(items []string) []string {
@@ -223,8 +278,6 @@ func examples(items []string) []string {
 	}
 	return out
 }
-
-func round1(f float64) float64 { return math.Round(f*10) / 10 }
 
 func rank(cat string) int {
 	for i, c := range Order {
@@ -246,7 +299,8 @@ func sortDeductions(ds []Deduction) {
 
 // Tenant is the score of a tenant: the mean of its systems' scores. Deductions are the categories' shares of it:
 // the points a category takes off all systems divided by the number of systems (a system whose deductions exceed
-// 100 points counts them scaled down to 100), so 100 minus their sum is the score.
+// 100 points counts them scaled down to 100), apportioned so that 100 minus their sum is exactly the score. Every
+// category with findings is listed, even when its share rounds to 0.
 type Tenant struct {
 	Tenant     string      `json:"tenant"`
 	Score      *int        `json:"score"` // nil without systems
@@ -258,6 +312,7 @@ type Tenant struct {
 func Aggregate(tenant string, systems []System, w Weights) Tenant {
 	t := Tenant{Tenant: tenant, Systems: make([]Result, 0, len(systems)), Deductions: []Deduction{}}
 	byCat := map[string]*Deduction{}
+	share := map[string]float64{}
 	sum := 0.0
 	for _, s := range systems {
 		r := Score(s, w)
@@ -273,7 +328,7 @@ func Aggregate(tenant string, systems []System, w Weights) Tenant {
 				a = &Deduction{Category: d.Category}
 				byCat[d.Category] = a
 			}
-			a.Points += d.Points * scale
+			share[d.Category] += r.rawPoints[d.Category] * scale
 			switch d.Category {
 			case CatNoAgent, CatAgentInactive:
 				a.Count++ // systems
@@ -292,12 +347,14 @@ func Aggregate(tenant string, systems []System, w Weights) Tenant {
 	if n := len(systems); n > 0 {
 		score := int(math.Round(sum / float64(n)))
 		t.Score = &score
-		for _, d := range byCat {
-			d.Points = round1(d.Points / float64(n))
-			if d.Points > 0 {
+		var raw []float64
+		for _, cat := range Order {
+			if d := byCat[cat]; d != nil && d.Count > 0 {
 				t.Deductions = append(t.Deductions, *d)
+				raw = append(raw, share[cat]/float64(n))
 			}
 		}
+		apportion(t.Deductions, raw, float64(100-score))
 		sortDeductions(t.Deductions)
 	}
 	return t

@@ -23,6 +23,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -780,7 +781,7 @@ func (c *Client) Vulnerabilities(ctx context.Context, q VulnQuery) ([]Vulnerabil
 
 // CVEs lists all CVE ids present in the monitored systems (for threat intelligence).
 func (c *Client) CVEs(ctx context.Context) ([]string, error) {
-	body := map[string]any{"size": 0, "aggs": map[string]any{"c": map[string]any{"terms": map[string]any{"field": "vulnerability.id", "size": 65000}}}}
+	body := map[string]any{"size": 0, "aggs": map[string]any{"c": map[string]any{"terms": map[string]any{"field": "vulnerability.id", "size": maxCVEs}}}}
 	var res struct {
 		Aggregations struct {
 			C struct {
@@ -798,6 +799,92 @@ func (c *Client) CVEs(ctx context.Context) ([]string, error) {
 		out = append(out, b.Key)
 	}
 	return out, nil
+}
+
+// AgentVuln is one CVE on one agent with its severity (lower case, "pending" when Wazuh has none).
+type AgentVuln struct {
+	AgentID  string
+	CVE      string
+	Severity string
+}
+
+// maxCVEs is the size of the CVEs aggregation: a result of this length may be cut off.
+const maxCVEs = 65000
+
+// CVEsTruncated reports whether a CVEs result may be incomplete.
+func CVEsTruncated(list []string) bool { return len(list) >= maxCVEs }
+
+// agentVulnPages limits AgentVulns to 1000 pages of 1000 (agent, CVE) pairs.
+const agentVulnPages = 1000
+
+// AgentVulns lists every (agent, CVE) pair of the given agents whose severity is one of severities (lower case) or
+// whose CVE is one of ids. Unlike Vulnerabilities nothing is cut off: the pairs are paged with a composite
+// aggregation. complete is false only when the page limit was reached.
+func (c *Client) AgentVulns(ctx context.Context, agentIDs, severities, ids []string) (list []AgentVuln, complete bool, err error) {
+	if len(agentIDs) == 0 || len(severities)+len(ids) == 0 {
+		return []AgentVuln{}, true, nil
+	}
+	var sevs []string
+	for _, s := range severities {
+		for _, v := range vulnSeverities {
+			if strings.EqualFold(s, v) {
+				sevs = append(sevs, v)
+			}
+		}
+	}
+	var should []any
+	if len(sevs) > 0 {
+		should = append(should, map[string]any{"terms": map[string]any{"vulnerability.severity": sevs}})
+	}
+	if len(ids) > 0 {
+		should = append(should, map[string]any{"terms": map[string]any{"vulnerability.id": ids}})
+	}
+	query := map[string]any{"bool": map[string]any{"filter": agentFilter(agentIDs), "should": should, "minimum_should_match": 1}}
+	var after map[string]any
+	out := []AgentVuln{}
+	for range agentVulnPages {
+		comp := map[string]any{
+			"size": 1000,
+			"sources": []any{
+				map[string]any{"agent": map[string]any{"terms": map[string]any{"field": "agent.id"}}},
+				map[string]any{"cve": map[string]any{"terms": map[string]any{"field": "vulnerability.id"}}},
+				map[string]any{"sev": map[string]any{"terms": map[string]any{"field": "vulnerability.severity", "missing_bucket": true}}},
+			},
+		}
+		if after != nil {
+			comp["after"] = after
+		}
+		body := map[string]any{"size": 0, "query": query, "aggs": map[string]any{"pairs": map[string]any{"composite": comp}}}
+		var res struct {
+			Aggregations struct {
+				Pairs struct {
+					AfterKey map[string]any `json:"after_key"`
+					Buckets  []struct {
+						Key struct {
+							Agent string  `json:"agent"`
+							CVE   string  `json:"cve"`
+							Sev   *string `json:"sev"`
+						} `json:"key"`
+					} `json:"buckets"`
+				} `json:"pairs"`
+			} `json:"aggregations"`
+		}
+		if err := c.search(ctx, "wazuh-states-vulnerabilities-*", body, &res); err != nil {
+			return nil, false, err
+		}
+		for _, b := range res.Aggregations.Pairs.Buckets {
+			sev := "pending"
+			if b.Key.Sev != nil {
+				sev = severityKey(*b.Key.Sev)
+			}
+			out = append(out, AgentVuln{AgentID: b.Key.Agent, CVE: b.Key.CVE, Severity: sev})
+		}
+		if len(res.Aggregations.Pairs.Buckets) == 0 || res.Aggregations.Pairs.AfterKey == nil {
+			return out, true, nil
+		}
+		after = res.Aggregations.Pairs.AfterKey
+	}
+	return out, false, nil
 }
 
 // AgentCVE is one vulnerability on one agent.
@@ -990,7 +1077,8 @@ type SCAResult struct {
 }
 
 // SCA reads the configuration audit results of the given agents from the Wazuh API (one request per agent, four
-// at a time). Agents without results (never scanned, not connected) are skipped.
+// at a time). An agent without results (not scanned yet) has none; an agent whose request fails makes the result
+// partial: the results of the others are returned together with an error naming how many failed.
 func (c *Client) SCA(ctx context.Context, agentIDs []string) ([]SCAResult, error) {
 	if len(agentIDs) == 0 {
 		return []SCAResult{}, nil
@@ -1000,43 +1088,56 @@ func (c *Client) SCA(ctx context.Context, agentIDs []string) ([]SCAResult, error
 		return nil, err
 	}
 	results := make([][]SCAResult, len(agentIDs))
+	errs := make([]error, len(agentIDs))
 	sem := make(chan struct{}, 4)
-	done := make(chan struct{})
+	var wg sync.WaitGroup
 	for i, id := range agentIDs {
+		wg.Add(1)
 		go func() {
+			defer wg.Done()
 			sem <- struct{}{}
-			defer func() { <-sem; done <- struct{}{} }()
-			results[i] = c.agentSCA(ctx, token, id)
+			defer func() { <-sem }()
+			results[i], errs[i] = c.agentSCA(ctx, token, id)
 		}()
 	}
-	for range agentIDs {
-		<-done
-	}
+	wg.Wait()
 	out := []SCAResult{}
-	for _, r := range results {
+	failed := 0
+	var first error
+	for i, r := range results {
+		if errs[i] != nil {
+			failed++
+			if first == nil {
+				first = errs[i]
+			}
+			continue
+		}
 		out = append(out, r...)
 	}
-	return out, ctx.Err()
+	if failed > 0 {
+		return out, fmt.Errorf("configuration audit of %d of %d agents not readable: %w", failed, len(agentIDs), first)
+	}
+	return out, nil
 }
 
 var agentIDRe = regexp.MustCompile(`^[0-9]{3,8}$`)
 
-func (c *Client) agentSCA(ctx context.Context, token, agentID string) []SCAResult {
+func (c *Client) agentSCA(ctx context.Context, token, agentID string) ([]SCAResult, error) {
 	if !agentIDRe.MatchString(agentID) {
-		return nil
+		return nil, fmt.Errorf("invalid agent ID %q", agentID)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.cfg.APIURL+"/sca/"+agentID+"?limit=100", nil)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := c.api.Do(req)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer drain(resp)
 	if resp.StatusCode != http.StatusOK {
-		return nil
+		return nil, fmt.Errorf("wazuh sca %s: HTTP %d", agentID, resp.StatusCode)
 	}
 	var res struct {
 		Data struct {
@@ -1053,7 +1154,7 @@ func (c *Client) agentSCA(ctx context.Context, token, agentID string) []SCAResul
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
-		return nil
+		return nil, fmt.Errorf("wazuh sca %s: %w", agentID, err)
 	}
 	out := make([]SCAResult, 0, len(res.Data.Items))
 	for _, p := range res.Data.Items {
@@ -1064,7 +1165,7 @@ func (c *Client) agentSCA(ctx context.Context, token, agentID string) []SCAResul
 		out = append(out, SCAResult{AgentID: agentID, PolicyID: p.PolicyID, Name: p.Name, Pass: p.Pass, Fail: p.Fail,
 			Invalid: p.Invalid, Total: p.Total, Score: p.Score, EndScan: t})
 	}
-	return out
+	return out, nil
 }
 
 func (c *Client) apiToken(ctx context.Context) (string, error) {

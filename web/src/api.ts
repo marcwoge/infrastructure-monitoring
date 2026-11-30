@@ -115,7 +115,7 @@ export type ScoreSystem = {
   score: number;
   deductions: ScoreDeduction[];
 };
-export type ScoreCoverage = { wazuh: boolean; sca: boolean; kev: boolean; epss: boolean; eol: boolean; images: boolean };
+export type ScoreCoverage = { wazuh: boolean; sca: boolean; kev: boolean; epss: boolean; eol: boolean; images: boolean; partial?: boolean; incomplete?: boolean };
 export type SecurityScore = {
   tenants: { tenant: string; score: number | null; systems: number }[];
   computedAt: string;
@@ -125,7 +125,7 @@ export type SecurityScore = {
   coverage?: ScoreCoverage;
 };
 export type ScoreSnapshot = { tenant: string; host?: string; day: string; score: number; systems?: number; deductions: Record<string, number> };
-export type SignalStatus = "ok" | "findings" | "no_data" | "not_covered";
+export type SignalStatus = "ok" | "findings" | "partial" | "no_data" | "not_covered";
 export type ComplianceControl = { id: string; title: Record<string, string>; status: SignalStatus; signals: { id: string; status: SignalStatus; count: number }[] };
 export type Compliance = {
   tenants: string[];
@@ -1116,7 +1116,7 @@ export const api = {
   securityOverview: (range: string) => get<SecurityOverview>(`/api/v1/security/overview${query({ range })}`),
   securityEvents: (p: { range: string; host?: string; minLevel?: string; q?: string; limit?: string }) =>
     get<{ events: SecEvent[]; total: number }>(`/api/v1/security/events${query(p)}`),
-  securityVulns: (p: { host?: string; severity?: string; q?: string; exploited?: string; sort?: string }) =>
+  securityVulns: (p: { tenant?: string; host?: string; severity?: string; q?: string; exploited?: string; sort?: string }) =>
     get<{ vulnerabilities: SecVuln[]; total: number; intel?: ThreatIntelStatus }>(`/api/v1/security/vulnerabilities${query(p)}`),
   hostSecurity: (id: number) => get<HostSecurity>(`/api/v1/hosts/${id}/security`),
   images: () => get<{ hosts: ImageHost[]; images: ContainerImage[] }>("/api/v1/security/images"),
