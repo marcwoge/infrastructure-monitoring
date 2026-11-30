@@ -16,6 +16,8 @@ import (
 	"encoding/pem"
 	"math/big"
 	"net"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -300,7 +302,7 @@ func TestMQTTSensorsPackage(t *testing.T) {
 		t.Error("the door sensor has no temperature")
 	}
 	details := strings.Join(res.Requests[0].Details, "\n")
-	if !strings.Contains(details, "connected, subscribed to zigbee2mqtt/+") || !strings.Contains(details, `zigbee2mqtt/rack1 (0s ago, retained): {"temperature":23.4`) {
+	if !strings.Contains(details, "connected, subscribed to zigbee2mqtt/+") || !strings.Contains(details, `zigbee2mqtt/rack1 (0s ago, retained – sent earlier, age counted from subscribing): {"temperature":23.4`) {
 		t.Errorf("details:\n%s", details)
 	}
 
@@ -326,8 +328,9 @@ func TestMQTTSensorsPackage(t *testing.T) {
 	if _, ok := sampleValue(res.Samples, "mqtt_sensor_temperature_celsius", "topic", "zigbee2mqtt/rack1"); ok {
 		t.Error("a stale sensor must not report its old temperature")
 	}
-	if !res.Up {
-		t.Errorf("the broker connection works, so the instance is up: %+v", res.Requests)
+	// every topic stale: the broker answers, but nothing publishes any more – the instance is down
+	if res.Up || !strings.Contains(res.Requests[0].Error, "no message on zigbee2mqtt/+ for more than 1h30m0s") {
+		t.Errorf("all topics stale: %+v", res.Requests)
 	}
 
 	// the client never published: only CONNECT, SUBSCRIBE, PINGREQ and DISCONNECT
@@ -687,5 +690,154 @@ device:
 		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
 			t.Errorf("%s\nerror %v, want %q", tc.req, err, tc.want)
 		}
+	}
+}
+
+// The age of a message: retained messages repeated after a reconnect keep their age, retained
+// messages on a new subscription count from subscribing, empty messages carry no value.
+func TestMQTTMessageAge(t *testing.T) {
+	t0 := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	advance := fakeMQTTClock(t, t0)
+	s := &mqttSub{msgs: map[string]*mqttMessage{}, changed: make(chan struct{})}
+	s.store("a", []byte("21"), true)
+	if m := s.msgs["a"]; !m.at.Equal(t0) || !m.unknownAge {
+		t.Errorf("first retained message: %+v", m)
+	}
+	advance(2 * time.Hour)
+	s.store("a", []byte("21"), true) // the broker repeats it after a reconnect
+	if m := s.msgs["a"]; !m.at.Equal(t0) || !m.unknownAge {
+		t.Errorf("repeated retained message must keep its age: %+v", m)
+	}
+	s.store("a", []byte("22"), true) // changed while the connection was down
+	if m := s.msgs["a"]; !m.at.Equal(t0.Add(2*time.Hour)) || m.unknownAge {
+		t.Errorf("new retained value: %+v", m)
+	}
+	advance(time.Minute)
+	s.store("a", []byte("22"), false) // a live message with the same value is news
+	if m := s.msgs["a"]; !m.at.Equal(t0.Add(2*time.Hour + time.Minute)) {
+		t.Errorf("live message: %+v", m)
+	}
+	s.store("a", nil, false)
+	if m := s.msgs["a"]; string(m.payload) != "22" {
+		t.Errorf("an empty message replaced the value: %+v", m)
+	}
+	s.store("a", nil, true)
+	if _, ok := s.msgs["a"]; ok {
+		t.Error("an empty retained message clears the topic")
+	}
+}
+
+func hubSize() int {
+	mqttHub.mu.Lock()
+	defer mqttHub.mu.Unlock()
+	return len(mqttHub.subs)
+}
+
+func (b *fakeBroker) disconnects() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	n := 0
+	for _, k := range b.kinds {
+		if k == 14 {
+			n++
+		}
+	}
+	return n
+}
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for i := 0; i < 100; i++ {
+		if ok() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("timeout: %s", what)
+}
+
+// Subscriptions end with a connection test, a changed configuration and a deleted instance.
+func TestMQTTSubscriptionLifecycle(t *testing.T) {
+	b := startBroker(t, nil)
+	b.publish("a/x", `{"v": 1}`, true)
+	b.publish("b/x", `{"v": 2}`, true)
+	d := mqttDevice(t, `topics: ["{{topic}}"]`, `{name: x_v, value: v}`)
+
+	// a connection test closes what it opened
+	res := PollWith(WithTest(context.Background()), d, Values{"address": b.addr(), "topic": "a/#"}, nil)
+	if v, _ := sampleValue(res.Samples, "x_v"); v != 1 {
+		t.Fatalf("test poll: %+v", res)
+	}
+	if hubSize() != 0 {
+		t.Error("the test left its subscription open")
+	}
+	waitFor(t, "DISCONNECT after the test", func() bool { return b.disconnects() == 1 })
+
+	// an instance keeps its subscription; a test with the same settings shares and keeps it
+	ctx := WithInstance(context.Background(), 7)
+	PollWith(ctx, d, Values{"address": b.addr(), "topic": "a/#"}, nil)
+	PollWith(WithTest(context.Background()), d, Values{"address": b.addr(), "topic": "a/#"}, nil)
+	if hubSize() != 1 || b.disconnects() != 1 {
+		t.Errorf("instance subscription: %d open, %d disconnects", hubSize(), b.disconnects())
+	}
+
+	// changed settings replace the old subscription at once
+	res = PollWith(ctx, d, Values{"address": b.addr(), "topic": "b/#"}, nil)
+	if v, _ := sampleValue(res.Samples, "x_v"); v != 2 || hubSize() != 1 {
+		t.Errorf("reconfigured: %d open, %+v", hubSize(), res.Samples)
+	}
+	waitFor(t, "DISCONNECT of the old subscription", func() bool { return b.disconnects() == 2 })
+
+	// a subscription two instances share ends with the last of them
+	PollWith(WithInstance(context.Background(), 8), d, Values{"address": b.addr(), "topic": "b/#"}, nil)
+	ReleaseInstance(7)
+	if hubSize() != 1 {
+		t.Error("released although instance 8 still uses it")
+	}
+	ReleaseInstance(8)
+	if hubSize() != 0 {
+		t.Error("deleted instances left the subscription open")
+	}
+	waitFor(t, "DISCONNECT after deleting", func() bool { return b.disconnects() == 3 })
+}
+
+// The stale rule works from history: a sensor that went quiet before a restart (no current series)
+// still fires; nothing fires while the broker is unreachable.
+func TestMQTTStaleAlertVictoriaMetrics(t *testing.T) {
+	vm := os.Getenv("IRONWATCH_TEST_VM")
+	if vm == "" {
+		t.Skip("IRONWATCH_TEST_VM not set")
+	}
+	d := loadPackage(t, "mqtt-sensors.yaml")
+	var rule Alert
+	for _, a := range d.Alerts {
+		if a.ID == "sensor_stale" {
+			rule = a
+		}
+	}
+	host := "mqtt-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	topic := func(name string) map[string]string { return map[string]string{"topic": "zigbee2mqtt/" + name} }
+	// three hours ago both sensors and a lamp reported; now only "fresh" does
+	importSamplesAt(t, vm, host, []Sample{
+		{Name: "mqtt_sensor_temperature_celsius", Labels: topic("dead"), Value: 21},
+		{Name: "mqtt_sensor_humidity_percent", Labels: topic("fresh"), Value: 40},
+		{Name: "mqtt_sensor_last_message_age_seconds", Labels: topic("lamp"), Value: 0},
+	}, time.Now().Add(-3*time.Hour))
+	importSamples(t, vm, host, []Sample{
+		{Name: "mqtt_sensor_humidity_percent", Labels: topic("fresh"), Value: 41},
+		{Name: "mqtt_sensor_stale_after_seconds", Labels: topic("fresh"), Value: 5400},
+		{Name: "up", Labels: map[string]string{"extension": "mqtt-sensors"}, Value: 1},
+	})
+	if got := evalAlert(t, vm, host, rule); strings.Join(got, ",") != "zigbee2mqtt/dead" {
+		t.Errorf("firing for %v, want zigbee2mqtt/dead", got)
+	}
+	for _, f := range d.Views.Facts {
+		vmQueryOK(t, vm, f.Query)
+	}
+	// broker unreachable: no stale alerts on top of "System unreachable"
+	importSamples(t, vm, host, []Sample{{Name: "up", Labels: map[string]string{"extension": "mqtt-sensors"}, Value: 0}})
+	time.Sleep(time.Second)
+	if got := evalAlert(t, vm, host, rule); len(got) != 0 {
+		t.Errorf("firing while the broker is down: %v", got)
 	}
 }

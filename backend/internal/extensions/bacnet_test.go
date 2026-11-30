@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"math"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +39,10 @@ type fakeBACnet struct {
 	noRPM  bool // reject ReadPropertyMultiple (unrecognized service)
 	silent bool // never answer
 	routed bool // answer as a device behind a router (SNET 5, SADR 0x17)
+	// iamTo: send I-Am there (a broadcast to the BACnet port) instead of to the sender
+	iamTo *net.UDPAddr
+	// rpmWholeError: fail the whole ReadPropertyMultiple when one object is unknown
+	rpmWholeError bool
 }
 
 func startBACnet(t *testing.T) *fakeBACnet {
@@ -136,7 +141,7 @@ func (f *fakeBACnet) serve() {
 		}
 		f.mu.Lock()
 		f.seen = append(f.seen, seen)
-		silent, noRPM, routed := f.silent, f.noRPM, f.routed
+		silent, noRPM, routed, iamTo, rpmWholeError := f.silent, f.noRPM, f.routed, f.iamTo, f.rpmWholeError
 		f.mu.Unlock()
 		if silent {
 			continue
@@ -160,6 +165,9 @@ func (f *fakeBACnet) serve() {
 			answer = f.readProperty(apdu)
 		case seen.kind == 0 && seen.service == bacnetServiceReadPropertyMultiple && !noRPM:
 			answer = f.readMultiple(apdu)
+			if rpmWholeError && bytes.Contains(answer, []byte{0x91, 31}) {
+				answer = []byte{0x50, apdu[2], bacnetServiceReadPropertyMultiple, 0x91, 1, 0x91, 31} // object error, unknown object
+			}
 		case seen.kind == 0:
 			answer = []byte{0x60, apdu[2], 9} // reject: unrecognized service
 		default:
@@ -170,6 +178,9 @@ func (f *fakeBACnet) serve() {
 			npdu = []byte{0x01, 0x08, 0x00, 0x05, 0x01, 0x17}
 		}
 		out := bvlc(append(npdu, answer...), false)
+		if seen.kind == 1 && iamTo != nil {
+			from = iamTo
+		}
 		_, _ = f.pc.WriteToUDP(out, from)
 	}
 }
@@ -506,7 +517,7 @@ func TestBACnetReadOnly(t *testing.T) {
 	if res.values["supply"] != "19.5" || res.values["vendor"] != "Example Cooling" {
 		t.Errorf("values %v", res.values)
 	}
-	if !strings.Contains(res.details[0], "I-Am: device 260001 at "+f.addr()+", vendor 42, max APDU 1476") {
+	if !strings.Contains(strings.Join(res.details, "|"), "I-Am: device 260001 at "+f.addr()+", vendor 42, max APDU 1476") {
 		t.Errorf("details %v", res.details)
 	}
 	for _, s := range f.requests() {
@@ -653,6 +664,113 @@ device:
 			t.Errorf("%s\nunexpected error: %v", tc.req, err)
 		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
 			t.Errorf("%s\nerror %v, want %q", tc.req, err, tc.want)
+		}
+	}
+}
+
+// Devices that broadcast I-Am to the BACnet port instead of answering the sender's port are found:
+// discovery listens on that port.
+func TestBACnetDiscoveryBroadcastIAm(t *testing.T) {
+	f := startBACnet(t)
+	coolingUnit(f)
+	// the simulated device holds its own port, so discovery listens on another free one here
+	free, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := free.LocalAddr().(*net.UDPAddr).Port
+	_ = free.Close()
+	bacnetListenPort = func(string) string { return strconv.Itoa(port) }
+	t.Cleanup(func() { bacnetListenPort = func(p string) string { return p } })
+	f.configure(func(f *fakeBACnet) { f.iamTo = &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port} })
+
+	b := &BACnet{Target: f.addr(), Discover: "true", Device: "260001", Reads: []BACnetRead{{Name: "supply", Object: "ai:1"}}}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	res, err := bacnetPoll(ctx, b, Values{}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.values["supply"] != "19.5" || !strings.Contains(strings.Join(res.details, "\n"), "I-Am: device 260001") {
+		t.Errorf("%+v", res)
+	}
+	// the port is taken by something that does not share it: discovery still works for devices
+	// that answer the sender, and the test output says what is missed
+	busy, err := net.ListenUDP("udp4", &net.UDPAddr{Port: port})
+	if err != nil {
+		t.Skip("port taken meanwhile")
+	}
+	defer busy.Close()
+	f.configure(func(f *fakeBACnet) { f.iamTo = nil })
+	res, err = bacnetPoll(ctx, b, Values{}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.values["supply"] != "19.5" || !strings.Contains(res.details[0], "not available for discovery") {
+		t.Errorf("%+v", res)
+	}
+}
+
+// A device that fails the whole ReadPropertyMultiple for one unknown object: that batch is read
+// property by property, later batches still use ReadPropertyMultiple.
+func TestBACnetWholeRPMError(t *testing.T) {
+	f := startBACnet(t)
+	coolingUnit(f)
+	f.configure(func(f *fakeBACnet) { f.rpmWholeError = true })
+	b := &BACnet{Target: f.addr(), Batch: 2, Reads: []BACnetRead{
+		{Name: "supply", Object: "ai:1"}, {Name: "missing", Object: "ai:99"}, {Name: "ret", Object: "ai:2"}, {Name: "hum", Object: "ai:3"},
+	}}
+	res, err := bacnetPoll(context.Background(), b, Values{}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.values["supply"] != "19.5" || res.values["ret"] != "31.25" || res.values["hum"] != "44" {
+		t.Errorf("values %v", res.values)
+	}
+	if len(res.errors) != 1 || !strings.Contains(res.errors[0], "missing (analog-input:99 present-value): unknown object") {
+		t.Errorf("errors %v", res.errors)
+	}
+	if !strings.Contains(strings.Join(res.details, "\n"), "ReadPropertyMultiple failed (unknown object (object error)) – reading these 2 properties one by one") {
+		t.Errorf("details %v", res.details)
+	}
+	var rpm, rp int
+	for _, s := range f.requests() {
+		switch s.service {
+		case bacnetServiceReadPropertyMultiple:
+			rpm++
+		case bacnetServiceReadProperty:
+			rp++
+		}
+	}
+	if rpm != 2 || rp != 2 {
+		t.Errorf("%d RPM and %d RP requests, want 2 and 2", rpm, rp)
+	}
+}
+
+func TestBACnetBroadcastAddress(t *testing.T) {
+	if !isBroadcast(net.IPv4bcast) {
+		t.Error("255.255.255.255")
+	}
+	if isBroadcast(net.IPv4(192, 0, 2, 17)) || isBroadcast(net.ParseIP("2001:db8::1")) {
+		t.Error("unicast taken for broadcast")
+	}
+	// the broadcast address of a subnet of this host, from its netmask
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		n, ok := a.(*net.IPNet)
+		if !ok || n.IP.To4() == nil {
+			continue
+		}
+		if ones, _ := n.Mask.Size(); ones == 0 || ones > 30 {
+			continue
+		}
+		ip, mask := n.IP.To4(), n.Mask[len(n.Mask)-4:]
+		b := net.IPv4(ip[0]|^mask[0], ip[1]|^mask[1], ip[2]|^mask[2], ip[3]|^mask[3])
+		if !isBroadcast(b) {
+			t.Errorf("%s of %s not recognised", b, n)
+		}
+		if isBroadcast(ip) {
+			t.Errorf("own address %s taken for broadcast", ip)
 		}
 	}
 }

@@ -191,6 +191,7 @@ func (r *runner) refresh(ctx context.Context) bool {
 			r.log.Info("device removed", "name", inst.Name)
 			delete(r.instances, id)
 			delete(r.next, id)
+			extensions.ReleaseInstance(id) // end long-lived connections (MQTT) of the device
 		}
 	}
 	return true
@@ -218,7 +219,7 @@ func (r *runner) due(ctx context.Context, sem chan struct{}) {
 				delete(r.running, inst.ID)
 				r.mu.Unlock()
 			}()
-			res := extensions.Poll(ctx, inst.Device, inst.Values)
+			res := extensions.Poll(extensions.WithInstance(ctx, inst.ID), inst.Device, inst.Values)
 			if err := r.call(ctx, http.MethodPost, "/agent/extensions/results", toRemote(inst.ID, res), nil); err != nil && ctx.Err() == nil {
 				r.log.Warn("result not delivered", "name", inst.Name, "err", err)
 			}
@@ -241,7 +242,7 @@ func (r *runner) jobs(ctx context.Context, sem chan struct{}) {
 		go func() {
 			defer func() { <-sem }()
 			r.log.Info("connection test", "name", job.Instance.Name)
-			res := extensions.Poll(ctx, job.Instance.Device, job.Instance.Values)
+			res := extensions.Poll(extensions.WithTest(ctx), job.Instance.Device, job.Instance.Values)
 			if err := r.call(ctx, http.MethodPost, "/agent/extensions/jobs/"+url.PathEscape(job.ID), toRemote(job.Instance.ID, res), nil); err != nil {
 				r.log.Warn("test result not delivered", "err", err)
 			}

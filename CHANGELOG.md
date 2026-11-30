@@ -24,8 +24,9 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 - Extension packages: **MQTT requests** (#69). A request with an `mqtt` block subscribes to topics on an existing
   broker (TLS, user and password, client certificate optional) and keeps the last message per topic; JSON paths or
   the plain payload become metrics, `$topic`, `$age` and `$stale` tell which sensor sent what and when. Topics
-  without a message for the `stale` time give no values any more. The connection stays open between polls, on the
-  server and on site collectors, and is re-established after a loss. Subscribe-only by construction: the client
+  without a message for the `stale` time give no values any more; retained messages repeated after a reconnect keep
+  their age. The connection stays open between polls, on the server and on site collectors, is re-established after
+  a loss, and ends when the instance is deleted, changed or moved and after a connection test. Subscribe-only by construction: the client
   cannot encode a PUBLISH. See [Extensions → MQTT requests](docs/en/extensions.md#mqtt-requests).
 - Extension package **Cooling unit (BACnet/IP)**: supply and return air temperature, setpoints, humidity,
   compressor, common alarm and filter state of a precision cooling unit, with the BACnet objects as settings per
@@ -34,7 +35,8 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   [Extensions → Cooling unit](docs/en/extensions.md#setting-up-a-cooling-unit-bacnet).
 - Extension package **MQTT temperature and humidity sensors**: temperature, humidity, air pressure, battery and
   link quality of sensors that publish JSON over MQTT (e.g. Zigbee2MQTT), one series per topic. Alerts for stale
-  sensors, high temperature, high and low humidity and a low battery. See
+  sensors (judged from the stored history, so also for sensors that went quiet before a restart), high temperature,
+  high and low humidity and a low battery. See
   [Extensions → MQTT sensors](docs/en/extensions.md#setting-up-mqtt-sensors).
 
 ### Upgrade notes

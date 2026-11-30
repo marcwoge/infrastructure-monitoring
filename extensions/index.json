@@ -59,7 +59,7 @@
       "version": "1.0.0",
       "category": "facility",
       "file": "bacnet-cooling.yaml",
-      "sha256": "7580fe7674ee981a58f47e7900fab504a658387ae3749747e891537755242080"
+      "sha256": "5992e6755b3dcdbcc20e90369050b5d857d661ac3a969ac537cb2be73e30bf25"
     },
     {
       "id": "eastron-sdm630",
@@ -215,7 +215,7 @@
       "version": "1.0.0",
       "category": "facility",
       "file": "mqtt-sensors.yaml",
-      "sha256": "7641af4c5f8d331e0e2aaa08515879d678c5f7529e299a495d7b63211c381cd1"
+      "sha256": "1b265e0bc35710b35ad72829010b77d7f3235b8ee6963f94086629042facfcbc"
     },
     {
       "id": "nextcloud",

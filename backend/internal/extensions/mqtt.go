@@ -190,7 +190,7 @@ func validateMQTT(m *MQTT, fail func(string, ...any), p string) {
 
 // mqttSpecial are the values every topic has besides its payload.
 func mqttSpecial(path string) bool {
-	return path == "$topic" || path == "$age" || path == "$stale" || strings.HasPrefix(path, "$topic.")
+	return path == "$topic" || path == "$age" || path == "$stale" || path == "$staleAfter" || strings.HasPrefix(path, "$topic.")
 }
 
 // validateMQTTMetric checks one metric of an MQTT request: each is a topic filter, value a path
@@ -343,8 +343,16 @@ func runMQTT(ctx context.Context, d *Device, r *Request, v Values, dial DialFunc
 		rr.Error = err.Error()
 		return nil, rr
 	}
-	sub, created := mqttHub.get(cfg, dial)
+	owner := ""
+	if id, ok := ctx.Value(instanceKey{}).(int64); ok {
+		owner = fmt.Sprintf("%d/%s", id, r.ID)
+	}
+	sub, created := mqttHub.get(cfg, dial, owner)
 	st := sub.wait(ctx, created)
+	if created && owner == "" && isTest(ctx) {
+		// a connection test with settings no instance uses: do not keep the connection open
+		defer mqttHub.release(sub)
+	}
 	rr.Details = st.details(cfg)
 	if !st.connected && len(st.messages) == 0 {
 		if st.err == "" {
@@ -393,6 +401,15 @@ func runMQTT(ctx context.Context, d *Device, r *Request, v Values, dial DialFunc
 			samples = append(samples, s)
 		}
 	}
+	allStale := len(topics) > 0
+	for _, t := range topics {
+		allStale = allStale && now.Sub(st.messages[t].at) > cfg.stale
+	}
+	if allStale {
+		// the broker is reachable, but nothing publishes any more (e.g. the gateway is down)
+		rr.Error = fmt.Sprintf("no message on %s for more than %s", strings.Join(cfg.topics, ", "), roundDuration(cfg.stale))
+		return samples, rr
+	}
 	if len(topics) == 0 {
 		msg := fmt.Sprintf("no message yet on %s", strings.Join(cfg.topics, ", "))
 		if now.Sub(st.since) > cfg.stale {
@@ -423,11 +440,13 @@ type mqttMessage struct {
 	payload  []byte
 	at       time.Time
 	retained bool
+	// unknownAge: a retained message received when subscribing – sent at some earlier time
+	unknownAge bool
 }
 
 // mqttNode gives metrics access to one message: JSON paths in the payload ("." = the whole
 // payload, also for plain text), $topic, $topic.N (level N, -1 the last), $age (seconds since
-// the message) and $stale (1 when older than stale).
+// the message), $stale (1 when older than stale) and $staleAfter (the stale time in seconds).
 type mqttNode struct {
 	msg   *mqttMessage
 	doc   any
@@ -468,6 +487,8 @@ func (n mqttNode) lookup(path string) (node, bool) {
 		return textNode(levels[i]), true
 	case path == "$age":
 		return textNode(strconv.FormatFloat(n.now.Sub(n.msg.at).Seconds(), 'f', 0, 64)), true
+	case path == "$staleAfter":
+		return textNode(strconv.FormatFloat(n.stale.Seconds(), 'f', 0, 64)), true
 	case path == "$stale":
 		return textNode(map[bool]string{true: "1", false: "0"}[n.now.Sub(n.msg.at) > n.stale]), true
 	case n.json:
@@ -487,17 +508,95 @@ func (n mqttNode) text() (string, bool) { return "", false }
 type mqttHubT struct {
 	mu   sync.Mutex
 	subs map[string]*mqttSub
+	// owners maps "instance id/request id" to the key of the subscription the instance used last,
+	// so a changed configuration ends the old subscription right away instead of letting it idle
+	owners map[string]string
 }
 
 // mqttHub keeps the subscriptions of this process (server or site collector runner).
-var mqttHub = &mqttHubT{subs: map[string]*mqttSub{}}
+var mqttHub = &mqttHubT{subs: map[string]*mqttSub{}, owners: map[string]string{}}
 
-// get returns the subscription for cfg, starting it if needed.
-func (h *mqttHubT) get(cfg *mqttConfig, dial DialFunc) (*mqttSub, bool) {
+// instanceKey and testKey mark the context of a poll (see WithInstance and WithTest).
+type instanceKey struct{}
+type testKey struct{}
+
+// WithInstance marks the polls of a stored instance: long-lived connections (MQTT) are kept per
+// instance, and a changed configuration replaces the old connection at once.
+func WithInstance(ctx context.Context, id int64) context.Context {
+	return context.WithValue(ctx, instanceKey{}, id)
+}
+
+// WithTest marks a connection test: connections it had to open are closed afterwards.
+func WithTest(ctx context.Context) context.Context { return context.WithValue(ctx, testKey{}, true) }
+
+func isTest(ctx context.Context) bool { b, _ := ctx.Value(testKey{}).(bool); return b }
+
+// ReleaseInstance ends the long-lived connections of an instance (deleted or no longer
+// assigned) unless another instance uses the same one.
+func ReleaseInstance(id int64) {
+	mqttHub.mu.Lock()
+	prefix := fmt.Sprintf("%d/", id)
+	var stop []*mqttSub
+	for owner, key := range mqttHub.owners {
+		if strings.HasPrefix(owner, prefix) {
+			delete(mqttHub.owners, owner)
+			if s := mqttHub.unownedLocked(key); s != nil {
+				stop = append(stop, s)
+			}
+		}
+	}
+	mqttHub.mu.Unlock()
+	for _, s := range stop {
+		s.stop()
+	}
+}
+
+// unownedLocked removes the subscription key from the hub if no owner uses it any more and
+// returns it for stopping.
+func (h *mqttHubT) unownedLocked(key string) *mqttSub {
+	for _, k := range h.owners {
+		if k == key {
+			return nil
+		}
+	}
+	s := h.subs[key]
+	delete(h.subs, key)
+	return s
+}
+
+// release stops a subscription no instance owns (after a connection test).
+func (h *mqttHubT) release(s *mqttSub) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	key := s.cfg.subscriptionKeyHash
+	if h.subs[key] != s || h.unownedLocked(key) == nil {
+		h.mu.Unlock()
+		return
+	}
+	h.mu.Unlock()
+	s.stop()
+}
+
+// get returns the subscription for cfg, starting it if needed. owner (may be empty) is the
+// instance and request that polls it.
+func (h *mqttHubT) get(cfg *mqttConfig, dial DialFunc, owner string) (*mqttSub, bool) {
+	h.mu.Lock()
+	var replaced *mqttSub
+	defer func() {
+		h.mu.Unlock()
+		if replaced != nil {
+			replaced.stop()
+		}
+	}()
+	key := cfg.subscriptionKeyHash
+	if owner != "" {
+		if old, ok := h.owners[owner]; ok && old != key {
+			h.owners[owner] = key
+			replaced = h.unownedLocked(old) // the instance's configuration changed
+		}
+		h.owners[owner] = key
+	}
 	idle := max(3*cfg.interval, mqttMinIdle)
-	if s, ok := h.subs[cfg.subscriptionKeyHash]; ok && !s.stopped() {
+	if s, ok := h.subs[key]; ok && !s.stopped() {
 		s.touch(idle)
 		return s, false
 	}
@@ -511,6 +610,11 @@ func (h *mqttHubT) get(cfg *mqttConfig, dial DialFunc) (*mqttSub, bool) {
 		}
 		oldest.stop()
 		delete(h.subs, oldest.cfg.subscriptionKeyHash)
+		for o, k := range h.owners {
+			if k == oldest.cfg.subscriptionKeyHash {
+				delete(h.owners, o)
+			}
+		}
 	}
 	s := &mqttSub{cfg: cfg, dial: dial, msgs: map[string]*mqttMessage{}, since: mqttNow(), done: make(chan struct{}), changed: make(chan struct{})}
 	s.touch(idle)
@@ -532,6 +636,7 @@ func (h *mqttHubT) closeAll() {
 	h.mu.Lock()
 	subs := h.subs
 	h.subs = map[string]*mqttSub{}
+	h.owners = map[string]string{}
 	h.mu.Unlock()
 	for _, s := range subs {
 		s.stop()
@@ -676,7 +781,9 @@ func (st mqttState) details(cfg *mqttConfig) []string {
 			p = p[:160] + "…"
 		}
 		flag := ""
-		if m.retained {
+		if m.unknownAge {
+			flag = ", retained – sent earlier, age counted from subscribing"
+		} else if m.retained {
 			flag = ", retained"
 		}
 		out = append(out, fmt.Sprintf("%s (%s ago%s): %s", t, roundDuration(now.Sub(m.at)), flag, p))
@@ -869,11 +976,21 @@ func (s *mqttSub) store(topic string, payload []byte, retained bool) {
 			s.dropped++
 			return
 		}
-		if len(payload) == 0 && retained {
-			delete(s.msgs, topic) // a retained message was cleared
-			return
+		if len(payload) == 0 {
+			if retained {
+				delete(s.msgs, topic) // a retained message was cleared
+			}
+			return // an empty message carries no value
 		}
-		s.msgs[topic] = &mqttMessage{topic: topic, payload: append([]byte(nil), payload...), at: mqttNow(), retained: retained}
+		msg := &mqttMessage{topic: topic, payload: append([]byte(nil), payload...), at: mqttNow(), retained: retained}
+		if prev := s.msgs[topic]; retained && prev != nil && bytes.Equal(prev.payload, payload) {
+			// after a reconnect the broker repeats the retained message: it is not news, keep its age
+			msg.at, msg.unknownAge = prev.at, prev.unknownAge
+		} else if retained && prev == nil {
+			// a retained message on a new subscription may be old: its age counts from now
+			msg.unknownAge = true
+		}
+		s.msgs[topic] = msg
 	})
 }
 

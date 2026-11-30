@@ -438,7 +438,7 @@ requests:
 | `bacnet.target` | device or BACnet router as `host` or `host:port` (default port 47808); default `{{address}}` |
 | `bacnet.device` | device instance (0–4194302), a number or a setting; only needed for the device object and discovery. Without it the device object is read with the wildcard instance 4194303 |
 | `bacnet.network`, `bacnet.mac` | for a device behind a BACnet router: its network number (1–65534) and its address there (MS/TP 0–254, or hex bytes such as `c0a80a32bac0`) |
-| `bacnet.discover` | `true` or a `bool` setting: send *Who-Is* to the target first and read the device that answers with *I-Am*. On a site collector the target may be the broadcast address of the local subnet (e.g. `192.0.2.255`); the central Ironwatch only sends it to the address itself |
+| `bacnet.discover` | `true` or a `bool` setting: send *Who-Is* to the target first and read the device that answers with *I-Am*. On a site collector the target may be the broadcast address of the local subnet (e.g. `192.0.2.255`), and the collector listens on the BACnet port (shared with other BACnet software where possible), because many devices broadcast their *I-Am* there. The central Ironwatch only sends *Who-Is* to the address itself and only sees devices that answer the sender |
 | `bacnet.batch` | properties per *ReadPropertyMultiple* request (default 16, at most 50); `1` reads every property with *ReadProperty* |
 | `bacnet.reads` | 1 to 200 properties, see below |
 
@@ -456,7 +456,9 @@ Values become numbers as they come: `real`, `double`, `unsigned`, `signed`, enum
 0 inactive, 1 active; `event-state`: 0 normal, 1 fault, 2 offnormal, 3 high-limit, 4 low-limit; `units`: the BACnet
 engineering unit, e.g. 62 °C, 64 °F, 98 %), booleans 1/0; character strings serve as labels. A `null` gives no
 value. Properties of the same object share one read access specification; when a device rejects
-*ReadPropertyMultiple* or the answer would need segmentation, Ironwatch reads the properties one by one.
+*ReadPropertyMultiple* or the answer would need segmentation, Ironwatch reads the properties one by one. A device
+that fails a whole *ReadPropertyMultiple* because of one unknown object or property gets that batch read property
+by property, so the other values still count.
 **Test connection** lists every read with object, property, data type and value, e.g.
 `supply (analog-input:1 present-value) real = 19.5`, plus the *I-Am* answer with discovery. Errors of single
 properties (*unknown object*, *unknown property*) are reported per read and the others still count; no answer
@@ -474,8 +476,12 @@ subscribes with QoS 0, so it never acknowledges messages either.
 Unlike the other request types the connection outlives a poll: the first poll connects and subscribes (retained
 messages arrive at once), the broker pushes messages in between, and every poll reads the last message per topic.
 A lost connection is re-established in the background (after 5 s, then up to every minute); the values received
-before stay until they are stale. The subscription ends when the instance has not been polled for three intervals
-(at least 5 minutes), e.g. after it was deleted or changed.
+before stay until they are stale. Retained messages count from the moment of subscribing (the broker does not say
+when they were sent), and when the broker repeats an unchanged retained message after a reconnect it keeps its age –
+a sensor that died long ago does not look fresh again. Empty messages carry no value (an empty retained message
+clears the topic). The subscription ends at once when the instance is deleted, disabled, moved to a collector or its
+settings change, after a connection test that opened it, and otherwise when the instance has not been polled for
+three intervals (at least 5 minutes).
 
 ```yaml
 requests:
@@ -506,11 +512,12 @@ requests:
 Metrics apply to every topic of the subscription, or with `each` only to the topics that match this topic filter.
 `value` and `labels` are paths in the JSON payload as for `format: json`; `.` is the whole payload – for plain
 payloads such as `21.5` or `ON` (with a `map`). In addition every topic has `$topic` (the topic), `$topic.N` (level N,
-counted from 0; `-1` is the last), `$age` (seconds since the last message) and `$stale` (1 when it is older than
-`stale`). Stale topics give no values any more, only `$age` and `$stale` – so an alert can tell a sensor that stopped
+counted from 0; `-1` is the last), `$age` (seconds since the last message), `$stale` (1 when it is older than
+`stale`) and `$staleAfter` (the stale time in seconds, for alert rules). Stale topics give no values any more, only `$age` and `$stale` – so an alert can tell a sensor that stopped
 reporting from a value that does not change. Fields a payload does not have give a warning unless the metric is
-`optional`. The instance is down while there is no connection to the broker (and no values from before), and when
-no message arrived on any topic for longer than `stale`.
+`optional`. The instance is down while there is no connection to the broker (and no values from before), when
+every topic is stale (the broker answers, but nothing publishes any more), and when no message at all arrived for
+longer than `stale` after subscribing.
 
 At most 2000 topics are kept per subscription, messages larger than 64 KB are skipped (counted in the test output).
 Password settings may be used in `username`, `password` and `clientKey`; the broker must then be the instance's own
@@ -1188,7 +1195,9 @@ alarm and filter change due, plus vendor, model, firmware and system status of t
    the vendor documentation or the unit's web interface. Units on BACnet MS/TP are reached through a BACnet router.
 2. In Ironwatch install the package, *Add device*, choose the collector in the building network under *Polled by*,
    enter the unit's address and, if known, its device instance. Enter the BACnet objects of the points as in the
-   point list, e.g. `analog-input:1` or `ai:1`; leave points the unit does not have empty. Then **Test connection**:
+   point list, e.g. `analog-input:1` or `ai:1`. Only the supply air temperature is required (default
+   `analog-input:1`); the other points have no defaults on purpose – a guessed object could raise a false alarm – and
+   are not read while empty. Then **Test connection**:
    it lists every object with its value; *unknown object* means a wrong object number.
 
 Binary objects read 1 for *active* – the package expects *active* to mean alarm, running and filter dirty.
@@ -1218,8 +1227,9 @@ pressure, battery and link quality, and the time since the last message of each 
    CA certificate and a client certificate with key. Then **Test connection**: it lists the topics with their last
    message.
 
-Alerts: *Sensor stale* (a sensor that reported a temperature or humidity in the last 7 days sent nothing for longer
-than the stale time), *Sensor temperature high* (above 30 °C for 10 minutes), *Sensor humidity high* (above 70 % for
+Alerts: *Sensor stale* (a sensor that reported a temperature or humidity in the last 7 days sent no reading for
+longer than the stale time – judged from the stored history, so it also fires for a sensor that went quiet before
+Ironwatch or the collector restarted; not while the broker is unreachable), *Sensor temperature high* (above 30 °C for 10 minutes), *Sensor humidity high* (above 70 % for
 15 minutes), *Sensor humidity low* (below 20 % for 30 minutes) and *Sensor battery low* (info, below 15 % for one
 hour). *System unreachable* fires when the broker cannot be reached. Sensors with other payloads (e.g. Tasmota
 `tele/<device>/SENSOR` with nested objects) can be added as packages of their own, see [MQTT requests](#mqtt-requests).

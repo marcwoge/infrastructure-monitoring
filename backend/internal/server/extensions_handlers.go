@@ -883,6 +883,10 @@ func (s *Server) saveExtensionInstance(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	if !inst.Enabled || inst.Collector != "" {
+		// no longer polled here: end long-lived connections (MQTT) of the instance at once
+		extensions.ReleaseInstance(id)
+	}
 	s.audit(r, "extension.instance.saved", inst.ExtensionID+"/"+inst.TenantSlug+"/"+inst.Name, map[string]any{"enabled": inst.Enabled})
 	writeJSON(w, http.StatusOK, map[string]any{"id": id})
 }
@@ -904,6 +908,7 @@ func (s *Server) deleteExtensionInstance(w http.ResponseWriter, r *http.Request)
 		s.internalError(w, err)
 		return
 	}
+	extensions.ReleaseInstance(id)
 	s.audit(r, "extension.instance.deleted", inst.ExtensionID+"/"+inst.TenantSlug+"/"+inst.Name, nil)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -947,7 +952,7 @@ func (s *Server) testExtensionInstance(w http.ResponseWriter, r *http.Request) {
 			apiError(w, http.StatusGatewayTimeout, "collector_timeout", err.Error())
 			return
 		}
-	} else if res, err = s.opt.Extensions.Test(r.Context(), man, inst); err != nil {
+	} else if res, err = s.opt.Extensions.Test(extensions.WithTest(r.Context()), man, inst); err != nil {
 		s.internalError(w, err)
 		return
 	}

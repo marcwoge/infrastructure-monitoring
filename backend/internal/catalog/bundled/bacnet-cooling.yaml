@@ -4,6 +4,8 @@
 # (ReadProperty / ReadPropertyMultiple); it never writes a setpoint or a command.
 # Every vendor numbers its BACnet objects differently, so the objects are settings: take them from the
 # point list (PICS / BACnet object list) of the unit or its controller, e.g. "analog-input:1" or "ai:1".
+# Only the supply air temperature is required; points left empty are not read (no guessed defaults, so a
+# wrong object can not raise an alarm).
 # Binary inputs read 1 for "active" (alarm present, compressor running, filter dirty); if a unit reports
 # the opposite, check its polarity property. Temperatures are expected in °C.
 # Reference for the format: docs/en/extensions.md
@@ -34,12 +36,10 @@ device:
       help: {en: "BACnet object of the supply air temperature, e.g. analog-input:1 or ai:1 (see the point list of the unit).", de: "BACnet-Objekt der Zulufttemperatur, z. B. analog-input:1 oder ai:1 (siehe Datenpunktliste des Geräts)."}
     - key: return_temp_object
       type: text
-      default: analog-input:2
       label: {en: Return air temperature (object), de: Rücklufttemperatur (Objekt)}
       help: {en: Leave empty if the unit has none., de: Leer lassen, wenn das Gerät keine liefert.}
     - key: supply_setpoint_object
       type: text
-      default: analog-value:1
       label: {en: Supply air setpoint (object), de: Zuluft-Sollwert (Objekt)}
       help: {en: Usually an analog-value. Leave empty if the unit has none., de: Meist ein analog-value. Leer lassen, wenn das Gerät keinen liefert.}
     - key: return_setpoint_object
@@ -52,17 +52,14 @@ device:
       help: {en: Relative humidity in %. Optional., de: Relative Luftfeuchte in %. Optional.}
     - key: compressor_object
       type: text
-      default: binary-input:1
       label: {en: Compressor running (object), de: Verdichter läuft (Objekt)}
       help: {en: "Binary object, active = running. Optional.", de: "Binärobjekt, aktiv = läuft. Optional."}
     - key: alarm_object
       type: text
-      default: binary-input:2
       label: {en: Common alarm (object), de: Sammelstörung (Objekt)}
       help: {en: "Binary object, active = alarm. Optional.", de: "Binärobjekt, aktiv = Störung. Optional."}
     - key: filter_object
       type: text
-      default: binary-input:3
       label: {en: Filter change due (object), de: Filterwechsel fällig (Objekt)}
       help: {en: "Binary object, active = filter dirty. Optional.", de: "Binärobjekt, aktiv = Filter verschmutzt. Optional."}
   collect:

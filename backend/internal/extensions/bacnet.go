@@ -250,8 +250,8 @@ func validateBACnet(b *BACnet, fail func(string, ...any), p string) map[string]b
 		fail("%s.discover: true, false or a setting such as {{discover}}", p)
 	}
 	if dev := strings.TrimSpace(string(b.Device)); dev != "" && !isTemplate(dev) {
-		if n, err := strconv.Atoi(dev); err != nil || n < 0 || n > bacnetMaxInstance {
-			fail("%s.device: device instance 0 to %d or a setting such as {{device_instance}}", p, bacnetMaxInstance)
+		if n, err := strconv.Atoi(dev); err != nil || n < 0 || n >= bacnetWildcard {
+			fail("%s.device: device instance 0 to %d or a setting such as {{device_instance}}", p, bacnetWildcard-1)
 		}
 	}
 	if nw := strings.TrimSpace(string(b.Network)); nw != "" && !isTemplate(nw) {
@@ -382,8 +382,8 @@ func bacnetPoll(ctx context.Context, b *BACnet, v Values, dial DialFunc, allow f
 	device := -1
 	if s := strings.TrimSpace(Expand(string(cfg.Device), v)); s != "" {
 		n, err := strconv.Atoi(s)
-		if err != nil || n < 0 || n > bacnetMaxInstance {
-			return nil, fmt.Errorf("invalid device instance %q (0 to %d)", s, bacnetMaxInstance)
+		if err != nil || n < 0 || n >= bacnetWildcard {
+			return nil, fmt.Errorf("invalid device instance %q (0 to %d)", s, bacnetWildcard-1)
 		}
 		device = n
 	}
@@ -420,6 +420,9 @@ func bacnetPoll(ctx context.Context, b *BACnet, v Values, dial DialFunc, allow f
 	c.dnet, c.dadr = dnet, dadr
 
 	res := &bacnetResult{values: map[string]string{}}
+	if c.note != "" {
+		res.details = append(res.details, c.note)
+	}
 	if discover {
 		lo, hi := -1, -1
 		if device >= 0 {
@@ -470,13 +473,20 @@ func bacnetPoll(ctx context.Context, b *BACnet, v Values, dial DialFunc, allow f
 				copy(answers[start:end], vals)
 				continue
 			}
-			if !bacnetFallback(err) {
+			var be *bacnetError
+			switch {
+			case bacnetFallback(err):
+				// the device does not support ReadPropertyMultiple (or the answer would be too long):
+				// read this and all further properties one by one
+				res.details = append(res.details, fmt.Sprintf("ReadPropertyMultiple refused (%v) – reading properties one by one", err))
+				useRPM = false
+			case errors.As(err, &be):
+				// some devices fail the whole request for one unknown object or property: read this
+				// batch one by one, so the other properties still count
+				res.details = append(res.details, fmt.Sprintf("ReadPropertyMultiple failed (%v) – reading these %d properties one by one", err, end-start))
+			default:
 				return nil, c.fail(err)
 			}
-			// the device does not support ReadPropertyMultiple (or the answer would be too long):
-			// read this and all further properties one by one
-			res.details = append(res.details, fmt.Sprintf("ReadPropertyMultiple refused (%v) – reading properties one by one", err))
-			useRPM = false
 		}
 		for i := start; i < end; i++ {
 			val, err := c.readProperty(ctx, refs[i])
@@ -554,6 +564,48 @@ type bacnetClient struct {
 	dnet   int
 	dadr   []byte
 	invoke byte
+	note   string // shown in the test output, e.g. why discovery uses another port
+}
+
+// bacnetListenPort is the local port discovery listens on: the device's BACnet port (tests
+// replace it, the simulated device holds that port itself).
+var bacnetListenPort = func(port string) string { return port }
+
+// isBroadcast reports whether ip is the limited broadcast address or the broadcast address of a
+// subnet of this host (from the netmask of its interfaces).
+func isBroadcast(ip net.IP) bool {
+	ip4 := ip.To4()
+	if ip4 == nil {
+		return false
+	}
+	if ip4.Equal(net.IPv4bcast) {
+		return true
+	}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return false
+	}
+	for _, a := range addrs {
+		n, ok := a.(*net.IPNet)
+		if !ok || n.IP.To4() == nil {
+			continue
+		}
+		mask := n.Mask
+		if len(mask) == net.IPv6len {
+			mask = mask[12:]
+		}
+		if ones, bits := net.IPMask(mask).Size(); bits != 32 || ones > 30 {
+			continue // no broadcast address in /31 and /32
+		}
+		b := make(net.IP, 4)
+		for i := range b {
+			b[i] = n.IP.To4()[i] | ^mask[i]
+		}
+		if b.Equal(ip4) {
+			return true
+		}
+	}
+	return false
 }
 
 func bacnetOpen(ctx context.Context, host, port string, discover bool, dial DialFunc) (*bacnetClient, error) {
@@ -570,11 +622,18 @@ func bacnetOpen(ctx context.Context, host, port string, discover bool, dial Dial
 			}
 			return serr
 		}}
-		pc, err := lc.ListenPacket(ctx, "udp4", ":0")
+		// devices often broadcast I-Am to the BACnet port instead of answering the sender's port:
+		// listen on the BACnet port (shared with other BACnet software where the system allows it)
+		c := &bacnetClient{dest: dest, addr: addr}
+		pc, err := lc.ListenPacket(ctx, "udp4", ":"+bacnetListenPort(port))
 		if err != nil {
-			return nil, fmt.Errorf("BACnet discovery: %w", err)
+			c.note = fmt.Sprintf("UDP port %s not available for discovery (%v) – I-Am answers broadcast to it are missed", bacnetListenPort(port), err)
+			if pc, err = lc.ListenPacket(ctx, "udp4", ":0"); err != nil {
+				return nil, fmt.Errorf("BACnet discovery: %w", err)
+			}
 		}
-		return &bacnetClient{pc: pc.(*net.UDPConn), dest: dest, addr: addr}, nil
+		c.pc = pc.(*net.UDPConn)
+		return c, nil
 	}
 	if dial == nil {
 		dial = (&net.Dialer{}).DialContext
@@ -840,11 +899,7 @@ type bacnetIAm struct {
 
 // whoIs asks for devices (lo..hi, or all with -1) and returns the first I-Am.
 func (c *bacnetClient) whoIs(ctx context.Context, lo, hi int) (*bacnetIAm, error) {
-	broadcast := false
-	if c.dest != nil {
-		ip := c.dest.IP.To4()
-		broadcast = ip != nil && (ip[3] == 255 || ip.Equal(net.IPv4bcast))
-	}
+	broadcast := c.dest != nil && isBroadcast(c.dest.IP)
 	pkt := bvlc(c.npdu(false, bacnetWhoIsAPDU(lo, hi)), broadcast)
 	buf := make([]byte, bacnetMaxPacket+64)
 	for attempt := 0; attempt < bacnetAttempts; attempt++ {

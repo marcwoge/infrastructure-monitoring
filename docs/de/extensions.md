@@ -450,7 +450,7 @@ requests:
 | `bacnet.target` | Gerät oder BACnet-Router als `host` oder `host:port` (Standardport 47808); Standard `{{address}}` |
 | `bacnet.device` | Geräteinstanz (0–4194302), als Zahl oder Einstellung; nur für das Device-Objekt und die Suche nötig. Ohne sie wird das Device-Objekt mit der Platzhalter-Instanz 4194303 gelesen |
 | `bacnet.network`, `bacnet.mac` | für ein Gerät hinter einem BACnet-Router: seine Netznummer (1–65534) und seine Adresse dort (MS/TP 0–254 oder Hex-Bytes wie `c0a80a32bac0`) |
-| `bacnet.discover` | `true` oder eine `bool`-Einstellung: zuerst *Who-Is* an das Ziel senden und das Gerät lesen, das mit *I-Am* antwortet. Auf einem Standort-Collector darf das Ziel die Broadcast-Adresse des lokalen Subnetzes sein (z. B. `192.0.2.255`); das zentrale Ironwatch sendet nur an die Adresse selbst |
+| `bacnet.discover` | `true` oder eine `bool`-Einstellung: zuerst *Who-Is* an das Ziel senden und das Gerät lesen, das mit *I-Am* antwortet. Auf einem Standort-Collector darf das Ziel die Broadcast-Adresse des lokalen Subnetzes sein (z. B. `192.0.2.255`), und der Collector lauscht auf dem BACnet-Port (wo möglich gemeinsam mit anderer BACnet-Software), weil viele Geräte ihr *I-Am* dorthin broadcasten. Das zentrale Ironwatch sendet *Who-Is* nur an die Adresse selbst und sieht nur Geräte, die dem Absender antworten |
 | `bacnet.batch` | Eigenschaften je *ReadPropertyMultiple*-Anfrage (Standard 16, höchstens 50); `1` liest jede Eigenschaft mit *ReadProperty* |
 | `bacnet.reads` | 1 bis 200 Eigenschaften, siehe unten |
 
@@ -469,6 +469,8 @@ Werte werden so zu Zahlen, wie sie kommen: `real`, `double`, `unsigned`, `signed
 BACnet-Einheit, z. B. 62 °C, 64 °F, 98 %), Boolesche Werte 1/0; Zeichenketten dienen als Labels. Ein `null` ergibt
 keinen Wert. Eigenschaften desselben Objekts teilen sich eine Read-Access-Specification; lehnt ein Gerät
 *ReadPropertyMultiple* ab oder bräuchte die Antwort Segmentierung, liest Ironwatch die Eigenschaften einzeln.
+Lässt ein Gerät ein ganzes *ReadPropertyMultiple* wegen eines unbekannten Objekts oder einer unbekannten Eigenschaft
+scheitern, wird dieser Block Eigenschaft für Eigenschaft gelesen, damit die übrigen Werte trotzdem zählen.
 **Verbindung testen** listet jeden Wert mit Objekt, Eigenschaft, Datentyp und Wert, z. B.
 `supply (analog-input:1 present-value) real = 19.5`, bei der Suche außerdem die *I-Am*-Antwort. Fehler einzelner
 Eigenschaften (*unknown object*, *unknown property*) werden je Wert gemeldet, die übrigen zählen trotzdem; keine
@@ -486,9 +488,13 @@ Weg zum Veröffentlichen gibt es nicht. Er abonniert mit QoS 0 und bestätigt de
 Anders als bei den übrigen Anfragetypen überdauert die Verbindung eine Abfrage: Die erste Abfrage verbindet sich und
 abonniert (Retained-Nachrichten kommen sofort), dazwischen schickt der Broker Nachrichten, und jede Abfrage liest die
 letzte Nachricht je Topic. Eine unterbrochene Verbindung wird im Hintergrund neu aufgebaut (nach 5 s, dann bis zu
-einmal pro Minute); die vorher empfangenen Werte bleiben, bis sie veraltet sind. Das Abonnement endet, wenn die
-Instanz drei Intervalle lang (mindestens 5 Minuten) nicht abgefragt wurde, etwa nachdem sie gelöscht oder geändert
-wurde.
+einmal pro Minute); die vorher empfangenen Werte bleiben, bis sie veraltet sind. Retained-Nachrichten zählen ab dem
+Abonnieren (der Broker verrät nicht, wann sie gesendet wurden), und wiederholt der Broker nach einem Neuaufbau eine
+unveränderte Retained-Nachricht, behält sie ihr Alter – ein längst ausgefallener Sensor wirkt so nicht wieder frisch.
+Leere Nachrichten tragen keinen Wert (eine leere Retained-Nachricht löscht das Topic). Das Abonnement endet sofort,
+wenn die Instanz gelöscht, deaktiviert, einem Collector zugewiesen oder ihre Einstellungen geändert werden, nach
+einem Verbindungstest, der es geöffnet hat, und sonst, wenn die Instanz drei Intervalle lang (mindestens 5 Minuten)
+nicht abgefragt wurde.
 
 ```yaml
 requests:
@@ -519,12 +525,12 @@ requests:
 Metriken gelten für jedes Topic des Abonnements, mit `each` nur für die Topics, die zu diesem Topic-Filter passen.
 `value` und `labels` sind Pfade in der JSON-Nachricht wie bei `format: json`; `.` ist die ganze Nachricht – für
 einfache Nachrichten wie `21.5` oder `ON` (mit `map`). Zusätzlich hat jedes Topic `$topic` (das Topic), `$topic.N`
-(Ebene N, ab 0 gezählt; `-1` ist die letzte), `$age` (Sekunden seit der letzten Nachricht) und `$stale` (1, wenn sie
-älter als `stale` ist). Veraltete Topics liefern keine Werte mehr, nur noch `$age` und `$stale` – so unterscheidet ein
+(Ebene N, ab 0 gezählt; `-1` ist die letzte), `$age` (Sekunden seit der letzten Nachricht), `$stale` (1, wenn sie
+älter als `stale` ist) und `$staleAfter` (die Zeit bis „veraltet“ in Sekunden, für Alarmregeln). Veraltete Topics liefern keine Werte mehr, nur noch `$age` und `$stale` – so unterscheidet ein
 Alarm einen Sensor, der nicht mehr meldet, von einem Wert, der sich nicht ändert. Felder, die eine Nachricht nicht
 hat, ergeben eine Warnung, außer die Metrik ist `optional`. Die Instanz ist ausgefallen, solange keine Verbindung zum
-Broker besteht (und keine Werte von vorher vorliegen), und wenn auf keinem Topic länger als `stale` eine Nachricht
-kam.
+Broker besteht (und keine Werte von vorher vorliegen), wenn alle Topics veraltet sind (der Broker antwortet, aber
+nichts veröffentlicht mehr) und wenn nach dem Abonnieren länger als `stale` überhaupt keine Nachricht kam.
 
 Je Abonnement werden höchstens 2000 Topics gehalten, Nachrichten über 64 KB werden übersprungen (in der Testausgabe
 gezählt). Passwort-Einstellungen dürfen in `username`, `password` und `clientKey` stehen; der Broker muss dann die
@@ -1226,8 +1232,10 @@ Filterwechsel fällig, dazu Hersteller, Modell, Firmware und Systemzustand des R
    über einen BACnet-Router erreicht.
 2. In Ironwatch das Paket installieren, *Gerät hinzufügen*, unter *Abgefragt von* den Collector im Gebäudenetz
    wählen, die Adresse des Geräts und, falls bekannt, seine Geräteinstanz eintragen. Die BACnet-Objekte der
-   Datenpunkte wie in der Datenpunktliste eintragen, z. B. `analog-input:1` oder `ai:1`; Datenpunkte, die das Gerät
-   nicht hat, leer lassen. Dann **Verbindung testen**: Das Ergebnis listet jedes Objekt mit seinem Wert; *unknown
+   Datenpunkte wie in der Datenpunktliste eintragen, z. B. `analog-input:1` oder `ai:1`. Nur die Zulufttemperatur
+   ist Pflicht (Standard `analog-input:1`); die übrigen Datenpunkte haben bewusst keinen Standard – ein geratenes
+   Objekt könnte einen Fehlalarm auslösen – und werden nicht gelesen, solange sie leer sind. Dann **Verbindung
+   testen**: Das Ergebnis listet jedes Objekt mit seinem Wert; *unknown
    object* bedeutet eine falsche Objektnummer.
 
 Binärobjekte lesen 1 für *aktiv* – das Paket erwartet, dass *aktiv* Störung, Verdichter läuft und Filter verschmutzt
@@ -1261,7 +1269,9 @@ Sensors.
    listet die Topics mit ihrer letzten Nachricht.
 
 Alarme: *Sensor veraltet* (ein Sensor, der in den letzten 7 Tagen eine Temperatur oder Luftfeuchte gemeldet hat,
-schickt länger als die eingestellte Zeit nichts), *Sensortemperatur hoch* (über 30 °C für 10 Minuten),
+schickt länger als die eingestellte Zeit keinen Messwert – beurteilt anhand der gespeicherten Historie, also auch
+für einen Sensor, der vor einem Neustart von Ironwatch oder des Collectors verstummt ist; nicht, solange der Broker
+nicht erreichbar ist), *Sensortemperatur hoch* (über 30 °C für 10 Minuten),
 *Sensor-Luftfeuchte hoch* (über 70 % für 15 Minuten), *Sensor-Luftfeuchte niedrig* (unter 20 % für 30 Minuten) und
 *Sensor-Batterie schwach* (Info, unter 15 % für eine Stunde). Ist der Broker nicht erreichbar, meldet sich *System
 nicht erreichbar*. Sensoren mit anderen Nachrichten (z. B. Tasmota `tele/<gerät>/SENSOR` mit verschachtelten

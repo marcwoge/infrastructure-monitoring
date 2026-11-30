@@ -28,4 +28,14 @@ func TestDestinationSettings(t *testing.T) {
 	if got := m.Device.DestinationSettings(); !reflect.DeepEqual(got, map[string]bool{"url": true, "skip_tls_verify": true}) {
 		t.Fatalf("proxmox: %v", got)
 	}
+	// MQTT: broker, TLS switch, CA (another CA lets another broker pass) and certificate check
+	if raw, err = os.ReadFile("../../../extensions/mqtt-sensors.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	if m, err = Parse(raw); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Device.DestinationSettings(); !reflect.DeepEqual(got, map[string]bool{"address": true, "tls": true, "ca": true, "skip_tls_verify": true}) {
+		t.Fatalf("mqtt: %v", got)
+	}
 }
