@@ -134,6 +134,9 @@ type Server struct {
 	// sums caches the SHA-256 of runner and watchdog for the installers
 	sums sumCache
 
+	// topo is the last topology map, shared by all users for a few seconds (see fullTopology)
+	topo topologyCache
+
 	// clockOffset shifts the time used for TOTP checks (tests only).
 	clockOffset atomic.Int64
 

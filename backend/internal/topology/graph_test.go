@@ -24,10 +24,13 @@ func testInput(now time.Time) Input {
 			h(4, "acme", "node-a", "linux"), h(5, "acme", "vm-db", "linux"), h(6, "acme", "nas01", "linux"),
 			h(7, "hoster", "hv-shared", "linux"), h(8, "acme", "vm-shop", "linux"), h(9, "hoster", "hoster-secret-sw", "network"),
 			{ID: 10, Tenant: "acme", Host: "app2", Site: "hq", OS: "linux", LastSeen: now.Add(-time.Hour)},
+			h(11, "acme", "collector-hq", "linux"),
 		},
 		Deps: map[alerting.SystemKey]alerting.Parent{
 			{Tenant: "acme", Host: "vm-db"}:   {Tenant: "acme", Host: "node-a", Source: alerting.DepProxmox},
 			{Tenant: "acme", Host: "vm-shop"}: {Tenant: "hoster", Host: "hv-shared", Source: alerting.DepProxmox},
+			// the switch is polled by the site collector that is plugged into it
+			{Tenant: "acme", Host: "sw-core"}: {Tenant: "acme", Host: "collector-hq", Source: alerting.DepCollector},
 		},
 		Devices: []store.Device{{TenantSlug: "acme", Name: "sw-access-02", Address: "192.0.2.12"}},
 		Neighbors: []DeviceNeighbor{
@@ -38,6 +41,8 @@ func testInput(now time.Time) Input {
 			{Tenant: "acme", Device: "sw-core", Neighbor: Neighbor{Protocol: ProtoLLDP, LocalPort: "ge-0/0/3", SysName: "web1.example.org", PortID: "02:00:5e:00:53:01", PortDesc: "eno1"}},
 			{Tenant: "acme", Device: "sw-access-02", Neighbor: Neighbor{Protocol: ProtoCDP, LocalPort: "Gi1/0/5", ChassisID: "02:00:5e:00:53:66"}},
 			{Tenant: "acme", Device: "sw-access-02", Neighbor: Neighbor{Protocol: ProtoLLDP, LocalPort: "Gi1/0/9", SysName: "printer-3", SysDescr: "Example printer"}},
+			// the site collector on a switch port: suggesting the switch as its parent would close a cycle
+			{Tenant: "acme", Device: "sw-core", Neighbor: Neighbor{Protocol: ProtoLLDP, LocalPort: "ge-0/0/2", SysName: "collector-hq"}},
 			// a name that exists only in another tenant is not matched there
 			{Tenant: "acme", Device: "sw-core", Neighbor: Neighbor{Protocol: ProtoLLDP, LocalPort: "ge-0/0/7", SysName: "hv-shared"}},
 			// a device without metrics is left out
@@ -133,6 +138,24 @@ func TestBuild(t *testing.T) {
 	b, _ := json.Marshal(Build(testInput(now)))
 	if string(a) != string(b) {
 		t.Fatal("build not deterministic")
+	}
+}
+
+func TestReaches(t *testing.T) {
+	k := func(h string) alerting.SystemKey { return alerting.SystemKey{Tenant: "acme", Host: h} }
+	deps := map[alerting.SystemKey]alerting.Parent{
+		k("vm1"):    {Tenant: "acme", Host: "Node1", Source: alerting.DepProxmox},
+		k("node1"):  {Tenant: "acme", Host: "sw1", Source: alerting.DepManual},
+		k("sw1"):    {Tenant: "acme", Host: "collector", Source: alerting.DepCollector},
+		k("loop-a"): {Tenant: "acme", Host: "loop-b"},
+		k("loop-b"): {Tenant: "acme", Host: "loop-a"},
+	}
+	// collector → vm1 would be a cycle (vm1 → node1 → sw1 → collector); vm1 → collector is fine
+	if !alerting.Reaches(deps, k("vm1"), k("collector")) || alerting.Reaches(deps, k("collector"), k("vm1")) {
+		t.Fatal("chain")
+	}
+	if !alerting.Reaches(deps, k("sw1"), k("SW1")) || alerting.Reaches(deps, k("loop-a"), k("vm1")) {
+		t.Fatal("self or existing loop")
 	}
 }
 

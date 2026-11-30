@@ -197,6 +197,48 @@ func TestTopologyAPI(t *testing.T) {
 	if len(g.Suggestions) != 0 {
 		t.Fatalf("suggestion after confirming: %+v", g.Suggestions)
 	}
+	// parents may not close a cycle, also through dependencies found automatically
+	if err := e.st.UpsertHost(ctx, store.HostRecord{Tenant: "acme", Host: "collector-hq", Site: "hq", OS: "linux", LastSeen: now}); err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]int64{}
+	var hl struct {
+		Hosts []store.HostRecord `json:"hosts"`
+	}
+	_ = json.Unmarshal(a.expect("GET", "/api/v1/hosts", nil, 200).raw, &hl)
+	for _, h := range hl.Hosts {
+		ids[h.Tenant+"/"+h.Host] = h.ID
+	}
+	// the switch sees its site collector on a port (a neighbour report drops the shared map at once)
+	rep.Results[0].Neighbors = append(rep.Results[0].Neighbors, topology.Neighbor{Protocol: "lldp", LocalPort: "ge-0/0/2", SysName: "collector-hq"})
+	if st, _ := agentCall(t, e, token, "POST", "/agent/topology/report?id=collector-hq", rep); st != 204 {
+		t.Fatal("report")
+	}
+	g, _ = getTopology(t, a)
+	seen := false
+	for _, ed := range g.Edges {
+		if (ed.From == core && ed.To == topology.SystemID("acme", "collector-hq")) || (ed.To == core && ed.From == topology.SystemID("acme", "collector-hq")) {
+			seen = strings.Join(ed.Sources, ",") == "collector,lldp"
+		}
+	}
+	if !seen {
+		t.Fatalf("collector link: %+v", g.Edges)
+	}
+	for _, s := range g.Suggestions {
+		if s.ChildID == topology.SystemID("acme", "collector-hq") {
+			t.Fatalf("collector suggested below the switch it polls: %+v", s)
+		}
+	}
+	// sw-core is polled by collector-hq: collector-hq cannot depend on sw-core
+	if r := a.call("PUT", "/api/v1/hosts/"+itoa(ids["acme/collector-hq"])+"/parent", map[string]string{"tenant": "acme", "host": "sw-core"}); r.body["field"] != "host" {
+		t.Fatalf("cycle through the collector dependency: %s", r.raw)
+	}
+	a.expect("PUT", "/api/v1/hosts/"+itoa(ids["acme/web1"])+"/parent", map[string]string{"tenant": "acme", "host": "sw-core"}, 204)
+	if r := a.call("PUT", "/api/v1/hosts/"+itoa(ids["acme/collector-hq"])+"/parent", map[string]string{"tenant": "acme", "host": "web1"}); r.body["field"] != "host" {
+		t.Fatalf("cycle through two steps: %s", r.raw)
+	}
+	a.expect("PUT", "/api/v1/hosts/"+itoa(ids["acme/sw-core"])+"/parent", map[string]string{"tenant": "acme", "host": "collector-hq"}, 204) // the same as found automatically
+
 	found := false
 	for _, ed := range g.Edges {
 		if ed.From == topology.SystemID("other", "srv-secret") && ed.To == topology.SystemID("other", "sw-other") {

@@ -7,7 +7,7 @@ import { api, type TopoEdge, type TopoNode, type TopoSuggestion, type User } fro
 import { navigate } from "../router";
 import { ErrorBanner, formatDateTime, useAction } from "../ui";
 import { usePoll } from "../usePoll";
-import { bounds, filterGraph, layout, nodeType, zoomAt, type Filter, type Point } from "../topoLayout";
+import { bounds, filterGraph, layout, layoutKey, nodeType, zoomAt, type Filter, type Point } from "../topoLayout";
 
 /**
  * Topology map: systems and devices with live status, linked by LLDP/CDP neighbours, the dependencies used for
@@ -29,7 +29,8 @@ const statusColor: Record<string, string> = {
 };
 
 type View = { x: number; y: number; k: number };
-type Drag = { kind: "pan"; sx: number; sy: number; view: View } | { kind: "node"; id: string; sx: number; sy: number; start: Point; moved: boolean };
+// a pan that starts on a node (outside edit mode) opens the node when the pointer did not move
+type Drag = { kind: "pan"; sx: number; sy: number; view: View; node?: string; moved?: boolean } | { kind: "node"; id: string; sx: number; sy: number; start: Point; moved: boolean };
 
 export function TopologyPage({ user }: { user: User }) {
   const { t, i18n } = useTranslation();
@@ -53,10 +54,15 @@ export function TopologyPage({ user }: { user: User }) {
   const byId = useMemo(() => new Map(all.nodes.map((n) => [n.id, n])), [all]);
 
   // layout of what is shown; pinned nodes keep their place
-  const positions = useMemo(
-    () => layout(nodes.map((n) => ({ id: n.id, group: n.site ?? "", x: n.x, y: n.y })), edges),
-    [nodes, edges],
-  );
+  // recalculated only when nodes, edges or pins change, not when a poll brings new states (the O(n²) layout
+  // would run every 30 seconds otherwise)
+  const shape = useRef({ nodes, edges });
+  shape.current = { nodes, edges };
+  const key = useMemo(() => layoutKey(nodes, edges), [nodes, edges]);
+  const positions = useMemo(() => {
+    const { nodes: ns, edges: es } = shape.current;
+    return layout(ns.map((n) => ({ id: n.id, group: n.site ?? "", x: n.x, y: n.y })), es);
+  }, [key]);
   const pos = (id: string) => moved[id] ?? positions.get(id) ?? { x: 0, y: 0 };
 
   // view: pan and zoom; fitted once to the first data
@@ -100,6 +106,12 @@ export function TopologyPage({ user }: { user: User }) {
   };
   const onNodeDown = (e: ReactPointerEvent, id: string) => {
     e.stopPropagation();
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    // nodes are moved (and pinned) only in edit mode; otherwise dragging a node pans the map
+    if (!editing || !canEdit || byId.get(id)?.kind === "external") {
+      drag.current = { kind: "pan", sx: e.clientX, sy: e.clientY, view, node: id };
+      return;
+    }
     drag.current = { kind: "node", id, sx: e.clientX, sy: e.clientY, start: pos(id), moved: false };
     (e.target as Element).setPointerCapture?.(e.pointerId);
   };
@@ -107,6 +119,8 @@ export function TopologyPage({ user }: { user: User }) {
     const d = drag.current;
     if (!d) return;
     if (d.kind === "pan") {
+      if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return;
+      d.moved = true;
       setView({ ...d.view, x: d.view.x + e.clientX - d.sx, y: d.view.y + e.clientY - d.sy });
       return;
     }
@@ -114,14 +128,17 @@ export function TopologyPage({ user }: { user: User }) {
     const dy = (e.clientY - d.sy) / view.k;
     if (!d.moved && Math.hypot(dx, dy) < 4) return;
     // only systems and neighbours of the user's tenants can be pinned
-    if (!canEdit || byId.get(d.id)?.kind === "external") return;
     d.moved = true;
     setMoved((m) => ({ ...m, [d.id]: { x: d.start.x + dx, y: d.start.y + dy } }));
   };
   const onUp = () => {
     const d = drag.current;
     drag.current = null;
-    if (!d || d.kind !== "node") return;
+    if (!d) return;
+    if (d.kind === "pan") {
+      if (d.node && !d.moved) clickNode(d.node);
+      return;
+    }
     if (d.moved) {
       const p = moved[d.id];
       if (p) void action.run(() => api.saveTopologyPositions({ pin: [{ node: d.id, x: p.x, y: p.y }] })).then(topo.refresh);

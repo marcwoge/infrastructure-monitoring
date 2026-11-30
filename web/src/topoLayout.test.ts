@@ -2,7 +2,7 @@
 // Run with `npm test` (node --test; Node strips the types).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bounds, filterGraph, hash, layout, zoomAt } from "./topoLayout.ts";
+import { bounds, filterGraph, hash, layout, layoutKey, zoomAt } from "./topoLayout.ts";
 
 const nodes = [
   { id: "sys:acme/sw-core", group: "hq" },
@@ -73,4 +73,17 @@ test("filters keep matching nodes, their anonymous neighbours and the edges betw
   assert.deepEqual(r.edges, [es[1], es[2]]);
   assert.deepEqual(filterGraph(ns, es, { tenant: "", site: "", type: "neighbor" }).nodes.map((n) => n.id), ["c"]);
   assert.equal(filterGraph(ns, es, { tenant: "", site: "", type: "" }).nodes.length, 5);
+});
+
+test("the layout key ignores states and order, but not pins, sites or edges", () => {
+  const ns = [
+    { id: "a", site: "hq", status: "ok" },
+    { id: "b", site: "hq", status: "ok" },
+  ];
+  const es = [{ from: "a", to: "b" }];
+  const base = layoutKey(ns, es);
+  assert.equal(layoutKey([{ ...ns[1], status: "down" }, ns[0]], es), base);
+  assert.notEqual(layoutKey([{ ...ns[0], x: 1, y: 2 }, ns[1]], es), base);
+  assert.notEqual(layoutKey([{ ...ns[0], site: "branch" }, ns[1]], es), base);
+  assert.notEqual(layoutKey(ns, []), base);
 });

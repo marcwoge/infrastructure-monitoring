@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"sync"
 	"time"
 
 	"ironwatch/internal/alerting"
@@ -65,8 +66,12 @@ func (s *Server) topologyInput(ctx context.Context) (topology.Input, error) {
 			Protocol: n.Protocol, LocalPort: n.LocalPort, ChassisID: n.ChassisID, PortID: n.PortID, PortDesc: n.PortDesc,
 			SysName: n.SysName, SysDescr: n.SysDescr, MgmtAddr: n.MgmtAddr}})
 	}
-	if in.Discovered, err = s.opt.Store.ListDiscovered(ctx, store.DiscoveredQuery{}); err != nil {
-		return in, err
+	// discovery results only help to match neighbours (chassis MAC, address): not needed without any, and only
+	// devices seen in the last weeks
+	if len(in.Neighbors) > 0 {
+		if in.Discovered, err = s.opt.Store.ListDiscovered(ctx, store.DiscoveredQuery{SeenSince: in.Now.AddDate(0, 0, -30)}); err != nil {
+			return in, err
+		}
 	}
 	links, err := s.opt.Store.ListTopologyLinks(ctx)
 	if err != nil {
@@ -102,26 +107,68 @@ type topologyWalkView struct {
 	Neighbors int        `json:"neighbors"`
 }
 
+// topologyTTL: how long a built map is shared by all requests. The map polls every 30 seconds; building it reads
+// the dependencies (PromQL), neighbours and discovery results of all tenants, so it is built once for everyone and
+// then limited per user. Changes made through the map (pins, links, suggestions, parents, neighbour reports)
+// drop it at once.
+const topologyTTL = 20 * time.Second
+
+// topologyCache holds the last full (unscoped) map.
+type topologyCache struct {
+	mu    sync.Mutex
+	at    time.Time
+	graph topology.Graph
+	walks []topologyWalkView
+}
+
+func (c *topologyCache) invalidate() {
+	c.mu.Lock()
+	c.at = time.Time{}
+	c.mu.Unlock()
+}
+
+// fullTopology returns the map of all tenants, built at most once per topologyTTL (concurrent requests wait for one
+// build instead of each running it).
+func (s *Server) fullTopology(ctx context.Context) (topology.Graph, []topologyWalkView, error) {
+	c := &s.topo
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.at.IsZero() && time.Since(c.at) < topologyTTL {
+		return c.graph, c.walks, nil
+	}
+	in, err := s.topologyInput(ctx)
+	if err != nil {
+		return topology.Graph{}, nil, err
+	}
+	states, err := s.opt.Store.TopologyWalkStates(ctx)
+	if err != nil {
+		return topology.Graph{}, nil, err
+	}
+	walks := []topologyWalkView{}
+	for _, d := range in.Devices {
+		if !d.Enabled {
+			continue
+		}
+		st := states[d.ID]
+		walks = append(walks, topologyWalkView{Device: d.Name, Tenant: d.TenantSlug, Collector: d.Collector, WalkedAt: st.WalkedAt, Error: st.Error, Neighbors: st.Neighbors})
+	}
+	c.graph, c.walks, c.at = topology.Build(in), walks, time.Now()
+	return c.graph, c.walks, nil
+}
+
 func (s *Server) getTopology(w http.ResponseWriter, r *http.Request) {
-	in, err := s.topologyInput(r.Context())
+	full, all, err := s.fullTopology(r.Context())
 	if err != nil {
 		s.internalError(w, err)
 		return
 	}
 	sc := requestScope(r)
-	g := topology.Project(topology.Build(in), sc.allows)
-	states, err := s.opt.Store.TopologyWalkStates(r.Context())
-	if err != nil {
-		s.internalError(w, err)
-		return
-	}
+	g := topology.Project(full, sc.allows)
 	walks := []topologyWalkView{}
-	for _, d := range in.Devices {
-		if !d.Enabled || !sc.allows(d.TenantSlug) {
-			continue
+	for _, wv := range all {
+		if sc.allows(wv.Tenant) {
+			walks = append(walks, wv)
 		}
-		st := states[d.ID]
-		walks = append(walks, topologyWalkView{Device: d.Name, Tenant: d.TenantSlug, Collector: d.Collector, WalkedAt: st.WalkedAt, Error: st.Error, Neighbors: st.Neighbors})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"nodes": g.Nodes, "edges": g.Edges, "suggestions": g.Suggestions, "walks": walks})
 }
@@ -172,6 +219,7 @@ func (s *Server) saveTopologyPositions(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	s.topo.invalidate()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -229,6 +277,7 @@ func (s *Server) createTopologyLink(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	s.topo.invalidate()
 	s.audit(r, "topology.link_created", a.Tenant+"/"+a.Host, map[string]any{"to": b.Tenant + "/" + b.Host})
 	writeJSON(w, http.StatusOK, map[string]any{"id": id})
 }
@@ -252,6 +301,7 @@ func (s *Server) deleteTopologyLink(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	s.topo.invalidate()
 	s.audit(r, "topology.link_deleted", l.ATenant+"/"+l.AHost, map[string]any{"to": l.BTenant + "/" + l.BHost})
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -279,6 +329,7 @@ func (s *Server) dismissTopologySuggestion(w http.ResponseWriter, r *http.Reques
 		s.internalError(w, err)
 		return
 	}
+	s.topo.invalidate()
 	s.audit(r, "topology.suggestion_dismissed", strings.TrimPrefix(req.Child, "sys:"), map[string]any{"parent": strings.TrimPrefix(req.Parent, "sys:")})
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -364,6 +415,7 @@ func (s *Server) recordTopology(ctx context.Context, res topology.Result) error 
 		list = append(list, store.TopologyNeighbor{Protocol: n.Protocol, LocalPort: clip(n.LocalPort, 255), ChassisID: clip(n.ChassisID, 255),
 			PortID: clip(n.PortID, 255), PortDesc: clip(n.PortDesc, 255), SysName: clip(n.SysName, 255), SysDescr: clip(n.SysDescr, 512), MgmtAddr: mgmt})
 	}
+	defer s.topo.invalidate()
 	return s.opt.Store.RecordTopologyWalk(ctx, res.Device, clip(res.Error, 500), list)
 }
 

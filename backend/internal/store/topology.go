@@ -238,8 +238,9 @@ type TopologyWalkState struct {
 
 // TopologyWalkStates returns the walk state of every device by ID.
 func (s *Store) TopologyWalkStates(ctx context.Context) (map[int64]TopologyWalkState, error) {
-	rows, err := s.pool.Query(ctx, `SELECT d.id, d.topology_walked_at, d.topology_error,
-		(SELECT count(*) FROM topology_neighbors n WHERE n.device_id = d.id) FROM devices d`)
+	rows, err := s.pool.Query(ctx, `SELECT d.id, d.topology_walked_at, d.topology_error, count(n.id)
+		FROM devices d LEFT JOIN topology_neighbors n ON n.device_id = d.id
+		WHERE d.enabled GROUP BY d.id`)
 	if err != nil {
 		return nil, err
 	}

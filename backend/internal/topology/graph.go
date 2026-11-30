@@ -335,7 +335,10 @@ func Build(in Input) Graph {
 	}
 	sort.Slice(out.Edges, func(i, j int) bool { return out.Edges[i].ID < out.Edges[j].ID })
 
-	// suggestions: a system linked (LLDP/CDP) to exactly one network device of its tenant, without a parent
+	// suggestions: a system without a parent that LLDP/CDP shows linked to a network device of its tenant; one
+	// suggestion per such device (an administrator picks one). Never a device that already depends, directly or
+	// through others, on the system (e.g. a switch polled by the site collector that would be its child): confirming
+	// it would close a cycle in which no outage is notified.
 	isNetwork := func(id string) bool { h, ok := hostByKey[id]; return ok && h.OS == "network" }
 	cands := map[string][]Suggestion{}
 	for _, e := range out.Edges {
@@ -361,7 +364,11 @@ func Build(in Input) Graph {
 		if !okc || !okp || ch.Tenant != ph.Tenant || in.Dismissed[child+"|"+parent] {
 			continue
 		}
-		if _, has := in.Deps[alerting.SystemKey{Tenant: ch.Tenant, Host: strings.ToLower(ch.Host)}]; has {
+		childKey := alerting.SystemKey{Tenant: ch.Tenant, Host: strings.ToLower(ch.Host)}
+		if _, has := in.Deps[childKey]; has {
+			continue
+		}
+		if alerting.Reaches(in.Deps, alerting.SystemKey{Tenant: ph.Tenant, Host: ph.Host}, childKey) {
 			continue
 		}
 		cands[child] = append(cands[child], Suggestion{ChildID: child, ChildHostID: ch.ID, ParentID: parent,

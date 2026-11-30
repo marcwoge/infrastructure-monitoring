@@ -25,6 +25,12 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   library. See [Using → Topology map](docs/en/using.md#topology-map) ·
   [Bedienung → Topologiekarte](docs/de/using.md#topologiekarte).
 
+### Fixed
+
+- A dependency set on a system's detail page can no longer close a cycle – also not through dependencies found
+  automatically (e.g. a site collector made to depend on a switch it polls). In a cycle every outage counted as a
+  follow-on fault and none was notified.
+
 ### Upgrade notes
 
 - Site collectors read the neighbours of their devices only with an updated runner: run the collector's install

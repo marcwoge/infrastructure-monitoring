@@ -162,3 +162,13 @@ export function filterGraph<N extends FilterNode, E extends LayoutEdge>(nodes: N
   }
   return { nodes: nodes.filter((n) => keep.has(n.id)), edges: edges.filter((e) => keep.has(e.from) && keep.has(e.to)) };
 }
+
+/**
+ * What the layout depends on: node IDs with their pins and site, and the edges. Equal keys give equal layouts, so a
+ * poll that only changes states does not lay the map out again.
+ */
+export function layoutKey(nodes: (LayoutNode & { site?: string })[], edges: LayoutEdge[]): string {
+  const n = nodes.map((x) => `${x.id}@${x.site ?? ""}${x.x !== undefined ? `:${x.x},${x.y}` : ""}`).sort();
+  const e = edges.map((x) => `${x.from}>${x.to}`).sort();
+  return `${n.join("|")}#${e.join("|")}`;
+}
