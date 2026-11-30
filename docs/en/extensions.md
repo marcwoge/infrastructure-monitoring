@@ -306,7 +306,8 @@ SNMP metrics use `oid` or `walk` instead of `value`:
 
 - `oid` – numeric OID of a single value (`.0` for scalars). Labels name further OIDs.
 - `walk` – OID of a table column; every row becomes a series. Labels are `index` (the row index) or another
-  column of the same table, whose value in the same row is used.
+  column of the same table, whose value in the same row is used. An empty table is reported as a warning unless the
+  metric is `optional` (e.g. an alarm table that only has rows while an alarm is active).
 - Numbers (Integer, Counter, Gauge, TimeTicks in hundredths of a second) are taken as they are – use `scale`,
   e.g. `0.01` for TimeTicks → seconds. Text values can be turned into numbers with `map`; binary values such as MAC
   addresses become `00:1a:2b:…`.
@@ -774,6 +775,11 @@ its line to `index.json.sig`), let the administrators add the new public key, an
   metrics, a fact computed from two flags.
 - [eastron-sdm630.yaml](../../extensions/eastron-sdm630.yaml) – `format: modbus` with float32 input registers in
   several blocks, fixed `phase` labels, a pause for slow gateways.
+- [dse-genset.yaml](../../extensions/dse-genset.yaml) – `format: modbus` with holding registers, `bits` of a status
+  register, 32-bit values, sentinel values left out by range filters in PromQL, an alert on the history of a counter
+  (`tlast_change_over_time`, `lifetime`).
+- [eaton-ups.yaml](../../extensions/eaton-ups.yaml) – SNMP alarm table whose rows point to well-known alarm OIDs,
+  one metric per alarm with a `map` and `optional` walks.
 - [bacnet-cooling.yaml](../../extensions/bacnet-cooling.yaml) – `format: bacnet` with the objects as settings (empty
   settings skip a read), one flag of `status-flags`, the device object in an `optional` request.
 - [mqtt-sensors.yaml](../../extensions/mqtt-sensors.yaml) – `format: mqtt` with TLS and client certificate settings,
@@ -783,7 +789,7 @@ its line to `index.json.sig`), let the administrators add the new public key, an
 - [apc-rpdu.yaml](../../extensions/apc-rpdu.yaml) – YAML anchors for shared label sets, a ratio of two tables joined
   `on` a label, unique alert subjects with `label_join`, a rule that looks back 7 days with `max_over_time`.
 - [power-room.yaml](../../extensions/power-room.yaml) – a package with dashboards only, combining the metrics of
-  several packages.
+  several packages; [power-supply.yaml](../../extensions/power-supply.yaml) the same with `{__name__=~"…"}`.
 - [guacamole.yaml](../../extensions/guacamole.yaml) – sign-in with a form body, the token in a header of its own
   (`login.header`), logout with `DELETE`, `each` over an object keyed by identifier with `$key`.
 - [step-ca.yaml](../../extensions/step-ca.yaml) – public health endpoint with a `map`, `optional` requests.
@@ -1121,12 +1127,15 @@ Alerts:
 
 ### Setting up a UPS
 
-Two packages cover most UPS devices with a network card:
+Three packages cover most UPS devices with a network card:
 
-- *UPS (standard UPS-MIB)* for devices that implement RFC 1628 – Eaton, Riello, Socomec, Generex CS141 and the
-  network cards of many other vendors.
+- *UPS (standard UPS-MIB)* for devices that implement RFC 1628 – Riello (NetMan), Socomec (NET VISION), Generex
+  CS141, Eaton and the network cards of many other vendors.
 - *APC UPS* for APC / Schneider Electric with a network management card (PowerNet-MIB). It also interprets the
   card's syslog messages: battery operation, power restored, self-test, battery replacement, logins.
+- *Eaton UPS (XUPS-MIB)* for Eaton and Powerware with a network card (Network-M2/M3, Network-MS, ConnectUPS): the
+  vendor MIB adds the battery failure, aged and test flags, the serial number and the date of the last battery
+  replacement.
 
 1. On the network card, enable SNMP – preferably SNMPv3 with a read-only user (APC: *Configuration → Network →
    SNMPv3 → User Profiles* and *Access Control*), otherwise v1/v2c with a read community. Allow access from the
@@ -1138,9 +1147,20 @@ Two packages cover most UPS devices with a network card:
 
 ![UPS detail page](../images/en/ups.png)
 
-Alerts: *UPS on battery* and *battery low* (critical), *low charge* (below 50 % for 5 minutes), *high load*
-(above 80 % for 10 minutes), *UPS alarm* (UPS-MIB: active alarms), *replace battery* and *self-test failed*
-(APC). *Network device not responding* fires when the card does not answer.
+Alerts: *UPS on battery* and *battery low* (critical), *UPS overloaded* (critical, above 90 % for 2 minutes),
+*low charge* (below 50 % for 5 minutes), *high load* (above 80 % for 10 minutes), *short UPS runtime* (below
+10 minutes for 2 minutes), *UPS on bypass* (2 minutes), *replace battery* (APC: replace indicator; UPS-MIB: alarm
+*battery bad*; Eaton: battery aged or alarm *battery bad*), *self-test failed*, *high battery temperature* (above
+40 °C for 10 minutes; APC and UPS-MIB, a missing sensor gives no alarm), *UPS alarm* (UPS-MIB and Eaton: active
+alarms), *UPS self-test disabled* (APC: automatic test set to *never*) and for Eaton *UPS battery failure*, *UPS
+temperature alarm* and *UPS failure* (internal, inverter or charger). *Network device not responding* fires when
+the card does not answer.
+
+Self-test date: only APC cards report a calendar date (shown as *Last self-test*). UPS-MIB only knows the card's
+uptime at the last test – lost on a restart of the card, and many cards only report tests started over SNMP – and
+XUPS-MIB has no date at all, so there is no "self-test overdue" rule; rely on the UPS's own automatic self-test
+schedule (APC: *UPS self-test disabled* checks it). The battery replacement date (APC, Eaton) is free text on the
+card and only shown.
 
 ### Setting up a UPS with Network UPS Tools
 
@@ -1162,8 +1182,10 @@ charge, runtime, load, input and output voltage, battery voltage and temperature
 
 Not every UPS reports every value – an APC Back-UPS, for example, has no output voltage; missing values are left
 out. Alerts: *UPS on battery*, *UPS battery low* and *UPS overloaded* (critical), *Replace UPS battery*, *Short UPS
-runtime* (below 10 minutes for 2 minutes) and *High UPS load* (above 80 % for 10 minutes). *Network device not
-responding* fires when the NUT server does not answer.
+runtime* (below 10 minutes for 2 minutes), *High UPS load* (above 80 % for 10 minutes), *UPS on bypass* (2 minutes)
+and *High UPS battery temperature* (above 40 °C for 10 minutes). NUT reports the result of the last self-test
+(`ups.test.result`) as free text that differs per driver, so it is not evaluated. *Network device not responding*
+fires when the NUT server does not answer.
 
 ### Setting up an Eastron SDM630 energy meter
 
@@ -1184,6 +1206,48 @@ Energy is stored in Wh (`sdm630_import_energy_wh` and so on). Alerts: *Phase vol
 *Mains frequency out of range* (more than 0.5 Hz away from 50 Hz for 2 minutes). *Network device not responding*
 fires when the gateway does not answer. Other meters can be added as packages of their own with the same request
 type, see [Modbus requests](#modbus-requests).
+
+### Setting up a generator controller (Deep Sea Electronics)
+
+The package *Generator controller Deep Sea Electronics (Modbus)* reads a DSE controller of a standby generator over
+Modbus TCP – controllers with an Ethernet port, or RS485 controllers behind a Modbus TCP gateway. It uses the register map of the DSE
+*GenComm* standard (version 2.228) and only reads holding registers (function code 3): the mode keys and the system
+control page are never touched.
+
+1. In the controller's configuration enable Modbus TCP (or the RS485 port and the gateway), note the slave ID and
+   give it a fixed address. Allow TCP 502 only from the site collector – Modbus has no authentication, so keep the
+   controller in the facility network and let a site collector inside it poll it.
+2. In Ironwatch install the package, *Add device*, choose the site collector under *Polled by*, enter the address
+   and the slave ID as *unit*, then **Test connection**. It lists every register with its raw value; registers the
+   controller does not implement show the GenComm "unimplemented" value (e.g. `0xFFFF`) and are left out of facts,
+   charts and alerts.
+
+Values: control mode, shutdown/controlled shutdown/electrical trip/warning alarm flags, engine speed, coolant temperature, oil pressure,
+fuel level, starter battery voltage, generator and mains voltage (L-N per phase) and frequency, generator power, and
+(page 7 of the 8xxx/7xxx/6xxx/L40x/4xxx families) run hours, number of starts and the time to the next maintenance.
+The 3xx and Exxx families lay out page 7 differently: there run hours, starts, *maintenance due* and *test run
+overdue* are not valid – switch these two rules off under *Settings → Alert rules* for such controllers.
+
+Alerts: *Generator not in AUTO* (critical, 15 minutes in STOP, OFF, MANUAL, test off load or configuration mode –
+the classic failure after maintenance; *AUTO with manual restore* counts as automatic, and *test on load* does not
+alarm, because the monthly load test runs in that mode with staff on site; a test left running shows up as
+*Generator running*), *Generator shutdown alarm* (critical: shutdown alarm, controlled shutdown, electrical trip or
+controller failure – a failed start shows up here as the shutdown alarm the controller raises),
+*Mains failure at the generator* (critical, a mains phase below 80 V for a minute; only phases that carried more than
+150 V in the last 7 days count, so single-phase or unwired mains sensing gives no alarm), *Generator running* (the
+engine turns for a minute – on mains failure and during scheduled test runs in AUTO; not in the manual test modes
+*test on load* and *test off load*), *Generator warning alarm*, *Generator fuel low*
+(below 30 %), *Generator starter battery low* (below 12 V per 12 V for 10 minutes; a battery that showed more than 18 V
+in the last 7 days counts as 24 V), *Generator maintenance due* and *Generator test run overdue* (the engine run time has not grown for more than
+30 days; the threshold can be raised up to 45 days, the window of the rule; a new device only counts the days
+Ironwatch has seen it).
+
+Not in the standard, so not read: the date of the last test run (the run time history stands in for it), flags for
+"mains available" and "generator on load" (the mains voltage and the engine speed stand in for them), and the
+individual named alarms (fail to start, low oil pressure, …) – their register position differs per controller
+family; the controller's display or event log names the alarm behind *shutdown alarm*. ComAp, DEIF and Woodward
+controllers are not covered yet. The package was tested against register images built from the standard, not
+against a real controller – check the values in **Test connection** before relying on the alerts.
 
 ### Setting up a cooling unit (BACnet)
 
@@ -1318,6 +1382,13 @@ above 30 °C, contacts in alarm, UPS devices on battery, breakers off, the highe
 with their state, the highest phase load per PDU, power per site, and the PDU energy of the last 30 days per tenant
 and site – a basis for allocating power costs. It has no devices of its own; panels of packages that are not
 installed stay empty.
+
+### The dashboard "Power supply"
+
+The package *Power supply dashboard* adds the dashboard *Power supply* for the UPS and generator packages (UPS-MIB,
+APC, Eaton, NUT, DSE): UPS devices on battery and on bypass, generators not in AUTO and running, the power source and
+the runtime of every UPS, the control mode and the days since the last engine run of every generator, battery charge
+and fuel level over time. It has no devices of its own; panels of packages that are not installed stay empty.
 
 ### Setting up a Synology NAS
 

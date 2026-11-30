@@ -1,0 +1,308 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: Eaton (and Powerware) UPS with a network card (Network-M2, Network-M3, Network-MS,
+# ConnectUPS) through the vendor MIB XUPS-MIB (enterprise 534, xupsMIB = 1.3.6.1.4.1.534.1).
+# Every OID below was checked against XUPS-MIB LAST-UPDATED 201909270000Z (object names in the comments).
+# The card answers SNMP read requests only; Ironwatch never sets an object (xupsTestStart stays untouched).
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: eaton-ups
+version: 1.0.0
+name: {en: Eaton UPS (XUPS-MIB), de: Eaton-USV (XUPS-MIB)}
+description:
+  en: Power source (mains, battery, bypass, high-efficiency mode), battery charge, runtime and state (failure, aged, low capacity), last battery test, load, voltage, current and power per phase, ambient temperature and active alarms of Eaton UPS devices with a network card (XUPS-MIB over SNMP).
+  de: Stromquelle (Netz, Batterie, Bypass, Hochwirkungsgrad-Modus), Batterieladung, Restlaufzeit und Batteriezustand (Fehler, gealtert, geringe Kapazität), letzter Batterietest, Last, Spannung, Strom und Leistung je Phase, Umgebungstemperatur und aktive Alarme von Eaton-USV mit Netzwerkkarte (XUPS-MIB über SNMP).
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: power
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M12.5 7.5 10 12h4l-2.5 4.5"/></svg>
+
+device:
+  class: network
+  # Address, SNMP version, community and SNMPv3 credentials are added automatically.
+  collect:
+    interval: 60s
+    timeout: 15s
+    requests:
+      - id: ups
+        snmp: {}
+        metrics:
+          - name: eaton_ups_info
+            oid: 1.3.6.1.4.1.534.1.1.2.0
+            const: 1
+            labels:
+              manufacturer: 1.3.6.1.4.1.534.1.1.1.0 # xupsIdentManufacturer
+              model: 1.3.6.1.4.1.534.1.1.2.0        # xupsIdentModel
+              firmware: 1.3.6.1.4.1.534.1.1.3.0     # xupsIdentSoftwareVersion
+          # xupsBatTimeRemaining (seconds)
+          - {name: eaton_ups_battery_runtime_seconds, oid: 1.3.6.1.4.1.534.1.2.1.0}
+          # xupsBatCapacity (percent)
+          - {name: eaton_ups_battery_charge_percent, oid: 1.3.6.1.4.1.534.1.2.4.0}
+          # xupsBatteryAbmStatus: 1 charging, 2 discharging, 3 floating, 4 resting, 5 unknown, 6 disconnected,
+          # 7 under test, 8 check battery
+          - {name: eaton_ups_battery_abm_status, oid: 1.3.6.1.4.1.534.1.2.5.0}
+          # xupsOutputLoad (percent of rated load)
+          - {name: eaton_ups_output_load_percent, oid: 1.3.6.1.4.1.534.1.4.1.0}
+          # xupsOutputSource: 1 other, 2 none, 3 normal, 4 bypass, 5 battery, 6 booster, 7 reducer,
+          # 8 parallelCapacity, 9 parallelRedundant, 10 highEfficiencyMode, 11 maintenanceBypass, 12 essMode
+          - {name: eaton_ups_output_source, oid: 1.3.6.1.4.1.534.1.4.5.0}
+          - {name: eaton_ups_on_battery, oid: 1.3.6.1.4.1.534.1.4.5.0, map: {"5": 1, "*": 0}}
+          - {name: eaton_ups_on_bypass, oid: 1.3.6.1.4.1.534.1.4.5.0, map: {"4": 1, "11": 1, "*": 0}}
+          # xupsAlarms (number of active alarms)
+          - {name: eaton_ups_alarms, oid: 1.3.6.1.4.1.534.1.7.1.0}
+
+      # Battery details: not every card or UPS model has them. yes(1) / no(2) become 1 / 0.
+      - id: battery
+        snmp: {}
+        optional: true
+        metrics:
+          # xupsBatVoltage (whole volts DC)
+          - {name: eaton_ups_battery_voltage_volts, oid: 1.3.6.1.4.1.534.1.2.2.0}
+          # xupsBatteryFailure
+          - {name: eaton_ups_battery_failure, oid: 1.3.6.1.4.1.534.1.2.7.0, map: {"1": 1, "*": 0}}
+          # xupsBatteryNotPresent
+          - {name: eaton_ups_battery_not_present, oid: 1.3.6.1.4.1.534.1.2.8.0, map: {"1": 1, "*": 0}}
+          # xupsBatteryAged: the battery should be replaced
+          - {name: eaton_ups_battery_aged, oid: 1.3.6.1.4.1.534.1.2.9.0, map: {"1": 1, "*": 0}}
+          # xupsBatteryLowCapacity
+          - {name: eaton_ups_battery_low_capacity, oid: 1.3.6.1.4.1.534.1.2.10.0, map: {"1": 1, "*": 0}}
+
+      # Inventory of newer cards: serial number and date of the last battery replacement (free text as
+      # entered on the card, e.g. "MM/DD/YYYY" – only shown, not evaluated).
+      - id: ident
+        snmp: {}
+        optional: true
+        metrics:
+          - name: eaton_ups_serial_info
+            oid: 1.3.6.1.4.1.534.1.1.6.0
+            const: 1
+            labels:
+              serial: 1.3.6.1.4.1.534.1.1.6.0 # xupsIdentSerialNumber
+          - name: eaton_ups_battery_info
+            oid: 1.3.6.1.4.1.534.1.2.6.0
+            const: 1
+            labels:
+              replaced: 1.3.6.1.4.1.534.1.2.6.0 # xupsBatteryLastReplacedDate
+
+      # Battery test: xupsTestBatteryStatus and xupsLastGeneralTestResult, both 1 unknown, 2 passed,
+      # 3 failed, 4 inProgress, 5 notSupported, 6 inhibited, 7 scheduled. XUPS-MIB has no date of the last
+      # test, so there is no "test overdue" rule.
+      - id: test
+        snmp: {}
+        optional: true
+        metrics:
+          - {name: eaton_ups_battery_test_result, oid: 1.3.6.1.4.1.534.1.8.2.0}
+          - {name: eaton_ups_selftest_failed, oid: 1.3.6.1.4.1.534.1.8.2.0, map: {"3": 1, "*": 0}}
+
+      # xupsEnvAmbientTemp (°C); XUPS-MIB has no battery temperature – the alarm xupsAlarmTempBad below
+      # reports a battery or UPS temperature out of range.
+      - id: environment
+        snmp: {}
+        optional: true
+        metrics:
+          - {name: eaton_ups_ambient_temperature_celsius, oid: 1.3.6.1.4.1.534.1.6.1.0}
+
+      # one row per phase (xupsInputTable, xupsOutputTable); frequencies in 0.1 Hz
+      - id: lines
+        snmp: {}
+        optional: true
+        metrics:
+          - {name: eaton_ups_input_frequency_hertz, oid: 1.3.6.1.4.1.534.1.3.1.0, scale: 0.1}  # xupsInputFrequency
+          - {name: eaton_ups_input_voltage_volts, walk: 1.3.6.1.4.1.534.1.3.4.1.2, labels: {phase: index}}  # xupsInputVoltage
+          - {name: eaton_ups_input_current_amperes, walk: 1.3.6.1.4.1.534.1.3.4.1.3, labels: {phase: index}} # xupsInputCurrent
+          - {name: eaton_ups_output_frequency_hertz, oid: 1.3.6.1.4.1.534.1.4.2.0, scale: 0.1} # xupsOutputFrequency
+          - {name: eaton_ups_output_voltage_volts, walk: 1.3.6.1.4.1.534.1.4.4.1.2, labels: {phase: index}}  # xupsOutputVoltage
+          - {name: eaton_ups_output_current_amperes, walk: 1.3.6.1.4.1.534.1.4.4.1.3, labels: {phase: index}} # xupsOutputCurrent
+          - {name: eaton_ups_output_power_watts, walk: 1.3.6.1.4.1.534.1.4.4.1.4, labels: {phase: index}}    # xupsOutputWatts
+
+      # xupsAlarmTable: one row per active alarm; xupsAlarmDescr points to a well-known alarm
+      # 1.3.6.1.4.1.534.1.7.N. An empty table (no alarm) gives no series.
+      - id: alarm_table
+        snmp: {}
+        optional: true
+        metrics:
+          # N=23 xupsAlarmBatteryBad
+          - {name: eaton_ups_alarm_battery_bad, walk: 1.3.6.1.4.1.534.1.7.2.1.2, map: {"1.3.6.1.4.1.534.1.7.23": 1, "*": 0}, labels: {alarm: index}, optional: true}
+          # N=25 xupsDiagnosticTestFailed
+          - {name: eaton_ups_alarm_test_failed, walk: 1.3.6.1.4.1.534.1.7.2.1.2, map: {"1.3.6.1.4.1.534.1.7.25": 1, "*": 0}, labels: {alarm: index}, optional: true}
+          # N=31 xupsAlarmTempBad
+          - {name: eaton_ups_alarm_temperature_bad, walk: 1.3.6.1.4.1.534.1.7.2.1.2, map: {"1.3.6.1.4.1.534.1.7.31": 1, "*": 0}, labels: {alarm: index}, optional: true}
+          # N=32 xupsAlarmChargerFailed
+          - {name: eaton_ups_alarm_charger_failed, walk: 1.3.6.1.4.1.534.1.7.2.1.2, map: {"1.3.6.1.4.1.534.1.7.32": 1, "*": 0}, labels: {alarm: index}, optional: true}
+          # N=8 xupsInternalFailure, N=10 xupsInverterFailure
+          - {name: eaton_ups_alarm_internal_failure, walk: 1.3.6.1.4.1.534.1.7.2.1.2, map: {"1.3.6.1.4.1.534.1.7.8": 1, "1.3.6.1.4.1.534.1.7.10": 1, "*": 0}, labels: {alarm: index}, optional: true}
+
+  views:
+    facts:
+      - {label: {en: Manufacturer, de: Hersteller}, query: eaton_ups_info, field: manufacturer}
+      - {label: {en: Model, de: Modell}, query: eaton_ups_info, field: model}
+      - {label: {en: Serial number, de: Seriennummer}, query: eaton_ups_serial_info, field: serial}
+      - {label: {en: Firmware, de: Firmware}, query: eaton_ups_info, field: firmware}
+      - label: {en: Power source, de: Stromquelle}
+        query: eaton_ups_output_source
+        unit: "map:3=mains,5=battery,4=bypass,11=maintenance bypass,10=high efficiency,12=energy saver (ESS),6=booster,7=reducer,8=parallel capacity,9=parallel redundant,2=none,1=other"
+      - label: {en: Battery, de: Batterie}
+        query: eaton_ups_battery_abm_status
+        unit: "map:1=charging,2=discharging,3=floating,4=resting,6=disconnected,7=under test,8=check battery,5=unknown"
+      - {label: {en: Charge, de: Ladung}, query: eaton_ups_battery_charge_percent, unit: "%"}
+      - {label: {en: Runtime, de: Restlaufzeit}, query: eaton_ups_battery_runtime_seconds, unit: duration}
+      - {label: {en: Load, de: Last}, query: eaton_ups_output_load_percent, unit: "%"}
+      - label: {en: Replace battery, de: Batterie tauschen}
+        query: max({__name__=~"eaton_ups_battery_aged|eaton_ups_alarm_battery_bad"})
+        unit: "map:0=no,1=yes"
+      - {label: {en: Battery replaced, de: Batterie getauscht}, query: eaton_ups_battery_info, field: replaced}
+      - label: {en: Last battery test, de: Letzter Batterietest}
+        query: eaton_ups_battery_test_result
+        unit: "map:2=passed,3=failed,4=in progress,5=not supported,6=inhibited,7=scheduled,1=unknown"
+      - {label: {en: Ambient temperature, de: Umgebungstemperatur}, query: eaton_ups_ambient_temperature_celsius, unit: "°C"}
+      - {label: {en: Active alarms, de: Aktive Alarme}, query: eaton_ups_alarms, unit: count}
+    charts:
+      - id: charge
+        title: {en: Battery charge and load, de: Batterieladung und Last}
+        unit: "%"
+        series:
+          - {name: {en: Charge, de: Ladung}, query: eaton_ups_battery_charge_percent}
+          - {name: {en: Load, de: Last}, query: eaton_ups_output_load_percent}
+      - id: voltage
+        title: {en: Voltage per phase, de: Spannung je Phase}
+        unit: V
+        series:
+          - {name: {en: Input, de: Eingang}, query: eaton_ups_input_voltage_volts, label: phase}
+          - {name: {en: Output, de: Ausgang}, query: eaton_ups_output_voltage_volts, label: phase}
+      - id: power
+        title: {en: Output power per phase, de: Ausgangsleistung je Phase}
+        unit: W
+        series:
+          - {query: eaton_ups_output_power_watts, label: phase}
+      - id: runtime
+        title: {en: Runtime, de: Restlaufzeit}
+        unit: s
+        series:
+          - {name: {en: Runtime, de: Restlaufzeit}, query: eaton_ups_battery_runtime_seconds}
+
+  alerts:
+    - id: on_battery
+      name: {en: UPS on battery, de: USV im Batteriebetrieb}
+      message: {en: "{host}: power failure, running on battery", de: "{host}: Stromausfall, USV läuft auf Batterie"}
+      query: max by (tenant, site, host) (eaton_ups_on_battery)
+      condition: above
+      threshold: 0
+      severity: critical
+    - id: battery_failure
+      name: {en: UPS battery failure, de: USV-Batteriefehler}
+      message: {en: "{host}: the UPS reports a battery failure or a missing battery", de: "{host}: Die USV meldet einen Batteriefehler oder eine fehlende Batterie"}
+      query: max by (tenant, site, host) ({__name__=~"eaton_ups_battery_failure|eaton_ups_battery_not_present"})
+      condition: above
+      threshold: 0
+      severity: critical
+    - id: on_bypass
+      name: {en: UPS on bypass, de: USV im Bypass}
+      message: {en: "{host}: the load runs on bypass, not protected by the UPS", de: "{host}: Die Last läuft über den Bypass und ist nicht durch die USV geschützt"}
+      query: max by (tenant, site, host) (eaton_ups_on_bypass)
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 2m
+    - id: overload
+      name: {en: UPS overloaded, de: USV überlastet}
+      message: {en: "{host}: load {value}", de: "{host}: Last {value}"}
+      query: max by (tenant, site, host) (eaton_ups_output_load_percent)
+      condition: above
+      threshold: 90
+      unit: "%"
+      severity: critical
+      for: 2m
+    - id: load_high
+      name: {en: High UPS load, de: Hohe USV-Last}
+      message: {en: "{host}: load {value}", de: "{host}: Last {value}"}
+      query: max by (tenant, site, host) (eaton_ups_output_load_percent)
+      condition: above
+      threshold: 80
+      unit: "%"
+      severity: warning
+      for: 10m
+    - id: charge_low
+      name: {en: Low UPS charge, de: Geringe USV-Ladung}
+      message: {en: "{host}: battery charge {value}", de: "{host}: Batterieladung {value}"}
+      query: min by (tenant, site, host) (eaton_ups_battery_charge_percent)
+      condition: below
+      threshold: 50
+      unit: "%"
+      severity: warning
+      for: 5m
+    - id: runtime_short
+      name: {en: Short UPS runtime, de: Kurze USV-Restlaufzeit}
+      message: {en: "{host}: runtime {value}", de: "{host}: Restlaufzeit {value}"}
+      query: min by (tenant, site, host) (eaton_ups_battery_runtime_seconds)
+      condition: below
+      threshold: 600
+      unit: s
+      severity: warning
+      for: 2m
+    - id: replace_battery
+      name: {en: Replace UPS battery, de: USV-Batterie tauschen}
+      message: {en: "{host}: the battery needs to be replaced", de: "{host}: Die Batterie muss getauscht werden"}
+      query: max by (tenant, site, host) ({__name__=~"eaton_ups_battery_aged|eaton_ups_alarm_battery_bad"})
+      condition: above
+      threshold: 0
+      severity: warning
+    - id: selftest_failed
+      name: {en: UPS battery test failed, de: USV-Batterietest fehlgeschlagen}
+      message: {en: "{host}: the last battery test failed", de: "{host}: Der letzte Batterietest ist fehlgeschlagen"}
+      # not while "battery failure" reports the same fault
+      query: max by (tenant, site, host) ({__name__=~"eaton_ups_selftest_failed|eaton_ups_alarm_test_failed"}) unless on (tenant, site, host) max by (tenant, site, host) ({__name__=~"eaton_ups_battery_failure|eaton_ups_battery_not_present"}) == 1
+      condition: above
+      threshold: 0
+      severity: warning
+    - id: temperature_bad
+      name: {en: UPS temperature alarm, de: USV-Temperaturalarm}
+      message: {en: "{host}: battery or UPS temperature out of range", de: "{host}: Batterie- oder USV-Temperatur außerhalb des Bereichs"}
+      query: max by (tenant, site, host) (eaton_ups_alarm_temperature_bad)
+      condition: above
+      threshold: 0
+      severity: warning
+    - id: internal_failure
+      name: {en: UPS failure, de: USV-Störung}
+      message: {en: "{host}: internal, inverter or charger failure", de: "{host}: Interne, Wechselrichter- oder Ladegerätstörung"}
+      query: max by (tenant, site, host) ({__name__=~"eaton_ups_alarm_internal_failure|eaton_ups_alarm_charger_failed"})
+      condition: above
+      threshold: 0
+      severity: critical
+    - id: alarms
+      name: {en: UPS alarm, de: USV-Alarm}
+      message: {en: "{host}: {value} active alarm(s)", de: "{host}: {value} aktive(r) Alarm(e)"}
+      query: max by (tenant, site, host) (eaton_ups_alarms)
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 2m
+
+dashboards:
+  - id: overview
+    title: {en: Eaton UPS, de: Eaton-USV}
+    panels:
+      - title: {en: On battery, de: Im Batteriebetrieb}
+        type: stat
+        unit: count
+        query: sum(max by (tenant, host) (eaton_ups_on_battery))
+      - title: {en: Replace battery, de: Batterie tauschen}
+        type: stat
+        unit: count
+        query: count(max by (tenant, host) ({__name__=~"eaton_ups_battery_aged|eaton_ups_alarm_battery_bad"}) == 1) or vector(0)
+      - title: {en: UPS devices, de: USV-Anlagen}
+        type: table
+        width: 2
+        query: max by (tenant, host, model, firmware) (eaton_ups_info)
+        columns:
+          - {label: {en: UPS, de: USV}, field: host}
+          - {label: {en: Tenant, de: Mandant}, field: tenant}
+          - {label: {en: Model, de: Modell}, field: model}
+          - {label: {en: Firmware, de: Firmware}, field: firmware}
+      - title: {en: Load per UPS, de: Last je USV}
+        type: chart
+        unit: "%"
+        width: 2
+        series:
+          - query: max by (host) (eaton_ups_output_load_percent)
+            label: host

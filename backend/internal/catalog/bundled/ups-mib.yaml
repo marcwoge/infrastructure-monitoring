@@ -4,11 +4,11 @@
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: ups-mib
-version: 1.0.0
+version: 1.1.0
 name: {en: UPS (standard UPS-MIB), de: USV (Standard-UPS-MIB)}
 description:
-  en: Battery state and charge, runtime, input and output voltage, load and alarms of UPS devices that support the standard UPS-MIB (RFC 1628) over SNMP.
-  de: Batteriezustand und Ladung, Restlaufzeit, Ein- und Ausgangsspannung, Last und Alarme von USV-Anlagen mit der Standard-UPS-MIB (RFC 1628) über SNMP.
+  en: Battery state and charge, runtime, battery temperature, input and output voltage, load, bypass, self-test result and alarms (battery bad, overload, …) of UPS devices that support the standard UPS-MIB (RFC 1628) over SNMP.
+  de: Batteriezustand und Ladung, Restlaufzeit, Batterietemperatur, Ein- und Ausgangsspannung, Last, Bypass, Selbsttest-Ergebnis und Alarme (Batterie defekt, Überlast, …) von USV-Anlagen mit der Standard-UPS-MIB (RFC 1628) über SNMP.
 author: Ironwatch contributors
 license: AGPL-3.0-only
 homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
@@ -41,6 +41,7 @@ device:
           # 1 other, 2 none, 3 normal, 4 bypass, 5 battery, 6 booster, 7 reducer
           - {name: ups_output_source, oid: 1.3.6.1.2.1.33.1.4.1.0}
           - {name: ups_on_battery, oid: 1.3.6.1.2.1.33.1.4.1.0, map: {"5": 1, "*": 0}}
+          - {name: ups_on_bypass, oid: 1.3.6.1.2.1.33.1.4.1.0, map: {"4": 1, "*": 0}}
           - {name: ups_alarms, oid: 1.3.6.1.2.1.33.1.6.1.0}
 
       # values some devices do not report
@@ -51,6 +52,34 @@ device:
           - {name: ups_battery_voltage_volts, oid: 1.3.6.1.2.1.33.1.2.5.0, scale: 0.1}
           - {name: ups_battery_temperature_celsius, oid: 1.3.6.1.2.1.33.1.2.7.0}
           - {name: ups_output_frequency_hertz, oid: 1.3.6.1.2.1.33.1.4.2.0, scale: 0.1}
+
+      # upsTestResultsSummary (upsTest group): 1 donePass, 2 doneWarning, 3 doneError, 4 aborted,
+      # 5 inProgress, 6 noTestsInitiated. Many cards only report tests started over SNMP, and the start
+      # time (upsTestStartTime) is a sysUpTime value that is lost on a restart of the card – so there is no
+      # "self-test overdue" rule here, only "failed".
+      - id: test
+        snmp: {}
+        optional: true
+        metrics:
+          - {name: ups_selftest_result, oid: 1.3.6.1.2.1.33.1.7.3.0}
+          - {name: ups_selftest_failed, oid: 1.3.6.1.2.1.33.1.7.3.0, map: {"3": 1, "*": 0}}
+
+      # upsAlarmTable: one row per active alarm, upsAlarmDescr names a well-known alarm
+      # (upsWellKnownAlarms 1.3.6.1.2.1.33.1.6.3.N). An empty table (no alarm) gives no series.
+      - id: alarm_table
+        snmp: {}
+        optional: true
+        metrics:
+          # N=1 upsAlarmBatteryBad: "one or more batteries have been determined to require replacement"
+          - {name: ups_alarm_battery_bad, walk: 1.3.6.1.2.1.33.1.6.2.1.2, map: {"1.3.6.1.2.1.33.1.6.3.1": 1, "*": 0}, labels: {alarm: index}, optional: true}
+          # N=5 upsAlarmTempBad
+          - {name: ups_alarm_temperature_bad, walk: 1.3.6.1.2.1.33.1.6.2.1.2, map: {"1.3.6.1.2.1.33.1.6.3.5": 1, "*": 0}, labels: {alarm: index}, optional: true}
+          # N=8 upsAlarmOutputOverload
+          - {name: ups_alarm_overload, walk: 1.3.6.1.2.1.33.1.6.2.1.2, map: {"1.3.6.1.2.1.33.1.6.3.8": 1, "*": 0}, labels: {alarm: index}, optional: true}
+          # N=13 upsAlarmChargerFailed
+          - {name: ups_alarm_charger_failed, walk: 1.3.6.1.2.1.33.1.6.2.1.2, map: {"1.3.6.1.2.1.33.1.6.3.13": 1, "*": 0}, labels: {alarm: index}, optional: true}
+          # N=19 upsAlarmDiagnosticTestFailed
+          - {name: ups_alarm_test_failed, walk: 1.3.6.1.2.1.33.1.6.2.1.2, map: {"1.3.6.1.2.1.33.1.6.3.19": 1, "*": 0}, labels: {alarm: index}, optional: true}
 
       # one row per phase
       - id: lines
@@ -79,6 +108,13 @@ device:
       - {label: {en: Runtime, de: Restlaufzeit}, query: ups_battery_runtime_seconds, unit: duration}
       - {label: {en: Load, de: Last}, query: max(ups_output_load_percent), unit: "%"}
       - {label: {en: Active alarms, de: Aktive Alarme}, query: ups_alarms, unit: count}
+      - {label: {en: Battery temperature, de: Batterietemperatur}, query: ups_battery_temperature_celsius, unit: "°C"}
+      - label: {en: Last self-test, de: Letzter Selbsttest}
+        query: ups_selftest_result
+        unit: "map:1=passed,2=warning,3=failed,4=aborted,5=in progress,6=none"
+      - label: {en: Replace battery, de: Batterie tauschen}
+        query: max(ups_alarm_battery_bad or 0 * ups_alarms)
+        unit: "map:0=no,1=yes"
     charts:
       - id: charge
         title: {en: Battery charge, de: Batterieladung}
@@ -101,6 +137,11 @@ device:
         unit: s
         series:
           - {name: {en: Runtime, de: Restlaufzeit}, query: ups_battery_runtime_seconds}
+      - id: temperature
+        title: {en: Battery temperature, de: Batterietemperatur}
+        unit: "°C"
+        series:
+          - {name: {en: Battery, de: Batterie}, query: ups_battery_temperature_celsius}
 
   alerts:
     - id: on_battery
@@ -133,6 +174,55 @@ device:
       condition: above
       threshold: 80
       unit: "%"
+      severity: warning
+      for: 10m
+    - id: on_bypass
+      name: {en: UPS on bypass, de: USV im Bypass}
+      message: {en: "{host}: the load runs on bypass, not protected by the UPS", de: "{host}: Die Last läuft über den Bypass und ist nicht durch die USV geschützt"}
+      query: max by (tenant, site, host) (ups_on_bypass)
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 2m
+    - id: overload
+      name: {en: UPS overloaded, de: USV überlastet}
+      message: {en: "{host}: load {value}", de: "{host}: Last {value}"}
+      query: max by (tenant, site, host) (ups_output_load_percent)
+      condition: above
+      threshold: 90
+      unit: "%"
+      severity: critical
+      for: 2m
+    - id: runtime_short
+      name: {en: Short UPS runtime, de: Kurze USV-Restlaufzeit}
+      message: {en: "{host}: runtime {value}", de: "{host}: Restlaufzeit {value}"}
+      query: min by (tenant, site, host) (ups_battery_runtime_seconds)
+      condition: below
+      threshold: 600
+      unit: s
+      severity: warning
+      for: 2m
+    - id: replace_battery
+      name: {en: Replace UPS battery, de: USV-Batterie tauschen}
+      message: {en: "{host}: the battery needs to be replaced", de: "{host}: Die Batterie muss getauscht werden"}
+      query: max by (tenant, site, host) (ups_alarm_battery_bad)
+      condition: above
+      threshold: 0
+      severity: warning
+    - id: selftest_failed
+      name: {en: UPS self-test failed, de: USV-Selbsttest fehlgeschlagen}
+      message: {en: "{host}: the last self-test failed", de: "{host}: Der letzte Selbsttest ist fehlgeschlagen"}
+      query: max by (tenant, site, host) ({__name__=~"ups_selftest_failed|ups_alarm_test_failed"})
+      condition: above
+      threshold: 0
+      severity: warning
+    - id: battery_temperature_high
+      name: {en: High UPS battery temperature, de: Hohe USV-Batterietemperatur}
+      message: {en: "{host}: battery at {value}", de: "{host}: Batterie bei {value}"}
+      query: max by (tenant, site, host) (ups_battery_temperature_celsius)
+      condition: above
+      threshold: 40
+      unit: "°C"
       severity: warning
       for: 10m
     - id: alarms
