@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { api, type Integrations, type ThreatIntelStatus } from "../../api";
+import { api, type FirmwareMatching, type Integrations, type ThreatIntelStatus } from "../../api";
 import { ErrorBanner, Field, SecretCallout, formatDateTime, useAction } from "../../ui";
 
 export function IntegrationsSettings() {
   const { t, i18n } = useTranslation();
   const [s, setS] = useState<Integrations>();
   const [intel, setIntel] = useState<ThreatIntelStatus>();
+  const [firmware, setFirmware] = useState<FirmwareMatching>();
   const [credsKnown, setCredsKnown] = useState(false);
   const [creds, setCreds] = useState<{ username: string; password: string }>();
   const [saved, setSaved] = useState(false);
@@ -20,6 +21,7 @@ export function IntegrationsSettings() {
       setS(r.settings);
       setCredsKnown(r.wazuhCredentialsKnown);
       setIntel(r.threatIntel);
+      setFirmware(r.firmware);
     });
   }, []);
 
@@ -32,6 +34,7 @@ export function IntegrationsSettings() {
     if (r) {
       setS(r.settings);
       setIntel(r.threatIntel);
+      setFirmware(r.firmware);
       setSaved(true);
     }
   };
@@ -79,7 +82,7 @@ export function IntegrationsSettings() {
             checked={s.threatIntel.enabled}
             onChange={(e) => {
               setSaved(false);
-              setS({ ...s, threatIntel: { enabled: e.target.checked } });
+              setS({ ...s, threatIntel: { ...s.threatIntel, enabled: e.target.checked } });
             }}
           />
           {t("settings.integrations.threatIntelEnabled")}
@@ -101,6 +104,30 @@ export function IntegrationsSettings() {
         )}
         {intel?.enabled && (intel.eolCount ?? 0) > 0 && (
           <p className="small">{t("settings.integrations.threatIntelEOL", { count: intel.eolCount, date: intel.eolDate ?? "–" })}</p>
+        )}
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.threatIntel.firmware !== false}
+            onChange={(e) => {
+              setSaved(false);
+              setS({ ...s, threatIntel: { ...s.threatIntel, firmware: e.target.checked } });
+            }}
+          />
+          {t("settings.integrations.firmwareEnabled")}
+        </label>
+        <p className="muted small">{t("settings.integrations.firmwareHint")}</p>
+        {firmware?.enabled && firmware.products > 0 && (
+          <p className="small">
+            {t("settings.integrations.firmwareStatus", {
+              loaded: firmware.loaded,
+              products: firmware.products,
+              items: firmware.items,
+              updated: formatDateTime(i18n.resolvedLanguage, firmware.lastRun ?? null),
+            })}
+            {firmware.failed > 0 && <span className="error"> {t("settings.integrations.firmwareFailed", { count: firmware.failed })}</span>}
+            {!firmware.apiKey && <span className="muted"> {t("settings.integrations.firmwareNoKey")}</span>}
+          </p>
         )}
         <div className="row">
           <button className="btn btn-primary" disabled={save.busy}>

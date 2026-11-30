@@ -27,7 +27,12 @@ type wazuhSettings struct {
 // threatIntelSettings: daily download of CISA KEV and FIRST EPSS to prioritise vulnerabilities.
 type threatIntelSettings struct {
 	Enabled bool `json:"enabled"`
+	// Firmware: match the device firmware inventory against the NVD (sends product names, nil = on).
+	Firmware *bool `json:"firmware,omitempty"`
 }
+
+// firmwareOn reports whether firmware matching is switched on (default on).
+func (t threatIntelSettings) firmwareOn() bool { return t.Firmware == nil || *t.Firmware }
 
 type integrationSettings struct {
 	Wazuh       wazuhSettings       `json:"wazuh"`
@@ -177,6 +182,7 @@ func (s *Server) LoadIntegrations(ctx context.Context) error {
 	if s.opt.ThreatIntel != nil {
 		s.opt.ThreatIntel.SetEnabled(is.ThreatIntel.Enabled)
 	}
+	s.opt.Firmware.SetEnabled(is.ThreatIntel.firmwareOn())
 	return nil
 }
 
@@ -199,6 +205,7 @@ func (s *Server) getIntegrations(w http.ResponseWriter, r *http.Request) {
 		"wazuhCredentialsKnown":        s.opt.WazuhAdminPassword != "",
 		"wazuhEnrollmentPasswordKnown": s.opt.WazuhEnrollmentPassword != "",
 		"threatIntel":                  s.opt.ThreatIntel.Status(),
+		"firmware":                     s.opt.Firmware.Status(),
 	})
 }
 
@@ -228,9 +235,12 @@ func (s *Server) putIntegrations(w http.ResponseWriter, r *http.Request) {
 			go s.opt.RefreshThreatIntel()
 		}
 	}
-	s.audit(r, "settings.integrations_updated", "", map[string]any{"wazuhEnabled": is.Wazuh.Enabled, "threatIntel": is.ThreatIntel.Enabled})
+	s.opt.Firmware.SetEnabled(is.ThreatIntel.firmwareOn())
+	s.audit(r, "settings.integrations_updated", "", map[string]any{"wazuhEnabled": is.Wazuh.Enabled, "threatIntel": is.ThreatIntel.Enabled,
+		"firmwareMatching": is.ThreatIntel.firmwareOn()})
 	writeJSON(w, http.StatusOK, map[string]any{"settings": is, "wazuhCredentialsKnown": s.opt.WazuhAdminPassword != "",
-		"wazuhEnrollmentPasswordKnown": s.opt.WazuhEnrollmentPassword != "", "threatIntel": s.opt.ThreatIntel.Status()})
+		"wazuhEnrollmentPasswordKnown": s.opt.WazuhEnrollmentPassword != "", "threatIntel": s.opt.ThreatIntel.Status(),
+		"firmware": s.opt.Firmware.Status()})
 }
 
 // revealWazuhCredentials shows the generated Wazuh dashboard login. Every reveal is audited.

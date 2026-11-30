@@ -5,7 +5,7 @@
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: opnsense
-version: 1.0.0
+version: 1.1.0
 name: OPNsense
 description:
   en: Operation of OPNsense firewalls over the REST API – gateways (down, latency, packet loss), services, firmware updates, CPU, memory, disk, state table, CARP, VPN tunnels and interface errors.
@@ -206,6 +206,10 @@ device:
         optional: true
         metrics:
           - {name: opnsense_cpu_idle_percent, regex: '(?P<value>[0-9.]+)% idle'}
+
+  # vendor, product and firmware version for the device firmware check (Security → Device firmware)
+  inventory:
+    - {metric: opnsense_info, kind: os, vendor: Deciso, product: OPNsense, version: "{version}"}
 
   views:
     facts:

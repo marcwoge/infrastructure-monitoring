@@ -25,6 +25,7 @@ import (
 	"ironwatch/internal/alerting"
 	"ironwatch/internal/auth"
 	"ironwatch/internal/extensions"
+	"ironwatch/internal/firmware"
 	"ironwatch/internal/netguard"
 	"ironwatch/internal/store"
 	"ironwatch/internal/threatintel"
@@ -84,6 +85,8 @@ type Options struct {
 	ThreatIntel *threatintel.Store
 	// RefreshThreatIntel loads KEV/EPSS now (after the feature was switched on).
 	RefreshThreatIntel func()
+	// Firmware matches the device inventory of extension packages against the NVD; nil = not available.
+	Firmware *firmware.Matcher
 }
 
 const (
@@ -260,6 +263,9 @@ func (s *Server) Handler() http.Handler {
 	// network vulnerability scans (Greenbone / OpenVAS)
 	r("GET /api/v1/security/network", viewer, s.networkVulnerabilities)
 	r("GET /api/v1/hosts/{id}/images", viewer, s.hostImages)
+	r("GET /api/v1/security/firmware", viewer, s.listFirmware)
+	r("GET /api/v1/security/firmware/vulnerabilities", viewer, s.firmwareVulnerabilities)
+	r("GET /api/v1/hosts/{id}/firmware", viewer, s.hostFirmware)
 	r("GET /api/v1/overview", viewer, s.overview)
 	r("GET /api/v1/checks/status", viewer, s.checksStatus)
 	// availability reports are made for customers: also in the customer portal (tenant restriction applies)

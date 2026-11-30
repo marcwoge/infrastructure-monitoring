@@ -180,6 +180,28 @@ the same severity, KEV/EPSS and priority as above, plus image, tag, digest and f
 *Security* menu appear as soon as a system reports images, also without the security module. The alert rule
 **Vulnerable container image** fires for running containers with exploited or fixable critical vulnerabilities.
 
+**Device firmware:** extension packages report vendor, product, model and firmware version of the devices they
+monitor (see [Extensions → Inventory](extensions.md#inventory)) – FRITZ!Box, Synology, TrueNAS, OPNsense, pfSense,
+Proxmox VE/Backup Server, UniFi (console and managed devices), server BMCs and BIOS via Redfish, UPS, PDUs and
+cooling units. The card **Device firmware** lists them with the date of the last firmware change and the
+vulnerabilities the [NVD](https://nvd.nist.gov) lists for the product and version – same severities, KEV/EPSS and
+priority as above, plus the first fixed version where the NVD names one; filter by vendor and type. Ironwatch maps the
+devices to NVD products (CPE) with a curated list (FRITZ!OS, DSM, TrueNAS CORE, OPNsense, pfSense CE/Plus, Proxmox,
+UniFi Network, Dell iDRAC 8/9/10, HPE iLO 4/5/6) or the CPE a package names itself, and compares the version with the
+affected version ranges. Everything else is shown as **not assessed** (no NVD product known, the NVD lists no CVE at
+all for the product name, version not comparable, data not loaded yet) – never as free of vulnerabilities;
+**incomplete** marks items where some NVD entries could not be compared, **outdated data** items whose NVD data is
+older than 3 days because downloads keep failing. Matching by CPE is less reliable than a vendor advisory. Where the NVD
+lists a vulnerability only for certain hardware models (e.g. a FRITZ!OS version on one FRITZ!Box model), the device's
+model decides: a model of the same family that is not listed (e.g. a FRITZ!Box 7590 for a 7490-only CVE) is not
+affected; if the model is unknown or named differently, the finding is shown as **possibly affected** – not counted,
+no alert. The device's detail page shows its inventory, firmware changes and findings. The
+alert rule **Vulnerable device firmware** fires for actively exploited (KEV) or critical vulnerabilities with a fix,
+only for components the device currently reports (a component missing from three polls in a row that report an inventory stops
+alerting and is removed after 7 days; disabled instances and packages keep their inventory and firmware history but
+do not alert). Matching can be switched
+off under *Settings → Integrations* (see [Administration](administration.md)).
+
 **Network vulnerability scans:** with a Greenbone / OpenVAS connection (see
 [Connecting → Network vulnerability scans](connecting.md#network-vulnerability-scans-greenbone--openvas)) the card
 **Network vulnerability scans** lists the results of the last Greenbone reports – finding, severity, CVSS, KEV/EPSS,
@@ -196,7 +218,8 @@ missing or silent security agents. You see only your own tenants; the API filter
 
 **How it is computed.** Every system starts at 100 points. Each kind of finding deducts a fixed number of points per
 finding, up to a cap per system; the score is 100 minus all deductions, at least 0. A tenant's score is the mean of
-its systems. Network devices and services polled by extensions are not scored. The same findings always give the same
+its systems. Network devices and services polled by extensions are not scored – except devices with assessed
+firmware (see *Device firmware* above), which are scored on their firmware findings. The same findings always give the same
 score. Each CVE of a system counts once, in the first category that applies: exploited (KEV), likely exploited (EPSS),
 critical, high. A CVE found both in the system's packages and in one of its container images counts in both: they are
 fixed separately.
@@ -211,6 +234,8 @@ fixed separately.
 | Other high CVE | 1 | 10 |
 | Exploited CVE in an image of a running container | 10 | 30 |
 | Critical CVE in an image of a running container | 2 | 10 |
+| Exploited CVE in device firmware (not "possibly affected") | 10 | 30 |
+| Critical CVE in device firmware (not "possibly affected") | 2 | 10 |
 | Operating system out of vendor support | 20 | 20 |
 | Software release out of vendor support | 5 | 15 |
 | Support ends within 180 days | 2 | 4 |

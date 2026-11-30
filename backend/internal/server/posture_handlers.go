@@ -48,7 +48,8 @@ var deviceOS = map[string]bool{"network": true, "service": true}
 // securityAlertKinds are the alert rules about security findings (counted when nobody acknowledged them).
 var securityAlertKinds = map[string]bool{
 	alerting.KindSecurityEvent: true, alerting.KindVulnExploited: true, alerting.KindSoftwareEOL: true, alerting.KindImageVuln: true,
-	alerting.KindNetworkVuln: true,
+	alerting.KindFirmwareVuln: true,
+	alerting.KindNetworkVuln:  true,
 }
 
 // wazuhOn reports whether the security module is installed and switched on.
@@ -170,6 +171,10 @@ func (s *Server) computePosture(ctx context.Context) (*postureData, error) {
 	if err != nil {
 		return nil, err
 	}
+	firmwareTenants, err := s.firmwareFindings(ctx, systems, hosts)
+	if err != nil {
+		return nil, err
+	}
 	networkTenants, err := s.networkFindings(ctx, systems)
 	if err != nil {
 		return nil, err
@@ -211,6 +216,7 @@ func (s *Server) computePosture(ctx context.Context) (*postureData, error) {
 		t := posture.Aggregate(tenant, list, w)
 		c := cov
 		c.Images = imageTenants[tenant]
+		c.Firmware = firmwareTenants[tenant]
 		c.Network = networkTenants[tenant]
 		addLinks(&t)
 		out.tenants[tenant] = t
@@ -409,6 +415,59 @@ func (s *Server) imageFindings(ctx context.Context, systems map[string]*posture.
 	return scanning, nil
 }
 
+// firmwareFindings adds exploited and critical vulnerabilities of device firmware (certain findings of currently
+// reported components, each CVE once per system). Devices are otherwise not scored: those with assessed firmware are
+// added as systems of their own. It returns the tenants with at least one such device.
+func (s *Server) firmwareFindings(ctx context.Context, systems map[string]*posture.System, hosts []store.HostRecord) (map[string]bool, error) {
+	assessed, err := s.opt.Store.FirmwareAssessedSystems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tenants := map[string]bool{}
+	if len(assessed) == 0 {
+		return tenants, nil
+	}
+	ids := map[string]store.HostRecord{}
+	for _, h := range hosts {
+		ids[h.Tenant+"|"+strings.ToLower(h.Host)] = h
+	}
+	for _, a := range assessed {
+		k := a[0] + "|" + strings.ToLower(a[1])
+		h, ok := ids[k]
+		if !ok {
+			continue // not (or no longer) a system
+		}
+		tenants[a[0]] = true
+		if systems[k] == nil {
+			systems[k] = &posture.System{Tenant: h.Tenant, Host: h.Host, HostID: h.ID}
+		}
+	}
+	var kev []string
+	if s.opt.ThreatIntel.Status().KEVCount > 0 {
+		all, err := s.opt.Store.FirmwareCVEs(ctx)
+		if err != nil {
+			return nil, err
+		}
+		kev = s.opt.ThreatIntel.Exploited(all)
+	}
+	list, err := s.opt.Store.FirmwareSystemCVEs(ctx, []string{"critical"}, kev)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range list {
+		sys := systems[f.Tenant+"|"+strings.ToLower(f.Host)]
+		if sys == nil {
+			continue
+		}
+		if slices.Contains(kev, f.CVE) {
+			sys.FirmwareExploited = append(sys.FirmwareExploited, f.CVE)
+		} else {
+			sys.FirmwareCritical = append(sys.FirmwareCritical, f.CVE)
+		}
+	}
+	return tenants, nil
+}
+
 // networkFindings adds the Greenbone findings on agent hosts to their vulnerabilities, classified like the security
 // module's (each CVE once per system, also when Wazuh reports it too; a finding without CVE by its name; disabled
 // connections do not count). It returns the tenants covered by an enabled connection that imported successfully.
@@ -477,7 +536,7 @@ func deductionLink(cat, tenant, host string, hostID int64) string {
 		return withHost("/security?exploited=1")
 	case posture.CatCritical, posture.CatHigh, posture.CatLikely:
 		return withHost("/security")
-	case posture.CatImageExploited, posture.CatImageCritical:
+	case posture.CatImageExploited, posture.CatImageCritical, posture.CatFirmwareExploited, posture.CatFirmwareCritical:
 		if hostPage != "" {
 			return hostPage
 		}

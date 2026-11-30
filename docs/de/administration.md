@@ -454,6 +454,18 @@ Ohne Internetzugang: Spiegeln Sie die Dateien intern und tragen Sie die Adressen
 `IRONWATCH_DEBIAN_TRACKER_URL` (JSON, Standard `https://security-tracker.debian.org/tracker/data/json`) und
 `IRONWATCH_EOL_URL` (JSON, Standard `https://endoflife.date/api/v1/products/full`).
 
+**Geräte-Firmware (NVD):** Mit *Geräte-Firmware mit der NVD abgleichen* (Standard: an, gleiche Seite) vergleicht
+Ironwatch das Firmware-Inventar der Erweiterungspakete mit der [NVD-CVE-API](https://nvd.nist.gov/developers/vulnerabilities).
+Anders als die Listen oben bietet die NVD keinen vollständigen Download: Ironwatch fragt jedes benötigte Produkt nur
+mit seinem Namen ab (z. B. `cpe:2.3:o:dell:idrac9_firmware`) – nie mit Versionen, Gerätenamen oder Adressen – und
+vergleicht die Versionen lokal. Antworten werden in der Datenbank gehalten und täglich erneuert, fehlgeschlagene
+Abrufe stündlich wiederholt; sind die Daten eines Produkts älter als 3 Tage, kennzeichnet die Seite *Sicherheit* seine
+Geräte mit veralteten Daten; ohne API-Schlüssel sendet Ironwatch höchstens alle 7 Sekunden eine Anfrage (die NVD
+erlaubt 5 in 30 s). Optional in `.env`: `IRONWATCH_NVD_API_KEY` (kostenloser Schlüssel der NVD, eine Anfrage pro
+Sekunde) und `IRONWATCH_NVD_URL` (ein Spiegel, der dieselben Anfragen beantwortet, Standard
+`https://services.nvd.nist.gov/rest/json/cves/2.0`). Ohne Zugang zur NVD und ohne Spiegel bleiben die Geräte *nicht
+bewertet*.
+
 ## Audit-Log
 
 *Einstellungen → Audit-Log* – die letzten 200 Anmeldungen und Konfigurationsänderungen mit Benutzer, Objekt und IP-Adresse.

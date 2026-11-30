@@ -3,7 +3,7 @@
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: proxmox-backup-server
-version: 1.0.0
+version: 1.1.0
 name: Proxmox Backup Server
 description:
   en: Operation of a Proxmox Backup Server – datastore usage and forecast, failed backups, age of the last backup per group, garbage collection, verify, sync and prune jobs, certificate.
@@ -136,6 +136,10 @@ device:
         optional: true
         metrics:
           - {name: pbs_certificate_expires_timestamp_seconds, each: data, value: notafter, labels: {file: filename}}
+
+  # vendor, product and firmware version for the device firmware check (Security → Device firmware)
+  inventory:
+    - {metric: pbs_info, kind: software, vendor: Proxmox, product: Proxmox Backup Server, version: "{version}"}
 
   views:
     facts:

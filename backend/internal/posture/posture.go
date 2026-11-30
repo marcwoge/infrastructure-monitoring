@@ -19,21 +19,23 @@ import (
 
 // Categories of deductions.
 const (
-	CatNoAgent        = "no_agent"         // a server without security agent: nothing known about it
-	CatAgentInactive  = "agent_inactive"   // the security agent does not report: findings may be outdated
-	CatExploited      = "exploited"        // CVEs exploited in the wild (CISA KEV)
-	CatLikely         = "likely_exploited" // CVEs with a high exploit probability (EPSS), not in KEV
-	CatCritical       = "critical"         // other critical CVEs
-	CatHigh           = "high"             // other high CVEs
-	CatImageExploited = "image_exploited"  // exploited CVEs in images of running containers
-	CatImageCritical  = "image_critical"   // other critical CVEs in images of running containers
-	CatOSEOL          = "os_eol"           // the operating system is out of vendor support
-	CatSoftwareEOL    = "software_eol"     // tracked software releases out of vendor support
-	CatEOLSoon        = "eol_soon"         // support ends within the warning period
-	CatConfig         = "config_audit"     // failed configuration checks (Wazuh SCA, e.g. CIS benchmarks)
-	CatEventsCritical = "events_critical"  // distinct rules with critical security events in the last 24 hours
-	CatEventsHigh     = "events_high"      // distinct rules with high security events in the last 24 hours
-	CatAlerts         = "unacknowledged"   // open, unacknowledged security alerts
+	CatNoAgent           = "no_agent"           // a server without security agent: nothing known about it
+	CatAgentInactive     = "agent_inactive"     // the security agent does not report: findings may be outdated
+	CatExploited         = "exploited"          // CVEs exploited in the wild (CISA KEV)
+	CatLikely            = "likely_exploited"   // CVEs with a high exploit probability (EPSS), not in KEV
+	CatCritical          = "critical"           // other critical CVEs
+	CatHigh              = "high"               // other high CVEs
+	CatImageExploited    = "image_exploited"    // exploited CVEs in images of running containers
+	CatImageCritical     = "image_critical"     // other critical CVEs in images of running containers
+	CatFirmwareExploited = "firmware_exploited" // exploited CVEs in device firmware
+	CatFirmwareCritical  = "firmware_critical"  // other critical CVEs in device firmware
+	CatOSEOL             = "os_eol"             // the operating system is out of vendor support
+	CatSoftwareEOL       = "software_eol"       // tracked software releases out of vendor support
+	CatEOLSoon           = "eol_soon"           // support ends within the warning period
+	CatConfig            = "config_audit"       // failed configuration checks (Wazuh SCA, e.g. CIS benchmarks)
+	CatEventsCritical    = "events_critical"    // distinct rules with critical security events in the last 24 hours
+	CatEventsHigh        = "events_high"        // distinct rules with high security events in the last 24 hours
+	CatAlerts            = "unacknowledged"     // open, unacknowledged security alerts
 )
 
 // Weight is the deduction of one category: Per points for each finding, at most Cap points per system.
@@ -52,26 +54,29 @@ const EPSSThreshold = 0.1
 // for each percentage point the system's average SCA score is below 100.
 func DefaultWeights() Weights {
 	return Weights{
-		CatNoAgent:        {Per: 25, Cap: 25},
-		CatAgentInactive:  {Per: 10, Cap: 10},
-		CatExploited:      {Per: 15, Cap: 45},
-		CatLikely:         {Per: 3, Cap: 15},
-		CatCritical:       {Per: 4, Cap: 20},
-		CatHigh:           {Per: 1, Cap: 10},
-		CatImageExploited: {Per: 10, Cap: 30},
-		CatImageCritical:  {Per: 2, Cap: 10},
-		CatOSEOL:          {Per: 20, Cap: 20},
-		CatSoftwareEOL:    {Per: 5, Cap: 15},
-		CatEOLSoon:        {Per: 2, Cap: 4},
-		CatConfig:         {Per: 0.3, Cap: 30},
-		CatEventsCritical: {Per: 8, Cap: 16},
-		CatEventsHigh:     {Per: 3, Cap: 9},
-		CatAlerts:         {Per: 2, Cap: 10},
+		CatNoAgent:           {Per: 25, Cap: 25},
+		CatAgentInactive:     {Per: 10, Cap: 10},
+		CatExploited:         {Per: 15, Cap: 45},
+		CatLikely:            {Per: 3, Cap: 15},
+		CatCritical:          {Per: 4, Cap: 20},
+		CatHigh:              {Per: 1, Cap: 10},
+		CatImageExploited:    {Per: 10, Cap: 30},
+		CatImageCritical:     {Per: 2, Cap: 10},
+		CatFirmwareExploited: {Per: 10, Cap: 30},
+		CatFirmwareCritical:  {Per: 2, Cap: 10},
+		CatOSEOL:             {Per: 20, Cap: 20},
+		CatSoftwareEOL:       {Per: 5, Cap: 15},
+		CatEOLSoon:           {Per: 2, Cap: 4},
+		CatConfig:            {Per: 0.3, Cap: 30},
+		CatEventsCritical:    {Per: 8, Cap: 16},
+		CatEventsHigh:        {Per: 3, Cap: 9},
+		CatAlerts:            {Per: 2, Cap: 10},
 	}
 }
 
 // Order is the display order of categories with equal points.
-var Order = []string{CatNoAgent, CatAgentInactive, CatExploited, CatImageExploited, CatLikely, CatCritical, CatImageCritical, CatHigh,
+var Order = []string{CatNoAgent, CatAgentInactive, CatExploited, CatImageExploited, CatFirmwareExploited, CatLikely, CatCritical,
+	CatImageCritical, CatFirmwareCritical, CatHigh,
 	CatOSEOL, CatSoftwareEOL, CatEOLSoon, CatConfig, CatEventsCritical, CatEventsHigh, CatAlerts}
 
 // SCAPolicy is the result of one configuration audit policy on a system.
@@ -109,15 +114,18 @@ type System struct {
 	Critical  []string `json:"-"`
 	High      []string `json:"-"`
 	// Vulnerabilities of images used by running containers: exploited, or else critical.
-	ImageExploited []string    `json:"-"`
-	ImageCritical  []string    `json:"-"`
-	OSEOL          []string    `json:"-"`
-	SoftwareEOL    []string    `json:"-"`
-	EOLSoon        []string    `json:"-"`
-	SCA            []SCAPolicy `json:"sca,omitempty"`
-	EventsCritical []string    `json:"-"`
-	EventsHigh     []string    `json:"-"`
-	Alerts         []Alert     `json:"-"`
+	ImageExploited []string `json:"-"`
+	ImageCritical  []string `json:"-"`
+	// Vulnerabilities of the device's firmware (certain findings only): exploited, or else critical.
+	FirmwareExploited []string    `json:"-"`
+	FirmwareCritical  []string    `json:"-"`
+	OSEOL             []string    `json:"-"`
+	SoftwareEOL       []string    `json:"-"`
+	EOLSoon           []string    `json:"-"`
+	SCA               []SCAPolicy `json:"sca,omitempty"`
+	EventsCritical    []string    `json:"-"`
+	EventsHigh        []string    `json:"-"`
+	Alerts            []Alert     `json:"-"`
 }
 
 // Classify sorts a CVE into the system's first category that applies: exploited (kev), likely exploited
@@ -203,6 +211,8 @@ func Score(s System, w Weights) Result {
 	per(CatHigh, s.High)
 	per(CatImageExploited, s.ImageExploited)
 	per(CatImageCritical, s.ImageCritical)
+	per(CatFirmwareExploited, s.FirmwareExploited)
+	per(CatFirmwareCritical, s.FirmwareCritical)
 	per(CatOSEOL, s.OSEOL)
 	per(CatSoftwareEOL, s.SoftwareEOL)
 	per(CatEOLSoon, s.EOLSoon)

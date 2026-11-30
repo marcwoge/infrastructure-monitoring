@@ -5,7 +5,7 @@
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: unifi-network
-version: 1.0.0
+version: 1.1.0
 name: UniFi Network
 description:
   en: Operation of a UniFi Network site over the official Network API (API key) – devices offline or disconnected, firmware updates, clients, WAN and internet status, ISP, gateway uptime, CPU and memory.
@@ -181,6 +181,12 @@ device:
           - {name: unifi_wan_isp_info, const: 1, regex: '"isp_name"\s*:\s*"(?P<isp>[^"]*)"'}
           - {name: unifi_wan_ip_info, const: 1, regex: '"wan_ip"\s*:\s*"(?P<wan_ip>[^"]*)"'}
           - {name: unifi_internet_latency_ms, regex: '"latency"\s*:\s*(?P<value>[0-9.]+)'}
+
+  # vendor, product and firmware version for the device firmware check (Security → Device firmware)
+  inventory:
+    - {metric: unifi_info, kind: software, vendor: Ubiquiti, product: UniFi Network, version: "{version}"}
+    # the devices the console manages, one item each
+    - {metric: unifi_device_info, component: "{device}", vendor: Ubiquiti, product: UniFi device firmware, model: "{model}", version: "{firmware}"}
 
   views:
     facts:

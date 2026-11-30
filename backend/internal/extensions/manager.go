@@ -55,6 +55,10 @@ type Manager struct {
 	jobMu   sync.Mutex
 	jobs    map[string][]*Job
 	waiting map[string]*Job
+
+	// device inventory (see inventory.go)
+	inv       inventoryCache
+	invNotify InventoryNotify
 }
 
 // NewManager creates a manager writing samples to VictoriaMetrics' Prometheus import endpoint.
@@ -245,6 +249,7 @@ func (m *Manager) Record(ctx context.Context, man *Manifest, inst store.Extensio
 		if werr := m.write(ctx, man, inst, res); werr != nil {
 			m.log.Warn("extension samples not written", "extension", man.ID, "instance", inst.Name, "err", werr)
 		}
+		m.recordInventory(ctx, man, inst, res)
 	}
 	if err := m.st.RecordExtensionRun(ctx, inst.ID, time.Now(), err == nil && res.Up, msg); err != nil && ctx.Err() == nil {
 		m.log.Warn("extension run not recorded", "err", err)

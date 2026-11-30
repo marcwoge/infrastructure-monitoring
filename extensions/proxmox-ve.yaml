@@ -3,7 +3,7 @@
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: proxmox-ve
-version: 1.0.0
+version: 1.1.0
 name: Proxmox VE
 description:
   en: Nodes, virtual machines, LXC containers and storage of a Proxmox VE host or cluster – state, CPU, memory, disk, network and backup coverage.
@@ -100,6 +100,10 @@ device:
         metrics:
           # guests that no backup job covers (empty when every guest is backed up)
           - {name: pve_guest_not_backed_up, each: data, const: 1, labels: {vmid: vmid, name: name, type: type}}
+
+  # vendor, product and firmware version for the device firmware check (Security → Device firmware)
+  inventory:
+    - {metric: pve_info, kind: software, vendor: Proxmox, product: Proxmox VE, version: "{version}"}
 
   views:
     facts:

@@ -120,7 +120,7 @@ const inventoryResolveDelay = 30 * time.Minute
 
 // ResolveDelay is how long a condition must be gone before its alert is resolved.
 func ResolveDelay(kind string) time.Duration {
-	if kind == KindVulnExploited || kind == KindSoftwareEOL || kind == KindImageVuln || kind == KindNetworkVuln {
+	if kind == KindVulnExploited || kind == KindSoftwareEOL || kind == KindImageVuln || kind == KindFirmwareVuln || kind == KindNetworkVuln {
 		return inventoryResolveDelay
 	}
 	if kind == KindExtensionUpdate {
@@ -154,7 +154,7 @@ func Unit(kind string) string {
 		return UnitCelsius
 	case KindADReplication:
 		return UnitCount
-	case KindPlatformComponent, KindDeviceDown, KindCheckFailed, KindDatabaseDown, KindContainerDown, KindVulnExploited, KindImageVuln, KindNetworkVuln, KindServiceDown,
+	case KindPlatformComponent, KindDeviceDown, KindCheckFailed, KindDatabaseDown, KindContainerDown, KindVulnExploited, KindImageVuln, KindFirmwareVuln, KindNetworkVuln, KindServiceDown,
 		KindRedisPersist, KindProxyBackendDown, KindProxyServerDown, KindDiskSMART, KindDiskSectors, KindRAIDDegraded, KindRAIDRebuild,
 		KindADSysvol, KindDHCPFailover, KindHyperVReplication, KindVMHeartbeat, KindRoleQuery, KindExtensionUpdate, KindUnknownDevice:
 		return ""
@@ -356,6 +356,9 @@ func violations(ctx context.Context, src Source, r store.Rule, hosts []store.Hos
 
 	case KindImageVuln:
 		return imageViolations(ctx, src, hosts)
+
+	case KindFirmwareVuln:
+		return firmwareViolations(ctx, src, hosts)
 
 	case KindNetworkVuln:
 		return networkViolations(ctx, src, hosts)

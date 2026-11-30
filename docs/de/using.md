@@ -189,6 +189,28 @@ korrigierte Version. Karte und Menüpunkt *Sicherheit* erscheinen, sobald ein Sy
 Sicherheitsmodul. Die Alarmregel **Verwundbares Container-Image** meldet laufende Container mit aktiv ausgenutzten
 oder behebbaren kritischen Schwachstellen.
 
+**Geräte-Firmware:** Erweiterungspakete melden Hersteller, Produkt, Modell und Firmware-Version der überwachten
+Geräte (siehe [Erweiterungen → Inventar](extensions.md#inventar)) – FRITZ!Box, Synology, TrueNAS, OPNsense, pfSense,
+Proxmox VE/Backup Server, UniFi (Konsole und verwaltete Geräte), Server-BMCs und BIOS über Redfish, USV, PDUs und
+Klimageräte. Die Karte **Geräte-Firmware** listet sie mit dem Datum des letzten Firmware-Wechsels und den
+Schwachstellen, die die [NVD](https://nvd.nist.gov) für Produkt und Version führt – mit denselben Schweregraden,
+KEV/EPSS und derselben Priorität wie oben, dazu die erste korrigierte Version, wenn die NVD sie nennt; Filter nach
+Hersteller und Art. Ironwatch ordnet die Geräte über eine gepflegte Liste NVD-Produkten (CPE) zu (FRITZ!OS, DSM,
+TrueNAS CORE, OPNsense, pfSense CE/Plus, Proxmox, UniFi Network, Dell iDRAC 8/9/10, HPE iLO 4/5/6) oder nimmt die CPE,
+die ein Paket selbst nennt, und vergleicht die Version mit den betroffenen Versionsbereichen. Alles andere erscheint
+als **nicht bewertet** (kein NVD-Produkt bekannt, die NVD führt für den Produktnamen überhaupt keine CVE, Version
+nicht vergleichbar, Daten noch nicht geladen) – nie als frei von Schwachstellen; **unvollständig** markiert Einträge,
+bei denen sich einzelne NVD-Einträge nicht vergleichen ließen, **veraltete Daten** Einträge, deren NVD-Daten älter als
+3 Tage sind, weil Abrufe fehlschlagen. Der Abgleich über CPE ist weniger verlässlich als ein Hersteller-Advisory. Führt
+die NVD eine Schwachstelle nur für bestimmte Hardwaremodelle (z. B. eine FRITZ!OS-Version auf einem FRITZ!Box-Modell),
+entscheidet das Modell des Geräts: ein nicht genanntes Modell derselben Baureihe (z. B. eine FRITZ!Box 7590 bei einer
+CVE nur für die 7490) ist nicht betroffen; ist das Modell unbekannt oder anders benannt, erscheint der Fund als
+**möglicherweise betroffen** – nicht gezählt, ohne Alarm. Die Detailseite des Geräts zeigt Inventar, Firmware-Wechsel
+und Funde. Die Alarmregel **Verwundbare Geräte-Firmware** meldet aktiv ausgenutzte (KEV) oder kritische
+Schwachstellen mit Korrektur, nur für Komponenten, die das Gerät aktuell meldet (eine Komponente, die bei drei Abfragen mit Inventar
+in Folge fehlt, alarmiert nicht mehr und wird nach 7 Tagen entfernt; abgeschaltete Instanzen
+und Pakete behalten Inventar und Firmware-Historie, alarmieren aber nicht). Der Abgleich lässt sich unter *Einstellungen → Integrationen* abschalten (siehe [Verwaltung](administration.md)).
+
 **Netzwerk-Schwachstellenscans:** Mit einer Greenbone-/OpenVAS-Verbindung (siehe
 [Anbinden → Netzwerk-Schwachstellenscans](connecting.md#netzwerk-schwachstellenscans-greenbone--openvas)) listet die
 Karte **Netzwerk-Schwachstellenscans** die Ergebnisse der letzten Greenbone-Berichte – Fund, Schweregrad, CVSS,
@@ -208,7 +230,8 @@ dem Server.
 **Berechnung.** Jedes System startet mit 100 Punkten. Jede Art von Befund zieht pro Befund feste Punkte ab, höchstens
 bis zu einer Obergrenze pro System; die Bewertung ist 100 minus alle Abzüge, mindestens 0. Die Bewertung eines
 Mandanten ist der Mittelwert seiner Systeme. Netzwerkgeräte und von Erweiterungen abgefragte Dienste werden nicht
-bewertet. Dieselben Befunde ergeben immer dieselbe Bewertung. Jede CVE eines Systems zählt einmal, in der ersten
+bewertet – außer Geräten mit bewerteter Firmware (siehe *Geräte-Firmware* oben), die nach ihren Firmware-Funden
+bewertet werden. Dieselben Befunde ergeben immer dieselbe Bewertung. Jede CVE eines Systems zählt einmal, in der ersten
 zutreffenden Kategorie: ausgenutzt (KEV), wahrscheinlich ausgenutzt (EPSS), kritisch, hoch. Eine CVE, die sowohl in
 den Paketen des Systems als auch in einem seiner Container-Images steckt, zählt bei beiden: Sie wird getrennt behoben.
 
@@ -222,6 +245,8 @@ den Paketen des Systems als auch in einem seiner Container-Images steckt, zählt
 | Andere hohe CVE | 1 | 10 |
 | Ausgenutzte CVE in einem Image eines laufenden Containers | 10 | 30 |
 | Kritische CVE in einem Image eines laufenden Containers | 2 | 10 |
+| Ausgenutzte CVE in Geräte-Firmware (nicht „möglicherweise betroffen“) | 10 | 30 |
+| Kritische CVE in Geräte-Firmware (nicht „möglicherweise betroffen“) | 2 | 10 |
 | Betriebssystem ohne Herstellersupport | 20 | 20 |
 | Software-Release ohne Herstellersupport | 5 | 15 |
 | Support endet innerhalb von 180 Tagen | 2 | 4 |

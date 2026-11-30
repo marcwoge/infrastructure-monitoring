@@ -25,6 +25,7 @@ import (
 	"ironwatch/internal/alerting"
 	"ironwatch/internal/config"
 	"ironwatch/internal/extensions"
+	"ironwatch/internal/firmware"
 	"ironwatch/internal/lifecycle"
 	"ironwatch/internal/logproc"
 	"ironwatch/internal/netguard"
@@ -168,6 +169,14 @@ func run(log *slog.Logger) error {
 		intel.EOLURL = u
 	}
 	refreshIntel := make(chan struct{}, 1)
+	// firmware of extension devices against the NVD (only product names are sent; mirror and API key optional)
+	nvd := firmware.NewNVD()
+	if u := os.Getenv("IRONWATCH_NVD_URL"); u != "" {
+		nvd.URL = u
+	}
+	nvd.APIKey = os.Getenv("IRONWATCH_NVD_API_KEY")
+	fwMatcher := firmware.NewMatcher(st, nvd, log)
+	extMgr.SetInventoryNotify(fwMatcher.Kick)
 	engines := &platform{Client: upstream.New(cfg), security: sec, intel: intel, st: st}
 	notifier := alerting.NewNotifier(st, v, notify.Options{
 		Bundled: notify.Bundled{NtfyURL: cfg.NtfyURL, NtfyToken: cfg.NtfyToken},
@@ -180,6 +189,7 @@ func run(log *slog.Logger) error {
 		Extensions:  extMgr,
 		Security:    sec,
 		ThreatIntel: intel,
+		Firmware:    fwMatcher,
 		RefreshThreatIntel: func() {
 			select {
 			case refreshIntel <- struct{}{}:
@@ -221,6 +231,7 @@ func run(log *slog.Logger) error {
 	go purgeSessions(ctx, st, log)
 	go runThreatIntel(ctx, intel, sec, st, refreshIntel, log)
 	go purgeImageScans(ctx, st, agentSvc, log)
+	go fwMatcher.Run(ctx)
 	go api.RunScoreSnapshots(ctx)
 	go api.RunGreenbone(ctx)
 	go api.RunTopologyWalks(ctx)
@@ -299,8 +310,8 @@ func runThreatIntel(ctx context.Context, intel *threatintel.Store, sec *security
 		if !intel.Status().Enabled {
 			continue
 		}
-		// CVEs of the security module (Wazuh), of the container images (Trivy on the agents) and of the network
-		// scans (Greenbone)
+		// CVEs of the security module (Wazuh), of the container images (Trivy on the agents), of the network
+		// scans (Greenbone) and of device firmware
 		var cves []string
 		var err error
 		if sec.Available() {
@@ -310,6 +321,12 @@ func runThreatIntel(ctx context.Context, intel *threatintel.Store, sec *security
 			var images []string
 			if images, err = st.ImageCVEs(ctx); err == nil {
 				cves = append(cves, images...)
+			}
+		}
+		if err == nil {
+			var fw []string
+			if fw, err = st.FirmwareCVEs(ctx); err == nil {
+				cves = append(cves, fw...)
 			}
 		}
 		if err == nil {
@@ -432,6 +449,28 @@ func (p *platform) ImageVulns(ctx context.Context) ([]alerting.ImageHit, error) 
 		return nil, err
 	}
 	return alerting.GroupImageFindings(findings, kev), nil
+}
+
+// FirmwareVulns feeds the alert rule "device firmware vulnerability": inventory items with exploited (KEV) or
+// critical, fixable vulnerabilities.
+func (p *platform) FirmwareVulns(ctx context.Context) ([]alerting.FirmwareHit, error) {
+	all, err := p.st.FirmwareCVEs(ctx)
+	if err != nil || len(all) == 0 {
+		return nil, err
+	}
+	var kevList []string
+	if p.intel.Status().Enabled {
+		kevList = p.intel.Exploited(all)
+	}
+	kev := map[string]bool{}
+	for _, c := range kevList {
+		kev[c] = true
+	}
+	findings, _, err := p.st.FirmwareFindings(ctx, store.FirmwareFindingQuery{Alerting: true, KEV: kevList, Limit: 50000})
+	if err != nil {
+		return nil, err
+	}
+	return alerting.GroupFirmwareFindings(findings, kev), nil
 }
 
 // WazuhAgents ties security findings to tenants (alerting.AgentDirectory).

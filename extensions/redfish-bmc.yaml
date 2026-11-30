@@ -8,7 +8,7 @@
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: redfish-bmc
-version: 1.0.0
+version: 1.1.0
 name: {en: Server hardware (Redfish), de: Server-Hardware (Redfish)}
 description:
   en: Health and power state, power supplies and redundancy, fans, temperatures with the BMC's thresholds, RAID controllers, drives and volumes, memory and processor health, BIOS and BMC firmware of servers via the Redfish API of their management controller (iDRAC, iLO, XClarity, Supermicro, iRMC, OpenBMC).
@@ -214,6 +214,11 @@ device:
             optional: true
             labels: {storage: $parent.$parent.Id, id: Id, volume: Name, raid: RAIDType, state: Status.State}
           - {name: redfish_volume_capacity_bytes, value: CapacityBytes, optional: true, labels: {storage: $parent.$parent.Id, id: Id, volume: Name}}
+
+  # vendor, product and firmware version for the device firmware check (Security → Device firmware)
+  inventory:
+    - {metric: redfish_manager_info, kind: bmc, component: "BMC {manager}", product: BMC firmware, model: "{model}", version: "{firmware}"}
+    - {metric: redfish_system_info, kind: bios, component: "BIOS {system}", vendor: "{manufacturer}", product: BIOS, model: "{model}", serial: "{serial}", version: "{bios}"}
 
   views:
     facts:

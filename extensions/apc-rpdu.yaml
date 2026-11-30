@@ -29,7 +29,7 @@
 #                                      .6 CommStatus  .8 AlarmState (1 normal, 2 alarm)
 ironwatch: 1
 id: apc-rpdu
-version: 1.0.0
+version: 1.1.0
 name: {en: APC rack PDU, de: APC-Rack-PDU}
 description:
   en: Power, energy, current per phase, bank and outlet, breaker headroom, outlet states and the temperature, humidity, door, smoke and leak sensors of APC / Schneider Electric rack PDUs (PowerNet-MIB rPDU2 over SNMP, read-only).
@@ -156,6 +156,10 @@ device:
               name: 1.3.6.1.4.1.318.1.1.26.10.4.2.1.3
               sensor_type: 1.3.6.1.4.1.318.1.1.26.10.4.2.1.5
           - {name: apc_rpdu_contact_comm_lost, walk: 1.3.6.1.4.1.318.1.1.26.10.4.2.1.6, map: {"3": 1, "*": 0}, labels: *discrete}
+
+  # vendor, product and firmware version for the device firmware check (Security → Device firmware)
+  inventory:
+    - {metric: apc_rpdu_info, component: "PDU {pdu}", vendor: APC, product: Rack PDU firmware, model: "{model}", serial: "{serial}", version: "{firmware}"}
 
   views:
     facts:

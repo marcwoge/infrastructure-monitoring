@@ -491,7 +491,7 @@ func TestRulesAndAlerts(t *testing.T) {
 	a := e.adminClient()
 
 	r := a.expect("GET", "/api/v1/alert-rules", nil, 200)
-	if len(r.body["rules"].([]any)) != 43 || !bytes.Contains(r.raw, []byte(`"unit":"%"`)) || !bytes.Contains(r.raw, []byte(`"unit":"d"`)) ||
+	if len(r.body["rules"].([]any)) != 44 || !bytes.Contains(r.raw, []byte(`"unit":"%"`)) || !bytes.Contains(r.raw, []byte(`"unit":"d"`)) ||
 		!bytes.Contains(r.raw, []byte(`"kind":"cpu_unusual","enabled":true,"severity":"warning","threshold":2,"forSeconds":900`)) {
 		t.Fatalf("%s", r.raw)
 	}

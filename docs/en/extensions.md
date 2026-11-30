@@ -601,6 +601,34 @@ dashboards to the tenants the viewer may see. `$window` is replaced by a suitabl
 **Units:** `%`, `bps` (bits/s), `bytes`, `s`, `count`, `duration` (seconds as "3 d 4 h"),
 `map:0=green,1=yellow,2=red` (number → text) or any text such as `dB`.
 
+### Inventory
+
+`device.inventory` names what a device runs, for the device firmware check on the *Security* page. Each entry takes
+an info metric of the package; every sample of it in a poll becomes one inventory item of the instance (a controller
+such as a UniFi console reports its managed devices this way). Fields are templates: `{label}` is replaced by the
+sample's label, other text is kept.
+
+| Field | Meaning |
+|---|---|
+| `metric` | name of a metric the package collects, e.g. `apc_ups_info` |
+| `where` | optional: only samples whose labels match these regular expressions, e.g. `{type: BMC}` |
+| `kind` | `firmware` (default), `os`, `bios`, `bmc` or `software` |
+| `component` | tells several items of an instance apart, e.g. `"BMC {manager}"` (empty = the device itself) |
+| `vendor`, `product`, `model` | vendor, firmware or software product (e.g. `FRITZ!OS`) and hardware model |
+| `version` | required, e.g. `"{firmware}"`; samples without a version are skipped |
+| `versionPattern` | optional regular expression: keep only the part it matches (its group `version` if it has one), e.g. the release out of a whole `sysDescr`; samples where it does not match are skipped |
+| `serial`, `hardware` | serial number and hardware revision |
+| `cpe` | optional NVD product without version, `cpe:2.3:<part>:<vendor>:<product>`, e.g. `cpe:2.3:o:avm:fritz\!os` |
+
+```yaml
+  inventory:
+    - {metric: apc_ups_info, vendor: APC, product: UPS firmware, model: "{model}", serial: "{serial}", version: "{firmware}"}
+```
+
+Without `cpe` Ironwatch's curated mapping decides which NVD product matches (by package, vendor, product, model and
+version); items without a match are shown as *not assessed*. At most 20 entries per package and 2,000 items per
+instance.
+
 ### Alert rules
 
 | Field | Meaning |

@@ -3,7 +3,7 @@
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: avm-fritzbox
-version: 1.0.0
+version: 1.1.0
 name: AVM FRITZ!Box
 description:
   en: Internet connection, DSL line, traffic, Wi-Fi clients and devices of FRITZ!Box routers (TR-064).
@@ -250,6 +250,10 @@ device:
         metrics:
           - name: fritzbox_wlan5_clients
             value: NewTotalAssociations
+
+  # vendor, product and firmware version for the device firmware check (Security → Device firmware)
+  inventory:
+    - {metric: fritzbox_info, kind: os, vendor: AVM, product: FRITZ!OS, model: "{model}", version: "{firmware}"}
 
   views:
     facts:

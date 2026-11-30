@@ -13,6 +13,22 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ### Added
 
+- **Device firmware and its vulnerabilities** (#64): extension packages can name vendor, product, model and firmware
+  version of their devices in the new optional section `device.inventory`; 15 packages fill it (FRITZ!Box, Synology,
+  TrueNAS, OPNsense, pfSense, Proxmox VE/Backup Server, UniFi console and devices, Redfish BMC and BIOS, APC/Eaton
+  PDUs, UPS via APC, UPS-MIB and NUT, BACnet cooling units). Ironwatch matches them against the NVD – by a curated
+  product mapping (FRITZ!OS, DSM, TrueNAS CORE, OPNsense, pfSense CE/Plus, Proxmox, UniFi Network, Dell iDRAC 8/9/10,
+  HPE iLO 4/5/6) or the CPE a package names, with version-range comparison per vendor format – and shows the findings
+  with KEV/EPSS priority and fixed version in the new card *Device firmware* on the *Security* page and on the device's
+  detail page, with the firmware change history. What cannot be matched or compared is *not assessed*, never "no
+  vulnerabilities"; NVD entries that apply only to certain hardware models are checked against the device's model
+  (another model of the same family: not affected; unknown or differently named model: *possibly affected*, no alert), and data older than 3 days is marked as outdated.
+  Devices with assessed firmware count in the security score (new categories for exploited and critical firmware
+  vulnerabilities). Only product names are sent to the NVD (no versions, no device names); answers are cached in the
+  database and refreshed daily, rate-limited, no API key needed. New alert rule **Vulnerable device firmware**
+  (actively exploited or critical with a fix). See
+  [Using → Security](docs/en/using.md#security) · [Bedienung → Sicherheit](docs/de/using.md#sicherheit) and
+  [Extensions → Inventory](docs/en/extensions.md#inventory) · [Erweiterungen → Inventar](docs/de/extensions.md#inventar).
 - **Network vulnerability scans from Greenbone / OpenVAS** (#28): connect an existing Greenbone Community Edition or
   OpenVAS installation under *Settings → Greenbone*. The core – or the runner of a site collector when gvmd is in a
   remote network – reads the last report of each scan task over GMP (TLS with certificate verification by default, or
@@ -90,6 +106,10 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 - Site collectors read the neighbours of their devices only with an updated runner: run the collector's install
   command again. Database migration `0041` adds the tables for neighbours, drawn links, pinned positions and
   dismissed suggestions.
+- Migration 0042 adds the tables of the device firmware check and the alert rule `firmware_vuln`. The updated
+  catalog packages with an inventory section need this Ironwatch version; update the installed packages under
+  *Settings → Extensions* to collect the inventory. Without internet access set `IRONWATCH_NVD_URL` to a mirror or
+  switch the matching off under *Settings → Integrations*.
 
 ## [0.1.36] - 2026-11-30
 

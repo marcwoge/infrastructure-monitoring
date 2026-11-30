@@ -20,10 +20,10 @@
         "en": "Power, energy, current per phase, bank and outlet, breaker headroom, outlet states and sensors of APC / Schneider Electric rack PDUs (SNMP, read-only).",
         "de": "Leistung, Energie, Strom je Phase, Bank und Steckdose, Reserve bis zur Absicherung, Steckdosenzustände und Sensoren von APC-/Schneider-Electric-Rack-PDUs (SNMP, nur lesend)."
       },
-      "version": "1.0.0",
+      "version": "1.1.0",
       "category": "power",
       "file": "apc-rpdu.yaml",
-      "sha256": "a25417dfe4d88799cf62099482a8a7e45a0c0a46dfe43431567930d2d429f9fe"
+      "sha256": "3a0f426631826738d8e7b2d2a7919a15d0a8906ba128fdd7427ca6715bb7b93c"
     },
     {
       "id": "apc-ups",
@@ -35,7 +35,7 @@
       "version": "1.1.0",
       "category": "power",
       "file": "apc-ups.yaml",
-      "sha256": "fa33d69595820fd78bd68eaed610899ccbf47ae2c26d0ef9c2eb9745b1766fb1"
+      "sha256": "0e466dcc063071972d5c174a9e8b340c930c1e13589b426ff90b60995d2b5ab3"
     },
     {
       "id": "avm-fritzbox",
@@ -44,10 +44,10 @@
         "en": "Internet connection, DSL line, traffic, Wi-Fi clients and devices of FRITZ!Box routers (TR-064).",
         "de": "Internetverbindung, DSL-Leitung, Datenverkehr, WLAN-Clients und Geräte von FRITZ!Box-Routern (TR-064)."
       },
-      "version": "1.0.0",
+      "version": "1.1.0",
       "category": "network",
       "file": "avm-fritzbox.yaml",
-      "sha256": "baf032b4a3445e9d120ec42d1cead39f421aef81a7d51537fef83407a65ccf1e"
+      "sha256": "3246e0131d03ca5152a006b8b612345fef2a4645e81c79da58ca3c1f95f328ab"
     },
     {
       "id": "bacnet-cooling",
@@ -56,10 +56,10 @@
         "en": "Supply and return air temperature, setpoints, humidity, compressor, common alarm and filter state of a precision cooling unit (CRAC/CRAH, in-row cooler) over BACnet/IP – read-only.",
         "de": "Zuluft- und Rücklufttemperatur, Sollwerte, Luftfeuchte, Verdichter, Sammelstörung und Filterzustand eines Präzisionsklimageräts (Umluftkühlgerät, Reihenkühler) über BACnet/IP – nur lesend."
       },
-      "version": "1.0.0",
+      "version": "1.1.0",
       "category": "facility",
       "file": "bacnet-cooling.yaml",
-      "sha256": "2b7c474f8607771389b04202f4909156e1d4ff4ad7d08191c8d5423bef044a87"
+      "sha256": "05bbe142f7aa20d0ba76697ff52037f8f478114c334445d0940374b5522119bf"
     },
     {
       "id": "dse-genset",
@@ -92,10 +92,10 @@
         "en": "Power, energy, current per phase, breaker group and outlet, breaker headroom and state, outlet states of Eaton ePDU rack PDUs (SNMP, read-only).",
         "de": "Leistung, Energie, Strom je Phase, Sicherungsgruppe und Steckdose, Reserve bis zur Absicherung und Sicherungszustand, Steckdosenzustände von Eaton-ePDU-Rack-PDUs (SNMP, nur lesend)."
       },
-      "version": "1.0.0",
+      "version": "1.1.0",
       "category": "power",
       "file": "eaton-epdu.yaml",
-      "sha256": "4eb997b052d1ceb6fc98f625935da8430985daa3f953c766bf4ea77746fd223a"
+      "sha256": "65d73d11546edcca0947f068d4bd9d01353ec36ee363a5a83f71d50f066048c2"
     },
     {
       "id": "eaton-ups",
@@ -263,7 +263,7 @@
       "version": "1.1.0",
       "category": "power",
       "file": "nut-ups.yaml",
-      "sha256": "bc8a6cc3ca72aafe7fb3fbb5954666754edceeaca9159206ede998ebdbd74f4b"
+      "sha256": "9c4aa19cc1eb2769be3161c9cd7ce64e972771afb27d941d009f73dec641e276"
     },
     {
       "id": "opnsense",
@@ -272,10 +272,10 @@
         "en": "Operation of OPNsense firewalls over the REST API – gateways (down, latency, packet loss), services, firmware updates, CPU, memory, disk, state table, CARP, VPN tunnels and interface errors.",
         "de": "Betrieb von OPNsense-Firewalls über die REST-API – Gateways (ausgefallen, Latenz, Paketverlust), Dienste, Firmware-Updates, CPU, Arbeitsspeicher, Platte, State-Tabelle, CARP, VPN-Tunnel und Interface-Fehler."
       },
-      "version": "1.0.0",
+      "version": "1.1.0",
       "category": "network",
       "file": "opnsense.yaml",
-      "sha256": "fc06b6038e3874cc178323c21e1a0e401edd2773f78df7ff853d04d4a5b0764f"
+      "sha256": "4d9687d1a21dea7f3259840c996e0c1093ce8090a6d59ffe63b41ffde6a334f1"
     },
     {
       "id": "pfsense",
@@ -284,10 +284,10 @@
         "en": "Operation of pfSense firewalls over SNMP – packet filter running, state table, CPU, disk, uptime, interface links and errors.",
         "de": "Betrieb von pfSense-Firewalls über SNMP – Paketfilter aktiv, State-Tabelle, CPU, Platte, Laufzeit, Interface-Links und -Fehler."
       },
-      "version": "1.0.0",
+      "version": "1.1.0",
       "category": "network",
       "file": "pfsense.yaml",
-      "sha256": "36d833d3245c2c4a4322351566e627668d756a0301e527a54164c05e8de53976"
+      "sha256": "b7d8a7febdb541a78b6a8e6b56399954279ee3d53866771ae19baa5845373e21"
     },
     {
       "id": "power-room",
@@ -320,10 +320,10 @@
         "en": "Operation of a Proxmox Backup Server – datastore usage and forecast, failed backups, age of the last backup per group, garbage collection, verify, sync and prune jobs, certificate.",
         "de": "Betrieb eines Proxmox Backup Servers – Belegung und Prognose der Datastores, fehlgeschlagene Backups, Alter des letzten Backups je Gruppe, Garbage Collection, Verify-, Sync- und Prune-Jobs, Zertifikat."
       },
-      "version": "1.0.0",
+      "version": "1.1.0",
       "category": "storage",
       "file": "proxmox-backup-server.yaml",
-      "sha256": "a6d2044248b90b0d3d083e4166e94b8f608cf281f8c52e92e9f20661b332743c"
+      "sha256": "41c19faab1b76f74e89caa5dda9fb647a2f771489866eaa9020f20ead3a0003f"
     },
     {
       "id": "proxmox-ve",
@@ -332,10 +332,10 @@
         "en": "Nodes, virtual machines, LXC containers and storage of a Proxmox VE host or cluster – state, CPU, memory, disk, network and backup coverage.",
         "de": "Knoten, virtuelle Maschinen, LXC-Container und Storage eines Proxmox-VE-Hosts oder -Clusters – Status, CPU, Arbeitsspeicher, Speicher, Netzwerk und Backup-Abdeckung."
       },
-      "version": "1.0.0",
+      "version": "1.1.0",
       "category": "virtualization",
       "file": "proxmox-ve.yaml",
-      "sha256": "3be8e8966031019c9aa260e6a414297af5f263f02c9239ebd0e78bab03cb3a31"
+      "sha256": "79234a64b8b9c584aae3143e2b830b9032991cf1180eab8e1e72dd28d1f2e2ca"
     },
     {
       "id": "rabbitmq",
@@ -356,10 +356,10 @@
         "en": "Health and power state, power supplies and redundancy, fans, temperatures with the BMC's thresholds, RAID controllers, drives and volumes, memory and processor health, BIOS and BMC firmware of servers via the Redfish API of their management controller (iDRAC, iLO, XClarity, Supermicro, iRMC, OpenBMC).",
         "de": "Zustand und Einschaltstatus, Netzteile und Redundanz, Lüfter, Temperaturen mit den Schwellen des BMC, RAID-Controller, Laufwerke und Volumes, Speicher- und Prozessorzustand, BIOS- und BMC-Firmware von Servern über die Redfish-API ihres Management-Controllers (iDRAC, iLO, XClarity, Supermicro, iRMC, OpenBMC)."
       },
-      "version": "1.0.0",
+      "version": "1.1.0",
       "category": "hardware",
       "file": "redfish-bmc.yaml",
-      "sha256": "17fe8829bde21995ccbd6ad57e0edc917c145a327c0011e86a8aa8c13a2b5e29"
+      "sha256": "0e489a549837ab0b47375f6c05f857e160e3051ce6ace13fdf14494a9b7e61d2"
     },
     {
       "id": "snipe-it",
@@ -392,10 +392,10 @@
         "en": "System, power and fan state, disks (state, health, temperature, bad sectors, SSD wear), storage pools and volumes (usage and forecast), CPU, memory, network and DSM updates of Synology NAS devices (SNMP).",
         "de": "System-, Netzteil- und Lüfterzustand, Festplatten (Zustand, Gesundheit, Temperatur, defekte Sektoren, SSD-Verschleiß), Speicherpools und Volumes (Belegung und Prognose), CPU, Arbeitsspeicher, Netzwerk und DSM-Updates von Synology-NAS (SNMP)."
       },
-      "version": "1.1.0",
+      "version": "1.2.0",
       "category": "storage",
       "file": "synology-dsm.yaml",
-      "sha256": "3d6767f27dd6cf8cc00820dbf50fec8cb51429a529a7b33a72830da81e777a5d"
+      "sha256": "47971fa80346128be2b66494ff624e4ad85ace65f2b34b820af5f2181e43a126"
     },
     {
       "id": "truenas",
@@ -404,10 +404,10 @@
         "en": "Pools (state, health, usage and forecast, scrubs), disks and temperatures, snapshot, replication and cloud sync tasks, active TrueNAS alerts, memory, load and updates of TrueNAS SCALE and CORE (REST API).",
         "de": "Pools (Zustand, Gesundheit, Belegung und Prognose, Scrubs), Festplatten und Temperaturen, Snapshot-, Replikations- und Cloud-Sync-Aufgaben, aktive TrueNAS-Meldungen, Arbeitsspeicher, Last und Updates von TrueNAS SCALE und CORE (REST-API)."
       },
-      "version": "1.1.0",
+      "version": "1.2.0",
       "category": "storage",
       "file": "truenas.yaml",
-      "sha256": "5d4b3bcd052e8c9025eddabaa82be7415848b0d119edf2d5b8d335893b63dcb8"
+      "sha256": "dbfbae33f9bc9d5bcc4358dfa09f9d1224d455da66b83fc69051e8628c484f38"
     },
     {
       "id": "unifi-network",
@@ -416,10 +416,10 @@
         "en": "Operation of a UniFi Network site over the official Network API (API key) – devices offline or disconnected, firmware updates, clients, WAN and internet status, ISP, gateway uptime, CPU and memory.",
         "de": "Betrieb eines UniFi-Network-Standorts über die offizielle Network-API (API-Key) – Geräte offline oder getrennt, Firmware-Updates, Clients, WAN- und Internet-Status, Provider, Laufzeit, CPU und Arbeitsspeicher des Gateways."
       },
-      "version": "1.0.0",
+      "version": "1.1.0",
       "category": "network",
       "file": "unifi-network.yaml",
-      "sha256": "a2a77465d65f30ff34f65e7dea9458e1fcfc951b33fa0a4a195deec3b2a44e38"
+      "sha256": "245c2847d889d640603d67c5589524ae461d1f088f002ef5145e1e8ce2480c7c"
     },
     {
       "id": "ups-mib",
@@ -431,7 +431,7 @@
       "version": "1.1.0",
       "category": "power",
       "file": "ups-mib.yaml",
-      "sha256": "58ee801c8d5b11c064ad64c14079c8a1a2a7dc5108376e18dfa7ef756c15e959"
+      "sha256": "c232e52a15798051bdcf094d8049b006312acec39c6c32348a208cd0c3c08a4c"
     },
     {
       "id": "veeam-backup",

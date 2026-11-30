@@ -11,7 +11,7 @@
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: bacnet-cooling
-version: 1.0.0
+version: 1.1.0
 name: {en: Cooling unit (BACnet/IP), de: Klimagerät (BACnet/IP)}
 description:
   en: Supply and return air temperature, setpoints, humidity, compressor, common alarm and filter state of a precision cooling unit (CRAC/CRAH, in-row cooler) over BACnet/IP – read-only, objects configurable per unit.
@@ -106,6 +106,10 @@ device:
           - {name: cooling_unit_info, const: 1, labels: {vendor: vendor, model: model, firmware: firmware}}
           # 0 operational, 1 operational-read-only, 2 download-required, 3 download-in-progress, 4 non-operational
           - {name: cooling_unit_system_status, value: system_status}
+
+  # vendor, product and firmware version for the device firmware check (Security → Device firmware)
+  inventory:
+    - {metric: cooling_unit_info, vendor: "{vendor}", product: Controller firmware, model: "{model}", version: "{firmware}"}
 
   views:
     facts:

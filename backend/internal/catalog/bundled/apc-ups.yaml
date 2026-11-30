@@ -104,6 +104,10 @@ device:
       pattern: "(?i)user '(?P<user>[^']+)' logged (?P<action>in|out)"
       fields: {event: login}
 
+  # vendor, product and firmware version for the device firmware check (Security → Device firmware)
+  inventory:
+    - {metric: apc_ups_info, vendor: APC, product: UPS firmware, model: "{model}", serial: "{serial}", version: "{firmware}"}
+
   views:
     facts:
       - {label: {en: Model, de: Modell}, query: apc_ups_info, field: model}

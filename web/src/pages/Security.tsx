@@ -7,6 +7,7 @@ import { Chart } from "../components/Chart";
 import { Empty, RangePicker, RANGES, Tile, useStoredState, type Range } from "../components/widgets";
 import { formatDateTime, useErrorText } from "../ui";
 import { usePoll } from "../usePoll";
+import { DeviceFirmwareCard } from "./Firmware";
 
 const LEVEL_COLORS: Record<SecLevel, string> = { critical: "#991b1b", high: "#dc2626", medium: "#d97706", low: "#64748b" };
 const LEVELS: SecLevel[] = ["critical", "high", "medium", "low"];
@@ -190,6 +191,7 @@ export function SecurityPage() {
         </section>
         <ContainerImagesCard />
         <NetworkScanCard />
+        <DeviceFirmwareCard />
       </>
     );
   }
@@ -346,6 +348,7 @@ export function SecurityPage() {
       <VulnerabilitiesCard systems={data?.agents.map((a) => a.name) ?? []} />
       <ContainerImagesCard />
       <NetworkScanCard />
+      <DeviceFirmwareCard />
       <EventsCard range={range} systems={data?.agents.map((a) => a.name) ?? []} />
     </>
   );

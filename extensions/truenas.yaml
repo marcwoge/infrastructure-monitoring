@@ -4,7 +4,7 @@
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: truenas
-version: 1.1.0
+version: 1.2.0
 name: TrueNAS
 description:
   en: Pools (state, health, usage and forecast, scrubs), disks and their temperature, snapshot, replication and cloud sync tasks, active TrueNAS alerts, memory, load and available updates of TrueNAS SCALE and CORE via the REST API.
@@ -147,6 +147,10 @@ device:
         optional: true
         metrics:
           - {name: truenas_update_available, value: status, map: {AVAILABLE: 1, "*": 0}}
+
+  # vendor, product and firmware version for the device firmware check (Security → Device firmware)
+  inventory:
+    - {metric: truenas_info, kind: os, vendor: iXsystems, product: TrueNAS, model: "{model}", serial: "{serial}", version: "{version}"}
 
   views:
     facts:
