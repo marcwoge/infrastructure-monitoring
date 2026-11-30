@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Which Ironwatch data relates to which control of a security framework (compliance view).
+#
+# Only control IDs and short titles in our own words are listed – the frameworks' texts are not reproduced. A control
+# without signals is shown as "not covered": Ironwatch has no data about it. A control with signals is at most
+# partially covered: the signals show technical findings only, never whether an organisation meets the control.
+#
+# Signals (evaluated per tenant, see compliance.go):
+#   assets            systems known to Ironwatch (monitoring agents, collectors)
+#   security_agents   systems with a reporting security agent (Wazuh)
+#   software          software inventory of the security agents
+#   lifecycle         operating systems and software out of vendor support (endoflife.date)
+#   vulnerabilities   critical and high vulnerabilities (Wazuh)
+#   exploited         vulnerabilities exploited in the wild (CISA KEV) or likely to be (EPSS)
+#   images            vulnerabilities of container images (Trivy)
+#   config_audit      configuration audits of the security agents (Wazuh SCA, e.g. CIS benchmarks)
+#   security_events   high and critical security events of the last 24 hours
+#   alert_handling    security alerts nobody has acknowledged
+frameworks:
+  - id: cis-v8
+    name: CIS Controls v8
+    controls:
+      - id: "1"
+        title: { en: Inventory of hardware assets, de: Inventar der Hardware }
+        signals: [assets, security_agents]
+      - id: "2"
+        title: { en: Inventory of software, de: Inventar der Software }
+        signals: [software, lifecycle, images]
+      - id: "3"
+        title: { en: Protecting data, de: Schutz von Daten }
+      - id: "4"
+        title: { en: Secure configuration, de: Sichere Konfiguration }
+        signals: [config_audit]
+      - id: "5"
+        title: { en: Managing accounts, de: Verwaltung von Konten }
+      - id: "6"
+        title: { en: Managing access rights, de: Verwaltung von Zugriffsrechten }
+      - id: "7"
+        title: { en: Ongoing vulnerability management, de: Laufendes Schwachstellenmanagement }
+        signals: [vulnerabilities, exploited, images, lifecycle]
+      - id: "8"
+        title: { en: Collecting and reviewing audit logs, de: Sammeln und Auswerten von Audit-Logs }
+        signals: [security_agents, security_events]
+      - id: "9"
+        title: { en: Protecting e-mail and browsers, de: Schutz von E-Mail und Browsern }
+      - id: "10"
+        title: { en: Defending against malware, de: Abwehr von Schadsoftware }
+      - id: "11"
+        title: { en: Being able to recover data, de: Wiederherstellbarkeit von Daten }
+      - id: "12"
+        title: { en: Managing the network infrastructure, de: Verwaltung der Netzwerkinfrastruktur }
+      - id: "13"
+        title: { en: Monitoring and defending the network, de: Überwachung und Abwehr im Netzwerk }
+        signals: [security_events]
+      - id: "14"
+        title: { en: Security awareness of staff, de: Sicherheitsbewusstsein der Mitarbeitenden }
+      - id: "15"
+        title: { en: Managing service providers, de: Steuerung von Dienstleistern }
+      - id: "16"
+        title: { en: Security of applications, de: Sicherheit von Anwendungen }
+        signals: [images]
+      - id: "17"
+        title: { en: Handling incidents, de: Umgang mit Vorfällen }
+        signals: [alert_handling]
+      - id: "18"
+        title: { en: Penetration tests, de: Penetrationstests }
+
+  - id: iso27001-annex-a
+    name: ISO/IEC 27001:2022 Annex A (selection)
+    controls:
+      - id: A.5.9
+        title: { en: Inventory of assets, de: Inventar der Werte }
+        signals: [assets, software]
+      - id: A.5.25
+        title: { en: Assessing security events, de: Bewertung von Sicherheitsereignissen }
+        signals: [security_events, alert_handling]
+      - id: A.8.7
+        title: { en: Protection against malware, de: Schutz vor Schadsoftware }
+      - id: A.8.8
+        title: { en: Handling technical vulnerabilities, de: Umgang mit technischen Schwachstellen }
+        signals: [vulnerabilities, exploited, images, lifecycle]
+      - id: A.8.9
+        title: { en: Configuration management, de: Konfigurationsmanagement }
+        signals: [config_audit]
+      - id: A.8.13
+        title: { en: Backing up information, de: Sicherung von Informationen }
+      - id: A.8.15
+        title: { en: Logging, de: Protokollierung }
+        signals: [security_agents]
+      - id: A.8.16
+        title: { en: Monitoring activities, de: Überwachung von Aktivitäten }
+        signals: [security_agents, security_events]

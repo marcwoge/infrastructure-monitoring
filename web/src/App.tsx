@@ -23,6 +23,7 @@ const HostDetailPage = lazyPage(() => import("./pages/HostDetail"), "HostDetailP
 const LogsPage = lazyPage(() => import("./pages/Logs"), "LogsPage");
 const Settings = lazyPage(() => import("./pages/Settings"), "Settings");
 const SecurityPage = lazyPage(() => import("./pages/Security"), "SecurityPage");
+const SecurityScorePage = lazyPage(() => import("./pages/SecurityScore"), "SecurityScorePage");
 const ReportsPage = lazyPage(() => import("./pages/Reports"), "ReportsPage");
 
 export default function App() {
@@ -81,6 +82,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
   else if (path === "/services") page = <ServicesPage user={user} />;
   else if (path === "/reports") page = <ReportsPage />;
   else if (path === "/security") page = <SecurityPage />;
+  else if (path === "/security/score") page = <SecurityScorePage />;
   else if (path === "/dashboards") page = <DashboardsIndex />;
   else if (path === "/dashboards/new" && user.role !== "viewer") page = <DashboardEditor key={path} />;
   else if (ownMatch?.[2] && user.role !== "viewer") page = <DashboardEditor key={path} id={Number(ownMatch[1])} />;

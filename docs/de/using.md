@@ -189,6 +189,54 @@ korrigierte Version. Karte und Menüpunkt *Sicherheit* erscheinen, sobald ein Sy
 Sicherheitsmodul. Die Alarmregel **Verwundbares Container-Image** meldet laufende Container mit aktiv ausgenutzten
 oder behebbaren kritischen Schwachstellen.
 
+### Sicherheitsbewertung und Compliance
+
+**Sicherheit → Sicherheitsbewertung** bewertet jeden Mandanten und jedes seiner Systeme von 0 bis 100 – nur aus Daten,
+die Ironwatch ohnehin hat: Schwachstellen (mit KEV und EPSS), Container-Images, Supportende, Wazuh-Konfigurations-Audits
+(SCA, z. B. die CIS-Benchmarks, die der Wazuh-Agent standardmäßig prüft), Sicherheitsereignisse, unbestätigte
+Sicherheitsalarme und fehlende oder stumme Security-Agents. Sie sehen nur Ihre eigenen Mandanten; die API filtert auf
+dem Server.
+
+**Berechnung.** Jedes System startet mit 100 Punkten. Jede Art von Befund zieht pro Befund feste Punkte ab, höchstens
+bis zu einer Obergrenze pro System; die Bewertung ist 100 minus alle Abzüge, mindestens 0. Die Bewertung eines
+Mandanten ist der Mittelwert seiner Systeme. Netzwerkgeräte und von Erweiterungen abgefragte Dienste werden nicht
+bewertet. Dieselben Befunde ergeben immer dieselbe Bewertung.
+
+| Befund | Punkte pro Befund | Obergrenze |
+|---|---|---|
+| Kein Security-Agent (nur mit Sicherheitsmodul) | 25 | 25 |
+| Security-Agent meldet sich nicht | 10 | 10 |
+| Aktiv ausgenutzte Schwachstelle (CISA KEV) | 15 | 45 |
+| Kritischer Schwachstellen-Befund (CVE und Paket, wie Wazuh zählt) | 4 | 20 |
+| Hoher Schwachstellen-Befund | 1 | 10 |
+| Kritische/hohe CVE mit EPSS ≥ 10 %, nicht in KEV | 3 | 15 |
+| Ausgenutzte CVE in einem Image eines laufenden Containers | 10 | 30 |
+| Kritische CVE in einem Image eines laufenden Containers | 2 | 10 |
+| Betriebssystem ohne Herstellersupport | 20 | 20 |
+| Software-Release ohne Herstellersupport | 5 | 15 |
+| Support endet innerhalb von 180 Tagen | 2 | 4 |
+| Konfigurations-Audit: pro Prozentpunkt, den der mittlere SCA-Wert unter 100 liegt | 0,3 | 30 |
+| Regel mit kritischen Sicherheitsereignissen (Level 15) in den letzten 24 h | 8 | 16 |
+| Regel mit hohen Sicherheitsereignissen (Level 12–14) in den letzten 24 h | 3 | 9 |
+| Unbestätigter Sicherheitsalarm (Ereignis, ausgenutzte Schwachstelle, Supportende, Container-Image) | 2 | 10 |
+
+**Warum ist meine Bewertung 62?** Neben der Bewertung nennt jede Zeile, was eine Art von Befund vom Mittelwert des
+Mandanten abzieht, mit der Zahl der Befunde und einem Link dorthin; 100 minus alle Zeilen ergibt die Bewertung. Unter
+*Systeme* zeigt jedes System seine eigenen Abzüge mit Beispielen (CVE-IDs, Produkte, Regeln), die Ergebnisse seiner
+Konfigurations-Audits und seinen Verlauf. Die Bewertung wird höchstens alle 5 Minuten neu berechnet.
+
+**Verlauf.** Einmal täglich speichert Ironwatch die Bewertung jedes Mandanten und Systems (zwei Jahre lang); das
+Diagramm erscheint ab dem zweiten Tag.
+
+**Compliance-Sicht.** Für die **CIS Controls v8** und eine Auswahl aus **ISO/IEC 27001:2022 Anhang A** listet die
+Sicht, welche Ironwatch-Daten zu jeder Maßnahme gehören, und ihren Zustand: **OK** (Daten vorhanden, keine Befunde),
+**Befunde**, **Keine Daten** (Ironwatch könnte beitragen, aber die Datenquelle – z. B. Sicherheitsmodul oder
+Image-Prüfung – ist nicht eingerichtet) oder **Nicht abgedeckt** (Ironwatch hat dazu keine Daten, z. B. Datensicherung,
+Konten, Schulungen). OK heißt nur, dass die zugeordneten Daten keine Befunde zeigen – nicht, dass die Maßnahme
+erfüllt ist. Die Zuordnung steht in der Datei `backend/internal/posture/controls.yaml`.
+
+Ohne Sicherheitsmodul weist die Seite darauf hin: Die Bewertung spiegelt dann nur Container-Images und Alarme wider.
+
 ## Dashboards
 
 ![Eigenes Dashboard mit Diagramm je System, Zahl und Tabelle](../images/de/custom-dashboard.png)

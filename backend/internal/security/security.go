@@ -976,6 +976,97 @@ func (c *Client) Agents(ctx context.Context) ([]Agent, error) {
 	return out, nil
 }
 
+// SCAResult is the latest result of one configuration audit policy (Wazuh SCA, e.g. a CIS benchmark) on an agent.
+type SCAResult struct {
+	AgentID  string    `json:"agentId"`
+	PolicyID string    `json:"policyId"`
+	Name     string    `json:"name"`
+	Pass     int       `json:"pass"`
+	Fail     int       `json:"fail"`
+	Invalid  int       `json:"invalid"`
+	Total    int       `json:"total"`
+	Score    int       `json:"score"` // percent of passed among the applicable checks
+	EndScan  time.Time `json:"endScan"`
+}
+
+// SCA reads the configuration audit results of the given agents from the Wazuh API (one request per agent, four
+// at a time). Agents without results (never scanned, not connected) are skipped.
+func (c *Client) SCA(ctx context.Context, agentIDs []string) ([]SCAResult, error) {
+	if len(agentIDs) == 0 {
+		return []SCAResult{}, nil
+	}
+	token, err := c.apiToken(ctx)
+	if err != nil {
+		return nil, err
+	}
+	results := make([][]SCAResult, len(agentIDs))
+	sem := make(chan struct{}, 4)
+	done := make(chan struct{})
+	for i, id := range agentIDs {
+		go func() {
+			sem <- struct{}{}
+			defer func() { <-sem; done <- struct{}{} }()
+			results[i] = c.agentSCA(ctx, token, id)
+		}()
+	}
+	for range agentIDs {
+		<-done
+	}
+	out := []SCAResult{}
+	for _, r := range results {
+		out = append(out, r...)
+	}
+	return out, ctx.Err()
+}
+
+var agentIDRe = regexp.MustCompile(`^[0-9]{3,8}$`)
+
+func (c *Client) agentSCA(ctx context.Context, token, agentID string) []SCAResult {
+	if !agentIDRe.MatchString(agentID) {
+		return nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.cfg.APIURL+"/sca/"+agentID+"?limit=100", nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := c.api.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer drain(resp)
+	if resp.StatusCode != http.StatusOK {
+		return nil
+	}
+	var res struct {
+		Data struct {
+			Items []struct {
+				PolicyID string `json:"policy_id"`
+				Name     string `json:"name"`
+				Pass     int    `json:"pass"`
+				Fail     int    `json:"fail"`
+				Invalid  int    `json:"invalid"`
+				Total    int    `json:"total_checks"`
+				Score    int    `json:"score"`
+				EndScan  string `json:"end_scan"`
+			} `json:"affected_items"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
+		return nil
+	}
+	out := make([]SCAResult, 0, len(res.Data.Items))
+	for _, p := range res.Data.Items {
+		if p.Pass+p.Fail == 0 {
+			continue // not evaluated (yet)
+		}
+		t, _ := time.Parse(time.RFC3339, p.EndScan)
+		out = append(out, SCAResult{AgentID: agentID, PolicyID: p.PolicyID, Name: p.Name, Pass: p.Pass, Fail: p.Fail,
+			Invalid: p.Invalid, Total: p.Total, Score: p.Score, EndScan: t})
+	}
+	return out
+}
+
 func (c *Client) apiToken(ctx context.Context) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.APIURL+"/security/user/authenticate", nil)
 	if err != nil {

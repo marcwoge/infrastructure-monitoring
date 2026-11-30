@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -96,5 +97,44 @@ func TestEnsureGroups(t *testing.T) {
 	}
 	if !slices.Equal(created, []string{"ironwatch-other"}) {
 		t.Errorf("created %v", created)
+	}
+}
+
+func TestSCA(t *testing.T) {
+	var asked []string
+	var mu sync.Mutex
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/security/user/authenticate":
+			fmt.Fprint(w, `{"data":{"token":"tok"}}`)
+		case r.Header.Get("Authorization") != "Bearer tok":
+			w.WriteHeader(http.StatusUnauthorized)
+		case r.URL.Path == "/sca/001":
+			mu.Lock()
+			asked = append(asked, "001")
+			mu.Unlock()
+			fmt.Fprint(w, `{"data":{"affected_items":[
+				{"policy_id":"cis_debian12","name":"CIS Debian Linux 12 Benchmark","pass":120,"fail":60,"invalid":5,"total_checks":185,"score":66,"end_scan":"2026-11-30T03:00:00Z"},
+				{"policy_id":"empty","name":"not evaluated","pass":0,"fail":0,"invalid":3,"total_checks":3,"score":0}]}}`)
+		case r.URL.Path == "/sca/002":
+			w.WriteHeader(http.StatusBadRequest) // e.g. never connected
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c, err := New(Config{APIURL: srv.URL, APIUser: "wazuh-wui", APIPassword: "pw", APIInsecureTLS: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := c.SCA(context.Background(), []string{"001", "002", "../x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != 1 || res[0].AgentID != "001" || res[0].Score != 66 || res[0].Fail != 60 || res[0].EndScan.IsZero() {
+		t.Fatalf("results: %+v", res)
+	}
+	if len(asked) != 1 {
+		t.Errorf("asked %v", asked)
 	}
 }

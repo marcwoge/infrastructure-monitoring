@@ -184,6 +184,9 @@ export function SecurityPage() {
         <section className="card section">
           <h2>{t("security.title")}</h2>
           <Empty>{unavailable ? t("security.unavailable") : errorText(ov.error)}</Empty>
+          <p className="small">
+            <a href="#/security/score">{t("score.title")}</a>
+          </p>
         </section>
         <ContainerImagesCard />
       </>
@@ -200,6 +203,9 @@ export function SecurityPage() {
       <div className="toolbar">
         <h1 className="page-title">{t("security.title")}</h1>
         <span className="toolbar-spacer" />
+        <a href="#/security/score" className="small">
+          {t("score.title")}
+        </a>
         <RangePicker value={range} onChange={setRange} />
       </div>
 

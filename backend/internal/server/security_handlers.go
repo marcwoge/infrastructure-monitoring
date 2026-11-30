@@ -30,6 +30,8 @@ type SecuritySource interface {
 	CVEs(ctx context.Context) ([]string, error)
 	Systems(ctx context.Context, agentIDs []string) ([]security.SystemOS, error)
 	Packages(ctx context.Context, agentIDs, prefixes, names []string) ([]security.Package, error)
+	Recent(ctx context.Context, minLevel int, since time.Time) ([]security.RuleHits, error)
+	SCA(ctx context.Context, agentIDs []string) ([]security.SCAResult, error)
 }
 
 // exploitedIDs returns the CVEs present in the systems that are in the KEV catalogue (nil without threat intel).

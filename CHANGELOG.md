@@ -11,6 +11,18 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ## [Unreleased]
 
+### Added
+
+- **Security score and compliance view** (#29): *Security → Security score* rates each tenant and system from 0 to
+  100 from data Ironwatch already has – vulnerabilities with KEV/EPSS, container images, end of support, Wazuh
+  configuration audits (SCA), security events, unacknowledged security alerts, missing or silent security agents.
+  Transparent formula with documented weights: every deduction is listed with its reason, examples and a link to the
+  findings ("why is my score 62?"), per tenant and per system. A daily snapshot per tenant and system feeds the trend
+  chart. The compliance view maps the data to the CIS Controls v8 and a selection of ISO/IEC 27001 Annex A and shows
+  per control OK, findings, no data or not covered – no compliance claims. Users see only their own tenants. See
+  [Using → Security score](docs/en/using.md#security-score-and-compliance) ·
+  [Bedienung → Sicherheitsbewertung](docs/de/using.md#sicherheitsbewertung-und-compliance).
+
 ## [0.1.35] - 2026-11-29
 
 ### Added
