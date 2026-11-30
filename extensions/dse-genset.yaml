@@ -1,0 +1,280 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: generator controllers of Deep Sea Electronics (DSE) over Modbus TCP – controllers with an
+# Ethernet port, or RS485 controllers behind a Modbus TCP gateway. Ironwatch only reads holding registers (function
+# code 3); it never writes – the controller's mode keys and system control registers are not touched.
+#
+# Register map: DSE "GenComm standard for use with generating set control equipment", version 2.228 of
+# 16 July 2020. Register = page × 256 + offset, protocol addresses (base 0), 32-bit values high word first.
+# Registers a controller does not implement return sentinel values instead of an error (16-bit unsigned
+# 0xFFF8–0xFFFF, 16-bit signed 0x7FF8–0x7FFF, 32-bit 0x…FFF8–0x…FFFF). They are stored as read and left out by
+# every query with the value range of the standard, e.g. "fuel level <= 130".
+#
+# Deliberately not read:
+# - the named alarms (pages 8 and 154): the position of an alarm differs per controller family, so a single
+#   package would report the wrong alarm on some controllers. The common flags "shutdown alarm", "electrical
+#   trip" and "warning alarm" of page 3 cover every family.
+# - "engine running", "mains available", "generator on load": the standard has no such flags; the engine
+#   speed and the mains voltage stand in for them.
+# - the date of the last test run: not in the standard; the rule "test run overdue" uses the history of the
+#   engine run time instead.
+# - the software version (page 11): the standard describes its encoding in two contradicting ways.
+# Page 7 (maintenance, run time, starts) follows the table of the 8xxx/7xxx/6xxx/L40x/4xxx families; the 3xx and
+# Exxx families use other offsets there, so it is an optional request.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: dse-genset
+version: 1.0.0
+name: {en: Generator controller Deep Sea Electronics (Modbus), de: Generator-Steuerung Deep Sea Electronics (Modbus)}
+description:
+  en: Control mode (alarm when not in AUTO), shutdown, trip and warning alarms, fuel level, starter battery, engine speed, coolant temperature, oil pressure, generator and mains voltage and frequency, power, run hours, starts and maintenance of DSE generator controllers (GenComm over Modbus TCP) – read-only.
+  de: Betriebsart (Alarm außerhalb von AUTO), Abschalt-, Auslöse- und Warnalarme, Tankfüllstand, Starterbatterie, Motordrehzahl, Kühlmitteltemperatur, Öldruck, Generator- und Netzspannung und -frequenz, Leistung, Betriebsstunden, Starts und Wartung von DSE-Generatorsteuerungen (GenComm über Modbus TCP) – nur lesend.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: power
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M7 7V4h4v3M15 11l-2 3h3l-2 3"/><circle cx="8" cy="14" r="2"/></svg>
+
+device:
+  class: network
+  # The settings "address" (controller or gateway, port 502) and "unit" (Modbus slave ID of the controller,
+  # default 1 – see the controller's configuration) are added automatically.
+  collect:
+    interval: 1m
+    timeout: 10s
+    requests:
+      - id: controller
+        modbus:
+          gap: 16
+          reads:
+            # page 3 – generating set status
+            - {name: manufacturer, function: holding, address: 768, type: uint16}
+            - {name: model, function: holding, address: 769, type: uint16}
+            - {name: serial, function: holding, address: 770, type: uint32}
+            # control mode: 0 stop, 1 auto, 2 manual, 3 test on load, 4 auto with manual restore, 5 user
+            # configuration, 6 test off load, 7 off; 65535 unimplemented
+            - {name: control_mode, function: holding, address: 772, type: uint16}
+            # status flags (the standard counts bits 1–16 from the least significant bit)
+            - {name: not_configured, function: holding, address: 774, type: bits, bit: 15}
+            - {name: flags_unimplemented, function: holding, address: 774, type: bits, bit: 14}
+            - {name: control_failure, function: holding, address: 774, type: bits, bit: 13}
+            - {name: shutdown_alarm, function: holding, address: 774, type: bits, bit: 12}
+            - {name: electrical_trip, function: holding, address: 774, type: bits, bit: 11}
+            - {name: warning_alarm, function: holding, address: 774, type: bits, bit: 10}
+            # page 4 – basic instrumentation
+            - {name: oil_pressure, function: holding, address: 1024, type: uint16}            # kPa, 0–10000
+            - {name: coolant_temperature, function: holding, address: 1025, type: int16}      # °C, -50–200
+            - {name: fuel_level, function: holding, address: 1027, type: uint16}              # %, 0–130
+            - {name: battery_voltage, function: holding, address: 1029, type: uint16, scale: 0.1} # V, 0–40
+            - {name: engine_speed, function: holding, address: 1030, type: uint16}            # RPM, 0–6000
+            - {name: gen_frequency, function: holding, address: 1031, type: uint16, scale: 0.1}   # Hz, 0–70
+            - {name: gen_voltage_l1, function: holding, address: 1032, type: uint32, scale: 0.1} # V L-N, 0–18000
+            - {name: gen_voltage_l2, function: holding, address: 1034, type: uint32, scale: 0.1}
+            - {name: gen_voltage_l3, function: holding, address: 1036, type: uint32, scale: 0.1}
+            - {name: mains_frequency, function: holding, address: 1059, type: uint16, scale: 0.1} # Hz, 0–70
+            - {name: mains_voltage_l1, function: holding, address: 1060, type: uint32, scale: 0.1} # V L-N, 0–18000
+            - {name: mains_voltage_l2, function: holding, address: 1062, type: uint32, scale: 0.1}
+            - {name: mains_voltage_l3, function: holding, address: 1064, type: uint32, scale: 0.1}
+            # page 6 – derived instrumentation
+            - {name: gen_power, function: holding, address: 1536, type: int32}                # W, ±99999999
+        metrics:
+          - name: dse_genset_info
+            const: 1
+            labels: {manufacturer_code: manufacturer, model_code: model, serial: serial}
+          - {name: dse_genset_control_mode, value: control_mode}
+          # 1 = the controller is not in an automatic mode (auto, auto with manual restore); unknown = 0
+          - {name: dse_genset_not_auto, value: control_mode, map: {"1": 0, "4": 0, "65535": 0, "*": 1}}
+          - {name: dse_genset_flags_unimplemented, value: flags_unimplemented}
+          - {name: dse_genset_not_configured, value: not_configured}
+          - {name: dse_genset_control_failure, value: control_failure}
+          - {name: dse_genset_shutdown_alarm, value: shutdown_alarm}
+          - {name: dse_genset_electrical_trip, value: electrical_trip}
+          - {name: dse_genset_warning_alarm, value: warning_alarm}
+          - {name: dse_genset_oil_pressure_kpa, value: oil_pressure}
+          - {name: dse_genset_coolant_temperature_celsius, value: coolant_temperature}
+          - {name: dse_genset_fuel_level_percent, value: fuel_level}
+          - {name: dse_genset_battery_voltage_volts, value: battery_voltage}
+          - {name: dse_genset_engine_speed_rpm, value: engine_speed}
+          - {name: dse_genset_generator_frequency_hertz, value: gen_frequency}
+          - {name: dse_genset_generator_voltage_volts, value: gen_voltage_l1, labels: {phase: "'L1'"}}
+          - {name: dse_genset_generator_voltage_volts, value: gen_voltage_l2, labels: {phase: "'L2'"}}
+          - {name: dse_genset_generator_voltage_volts, value: gen_voltage_l3, labels: {phase: "'L3'"}}
+          - {name: dse_genset_mains_frequency_hertz, value: mains_frequency}
+          - {name: dse_genset_mains_voltage_volts, value: mains_voltage_l1, labels: {phase: "'L1'"}}
+          - {name: dse_genset_mains_voltage_volts, value: mains_voltage_l2, labels: {phase: "'L2'"}}
+          - {name: dse_genset_mains_voltage_volts, value: mains_voltage_l3, labels: {phase: "'L3'"}}
+          - {name: dse_genset_power_watts, value: gen_power}
+
+      # page 7 – accumulated instrumentation (8xxx/7xxx/6xxx/L40x/4xxx table)
+      - id: accumulated
+        optional: true
+        modbus:
+          reads:
+            - {name: maintenance_due, function: holding, address: 1794, type: int32}  # s until the next maintenance, negative = overdue
+            - {name: run_time, function: holding, address: 1798, type: uint32}        # engine run time, s
+            - {name: starts, function: holding, address: 1808, type: uint32}          # number of starts
+        metrics:
+          - {name: dse_genset_maintenance_due_seconds, value: maintenance_due}
+          - {name: dse_genset_run_time_seconds, value: run_time}
+          - {name: dse_genset_starts, value: starts}
+
+  views:
+    facts:
+      - {label: {en: Model code, de: Modellcode}, query: dse_genset_info, field: model_code}
+      - {label: {en: Serial number, de: Seriennummer}, query: dse_genset_info, field: serial}
+      - label: {en: Control mode, de: Betriebsart}
+        query: dse_genset_control_mode
+        unit: "map:1=AUTO,4=AUTO (manual restore),0=STOP,7=OFF,2=MANUAL,3=test on load,6=test off load,5=user configuration,65535=unknown"
+      - label: {en: Engine, de: Motor}
+        query: (dse_genset_engine_speed_rpm <= 6000) > bool 0
+        unit: "map:0=stopped,1=running"
+      - label: {en: Alarms, de: Alarme}
+        query: (dse_genset_shutdown_alarm * 4 + dse_genset_electrical_trip * 2 + dse_genset_warning_alarm) and on (tenant, site, host) dse_genset_flags_unimplemented == 0
+        unit: "map:0=none,1=warning,2=electrical trip,3=trip and warning,4=shutdown,5=shutdown and warning,6=shutdown and trip,7=shutdown, trip and warning"
+      - {label: {en: Fuel level, de: Tankfüllstand}, query: dse_genset_fuel_level_percent <= 130, unit: "%"}
+      - {label: {en: Starter battery, de: Starterbatterie}, query: dse_genset_battery_voltage_volts <= 40, unit: V}
+      - {label: {en: Engine speed, de: Motordrehzahl}, query: dse_genset_engine_speed_rpm <= 6000, unit: rpm}
+      - {label: {en: Coolant temperature, de: Kühlmitteltemperatur}, query: dse_genset_coolant_temperature_celsius <= 200, unit: "°C"}
+      - {label: {en: Oil pressure, de: Öldruck}, query: dse_genset_oil_pressure_kpa <= 10000, unit: kPa}
+      - {label: {en: Generator power, de: Generatorleistung}, query: dse_genset_power_watts and abs(dse_genset_power_watts) <= 99999999, unit: W}
+      - {label: {en: Lowest mains phase, de: Niedrigste Netzphase}, query: min(dse_genset_mains_voltage_volts <= 18000), unit: V}
+      - {label: {en: Run hours, de: Betriebsstunden}, query: (dse_genset_run_time_seconds < 4294967288) / 3600, unit: h}
+      - {label: {en: Starts, de: Starts}, query: dse_genset_starts < 4294967288, unit: count}
+      - {label: {en: Next maintenance in, de: Nächste Wartung in}, query: dse_genset_maintenance_due_seconds < 2147483640, unit: duration}
+      - {label: {en: Last engine run, de: Letzter Motorlauf}, query: "(time() - tlast_change_over_time(dse_genset_run_time_seconds[45d])) and on (tenant, site, host) dse_genset_run_time_seconds < 4294967288", unit: duration}
+    charts:
+      - id: voltage
+        title: {en: Mains and generator voltage, de: Netz- und Generatorspannung}
+        unit: V
+        series:
+          - {name: {en: Mains, de: Netz}, query: min(dse_genset_mains_voltage_volts <= 18000)}
+          - {name: {en: Generator, de: Generator}, query: max(dse_genset_generator_voltage_volts <= 18000)}
+      - id: engine
+        title: {en: Engine speed, de: Motordrehzahl}
+        unit: rpm
+        series:
+          - {name: {en: Speed, de: Drehzahl}, query: dse_genset_engine_speed_rpm <= 6000}
+      - id: fuel
+        title: {en: Fuel level, de: Tankfüllstand}
+        unit: "%"
+        series:
+          - {name: {en: Fuel, de: Kraftstoff}, query: dse_genset_fuel_level_percent <= 130}
+      - id: battery
+        title: {en: Starter battery, de: Starterbatterie}
+        unit: V
+        series:
+          - {name: {en: Battery, de: Batterie}, query: dse_genset_battery_voltage_volts <= 40}
+      - id: power
+        title: {en: Generator power, de: Generatorleistung}
+        unit: W
+        series:
+          - {name: {en: Power, de: Leistung}, query: dse_genset_power_watts and abs(dse_genset_power_watts) <= 99999999}
+
+  alerts:
+    - id: not_auto
+      name: {en: Generator not in AUTO, de: Generator nicht in AUTO}
+      message: {en: "{host}: the controller is not in AUTO – the generator will not start on a mains failure", de: "{host}: Die Steuerung steht nicht auf AUTO – der Generator startet bei Netzausfall nicht"}
+      query: max by (tenant, site, host) (dse_genset_not_auto)
+      condition: above
+      threshold: 0
+      severity: critical
+      for: 15m
+    - id: shutdown
+      name: {en: Generator shutdown alarm, de: Generator-Abschaltalarm}
+      message: {en: "{host}: shutdown alarm or electrical trip active (e.g. fail to start)", de: "{host}: Abschaltalarm oder elektrische Auslösung aktiv (z. B. Startversagen)"}
+      query: max by (tenant, site, host) ({__name__=~"dse_genset_shutdown_alarm|dse_genset_electrical_trip|dse_genset_control_failure"} and on (tenant, site, host) dse_genset_flags_unimplemented == 0)
+      condition: above
+      threshold: 0
+      severity: critical
+    - id: warning_alarm
+      name: {en: Generator warning alarm, de: Generator-Warnalarm}
+      message: {en: "{host}: the controller reports a warning alarm", de: "{host}: Die Steuerung meldet einen Warnalarm"}
+      query: max by (tenant, site, host) (dse_genset_warning_alarm and on (tenant, site, host) dse_genset_flags_unimplemented == 0)
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 5m
+    - id: fuel_low
+      name: {en: Generator fuel low, de: Generator-Kraftstoff niedrig}
+      message: {en: "{host}: fuel level {value}", de: "{host}: Tankfüllstand {value}"}
+      query: min by (tenant, site, host) (dse_genset_fuel_level_percent <= 130)
+      condition: below
+      threshold: 30
+      unit: "%"
+      severity: warning
+      for: 5m
+    # 12 V and 24 V starter batteries: the voltage is compared per 12 V (above 18 V the battery counts as 24 V)
+    - id: battery_low
+      name: {en: Generator starter battery low, de: Generator-Starterbatterie schwach}
+      message: {en: "{host}: starter battery at {value} per 12 V", de: "{host}: Starterbatterie bei {value} je 12 V"}
+      query: min by (tenant, site, host) ((dse_genset_battery_voltage_volts <= 40) / (1 + ((dse_genset_battery_voltage_volts <= 40) > bool 18)))
+      condition: below
+      threshold: 12
+      unit: V
+      severity: warning
+      for: 10m
+    - id: maintenance_due
+      name: {en: Generator maintenance due, de: Generator-Wartung fällig}
+      message: {en: "{host}: the engine maintenance is due", de: "{host}: Die Motorwartung ist fällig"}
+      query: min by (tenant, site, host) (dse_genset_maintenance_due_seconds < 2147483640)
+      condition: below
+      threshold: 0
+      unit: s
+      severity: warning
+    # a phase counts only when it carried more than 150 V in the last 7 days (single-phase or unwired mains
+    # sensing gives no alarm)
+    - id: mains_failure
+      name: {en: Mains failure at the generator, de: Netzausfall am Generator}
+      message: {en: "{host}: mains voltage {value}", de: "{host}: Netzspannung {value}"}
+      query: min by (tenant, site, host) ((dse_genset_mains_voltage_volts <= 18000) and on (tenant, site, host, phase) max_over_time((dse_genset_mains_voltage_volts <= 18000)[7d:5m]) > 150)
+      condition: below
+      threshold: 80
+      unit: V
+      severity: critical
+      for: 1m
+    - id: generator_running
+      name: {en: Generator running, de: Generator läuft}
+      message: {en: "{host}: the engine runs at {value}", de: "{host}: Der Motor läuft mit {value}"}
+      query: max by (tenant, site, host) (dse_genset_engine_speed_rpm <= 6000)
+      condition: above
+      threshold: 0
+      unit: rpm
+      severity: warning
+      for: 1m
+    # days since the engine run time last increased, at most the 45 days of the window; a device with less
+    # history counts its history only
+    - id: test_run_overdue
+      name: {en: Generator test run overdue, de: Generator-Probelauf überfällig}
+      message: {en: "{host}: no engine run for {value} days", de: "{host}: Seit {value} Tagen kein Motorlauf"}
+      query: max by (tenant, site, host) ((((time() - tlast_change_over_time(dse_genset_run_time_seconds[45d])) or lifetime(dse_genset_run_time_seconds[45d])) / 86400) and on (tenant, site, host) dse_genset_run_time_seconds < 4294967288)
+      condition: above
+      threshold: 30
+      severity: warning
+
+dashboards:
+  - id: overview
+    title: {en: Generators (DSE), de: Generatoren (DSE)}
+    panels:
+      - title: {en: Not in AUTO, de: Nicht in AUTO}
+        type: stat
+        unit: count
+        query: sum(max by (tenant, host) (dse_genset_not_auto)) or vector(0)
+      - title: {en: Running, de: Laufend}
+        type: stat
+        unit: count
+        query: count(max by (tenant, host) (dse_genset_engine_speed_rpm <= 6000) > 0) or vector(0)
+      - title: {en: Generators, de: Generatoren}
+        type: table
+        width: 2
+        query: max by (tenant, site, host) (dse_genset_fuel_level_percent <= 130)
+        columns:
+          - {label: {en: Generator, de: Generator}, field: host}
+          - {label: {en: Site, de: Standort}, field: site}
+          - {label: {en: Fuel (%), de: Kraftstoff (%)}, field: value}
+      - title: {en: Fuel level, de: Tankfüllstand}
+        type: chart
+        unit: "%"
+        width: 2
+        series:
+          - query: max by (host) (dse_genset_fuel_level_percent <= 130)
+            label: host

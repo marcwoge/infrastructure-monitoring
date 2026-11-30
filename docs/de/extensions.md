@@ -314,7 +314,8 @@ SNMP-Metriken verwenden `oid` oder `walk` statt `value`:
 
 - `oid` – numerische OID eines einzelnen Werts (`.0` bei Skalaren). Labels nennen weitere OIDs.
 - `walk` – OID einer Tabellenspalte; jede Zeile wird eine Zeitreihe. Labels sind `index` (der Zeilenindex) oder
-  eine andere Spalte derselben Tabelle, deren Wert aus derselben Zeile genommen wird.
+  eine andere Spalte derselben Tabelle, deren Wert aus derselben Zeile genommen wird. Eine leere Tabelle wird als
+  Warnung gemeldet, außer die Metrik ist `optional` (z. B. eine Alarmtabelle, die nur bei aktivem Alarm Zeilen hat).
 - Zahlen (Integer, Counter, Gauge, TimeTicks in Hundertstelsekunden) werden unverändert übernommen – mit `scale`
   umrechnen, z. B. `0.01` für TimeTicks → Sekunden. Textwerte werden mit `map` zu Zahlen; Binärwerte wie
   MAC-Adressen erscheinen als `00:1a:2b:…`.
@@ -794,6 +795,11 @@ signieren (`sign -out neu.sig`, dann dessen Zeile an `index.json.sig` anhängen)
   Metriken, ein aus zwei Flags berechneter Kennwert.
 - [eastron-sdm630.yaml](../../extensions/eastron-sdm630.yaml) – `format: modbus` mit float32-Input-Registern in
   mehreren Blöcken, festen `phase`-Labels und einer Pause für langsame Gateways.
+- [dse-genset.yaml](../../extensions/dse-genset.yaml) – `format: modbus` mit Holding-Registern, `bits` eines
+  Statusregisters, 32-Bit-Werten, Platzhalterwerten, die Bereichsfilter in PromQL auslassen, und einem Alarm auf dem
+  Verlauf eines Zählers (`tlast_change_over_time`, `lifetime`).
+- [eaton-ups.yaml](../../extensions/eaton-ups.yaml) – SNMP-Alarmtabelle, deren Zeilen auf bekannte Alarm-OIDs zeigen,
+  eine Metrik je Alarm mit `map` und `optional`-Walks.
 - [bacnet-cooling.yaml](../../extensions/bacnet-cooling.yaml) – `format: bacnet` mit den Objekten als Einstellungen
   (leere Einstellungen lassen einen Wert aus), ein Flag aus `status-flags`, das Device-Objekt in einer `optional`-Anfrage.
 - [mqtt-sensors.yaml](../../extensions/mqtt-sensors.yaml) – `format: mqtt` mit Einstellungen für TLS und
@@ -804,7 +810,7 @@ signieren (`sign -out neu.sig`, dann dessen Zeile an `index.json.sig` anhängen)
   Tabellen, verknüpft `on` ein Label, eindeutige Alarm-Betreffe mit `label_join`, eine Regel, die mit
   `max_over_time` 7 Tage zurückblickt.
 - [power-room.yaml](../../extensions/power-room.yaml) – ein Paket nur mit Dashboards, das die Metriken mehrerer
-  Pakete zusammenführt.
+  Pakete zusammenführt; [power-supply.yaml](../../extensions/power-supply.yaml) ebenso mit `{__name__=~"…"}`.
 - [guacamole.yaml](../../extensions/guacamole.yaml) – Anmeldung mit Formular-Body, Token in einem eigenen Header
   (`login.header`), Abmeldung mit `DELETE`, `each` über ein Objekt mit Kennungen als Schlüssel und `$key`.
 - [step-ca.yaml](../../extensions/step-ca.yaml) – öffentlicher Health-Endpunkt mit `map`, `optional`-Anfragen.
@@ -1155,12 +1161,15 @@ Alarme:
 
 ### USV einrichten
 
-Zwei Pakete decken die meisten USV-Anlagen mit Netzwerkkarte ab:
+Drei Pakete decken die meisten USV-Anlagen mit Netzwerkkarte ab:
 
-- *USV (Standard-UPS-MIB)* für Geräte mit RFC 1628 – Eaton, Riello, Socomec, Generex CS141 und die
-  Netzwerkkarten vieler anderer Hersteller.
+- *USV (Standard-UPS-MIB)* für Geräte mit RFC 1628 – Riello (NetMan), Socomec (NET VISION), Generex CS141, Eaton
+  und die Netzwerkkarten vieler anderer Hersteller.
 - *APC UPS* für APC/Schneider Electric mit Netzwerkkarte (PowerNet-MIB). Es wertet auch die Syslog-Meldungen der
   Karte aus: Batteriebetrieb, Netz wieder da, Selbsttest, Batterietausch, Anmeldungen.
+- *Eaton-USV (XUPS-MIB)* für Eaton und Powerware mit Netzwerkkarte (Network-M2/M3, Network-MS, ConnectUPS): die
+  Hersteller-MIB ergänzt die Flags Batteriefehler, Batterie gealtert und Batterietest, die Seriennummer und das
+  Datum des letzten Batterietauschs.
 
 1. Auf der Netzwerkkarte SNMP einschalten – am besten SNMPv3 mit einem Nur-Lese-Benutzer (APC: *Configuration →
    Network → SNMPv3 → User Profiles* und *Access Control*), sonst v1/v2c mit einer Lese-Community. Zugriff von der
@@ -1172,9 +1181,21 @@ Zwei Pakete decken die meisten USV-Anlagen mit Netzwerkkarte ab:
 
 ![Detailseite einer USV](../images/de/ups.png)
 
-Alarme: *USV im Batteriebetrieb* und *USV-Batterie schwach* (kritisch), *Geringe USV-Ladung* (unter 50 % für
-5 Minuten), *Hohe USV-Last* (über 80 % für 10 Minuten), *USV-Alarm* (UPS-MIB: aktive Alarme), *Batterie tauschen*
-und *Selbsttest fehlgeschlagen* (APC). Antwortet die Karte nicht, meldet sich *Netzwerkgerät antwortet nicht*.
+Alarme: *USV im Batteriebetrieb* und *USV-Batterie schwach* (kritisch), *USV überlastet* (kritisch, über 90 % für
+2 Minuten), *Geringe USV-Ladung* (unter 50 % für 5 Minuten), *Hohe USV-Last* (über 80 % für 10 Minuten), *Kurze
+USV-Restlaufzeit* (unter 10 Minuten für 2 Minuten), *USV im Bypass* (2 Minuten), *USV-Batterie tauschen* (APC:
+Tauschanzeige; UPS-MIB: Alarm *Batterie defekt*; Eaton: Batterie gealtert oder Alarm *Batterie defekt*),
+*Selbsttest fehlgeschlagen*, *Hohe USV-Batterietemperatur* (über 40 °C für 10 Minuten; APC und UPS-MIB, ein
+fehlender Fühler löst keinen Alarm aus), *USV-Alarm* (UPS-MIB und Eaton: aktive Alarme), *USV-Selbsttest
+abgeschaltet* (APC: automatischer Test auf *nie*) und für Eaton *USV-Batteriefehler*, *USV-Temperaturalarm* und
+*USV-Störung* (intern, Wechselrichter oder Ladegerät). Antwortet die Karte nicht, meldet sich *Netzwerkgerät
+antwortet nicht*.
+
+Datum des Selbsttests: Nur APC-Karten melden ein Kalenderdatum (angezeigt als *Letzter Selbsttest*). Die UPS-MIB
+kennt nur die Laufzeit der Karte beim letzten Test – nach einem Neustart der Karte verloren, und viele Karten melden
+nur über SNMP gestartete Tests –, die XUPS-MIB gar kein Datum; daher gibt es keine Regel „Selbsttest überfällig“.
+Maßgeblich ist der automatische Selbsttest-Zeitplan der USV (APC: *USV-Selbsttest abgeschaltet* prüft ihn). Das
+Datum des Batterietauschs (APC, Eaton) ist Freitext auf der Karte und wird nur angezeigt.
 
 ### USV mit Network UPS Tools einrichten
 
@@ -1197,8 +1218,10 @@ Firmware und Treiber.
 
 Nicht jede USV meldet jeden Wert – eine APC Back-UPS etwa hat keine Ausgangsspannung; fehlende Werte entfallen.
 Alarme: *USV im Batteriebetrieb*, *USV-Batterie schwach* und *USV überlastet* (kritisch), *USV-Batterie tauschen*,
-*Kurze USV-Restlaufzeit* (unter 10 Minuten für 2 Minuten) und *Hohe USV-Last* (über 80 % für 10 Minuten). Antwortet
-der NUT-Server nicht, meldet sich *Netzwerkgerät antwortet nicht*.
+*Kurze USV-Restlaufzeit* (unter 10 Minuten für 2 Minuten), *Hohe USV-Last* (über 80 % für 10 Minuten), *USV im
+Bypass* (2 Minuten) und *Hohe USV-Batterietemperatur* (über 40 °C für 10 Minuten). Das Ergebnis des letzten
+Selbsttests (`ups.test.result`) meldet NUT als je Treiber verschiedenen Freitext; es wird daher nicht ausgewertet.
+Antwortet der NUT-Server nicht, meldet sich *Netzwerkgerät antwortet nicht*.
 
 ### Energiezähler Eastron SDM630 einrichten
 
@@ -1220,6 +1243,46 @@ Energie wird in Wh gespeichert (`sdm630_import_energy_wh` usw.). Alarme: *Phasen
 *Netzfrequenz außerhalb des Bereichs* (mehr als 0,5 Hz von 50 Hz entfernt für 2 Minuten). Antwortet das Gateway
 nicht, meldet sich *Netzwerkgerät antwortet nicht*. Weitere Zähler lassen sich mit demselben Anfragetyp als eigene
 Pakete ergänzen, siehe [Modbus-Anfragen](#modbus-anfragen).
+
+### Generator-Steuerung (Deep Sea Electronics) einrichten
+
+Das Paket *Generator-Steuerung Deep Sea Electronics (Modbus)* liest eine DSE-Steuerung einer Netzersatzanlage über
+Modbus TCP – Steuerungen mit Ethernet-Anschluss oder RS485-Steuerungen hinter einem Modbus-TCP-Gateway. Es verwendet die
+Registertabelle des DSE-Standards *GenComm* (Version 2.228) und liest nur Holding-Register (Funktionscode 3):
+Betriebsart-Tasten und die Systemsteuerungs-Seite werden nie angesprochen.
+
+1. In der Konfiguration der Steuerung Modbus TCP einschalten (oder den RS485-Anschluss und das Gateway), die Slave-ID
+   notieren und eine feste Adresse vergeben. TCP 502 nur vom Standort-Collector erlauben – Modbus kennt keine Anmeldung, die
+   Steuerung bleibt also im Gebäudetechnik-Netz und ein Standort-Collector dort fragt sie ab.
+2. In Ironwatch das Paket installieren, *Gerät hinzufügen*, unter *Abfrage durch* den Standort-Collector wählen,
+   Adresse und Slave-ID als *Unit* eintragen und **Verbindung testen**. Der Test listet jedes Register mit Rohwert;
+   Register, die die Steuerung nicht kennt, zeigen den GenComm-Wert „nicht implementiert“ (z. B. `0xFFFF`) und
+   fehlen in Fakten, Diagrammen und Alarmen.
+
+Werte: Betriebsart, Flags für Abschaltalarm, elektrische Auslösung und Warnalarm, Motordrehzahl,
+Kühlmitteltemperatur, Öldruck, Tankfüllstand, Spannung der Starterbatterie, Generator- und Netzspannung (L-N je
+Phase) und -frequenz, Generatorleistung sowie (Seite 7 der Familien 8xxx/7xxx/6xxx/L40x/4xxx) Betriebsstunden, Anzahl
+der Starts und die Zeit bis zur nächsten Wartung.
+
+Alarme: *Generator nicht in AUTO* (kritisch, 15 Minuten in STOP, OFF, MANUELL oder Test – der klassische Fehler nach
+einer Wartung; *AUTO mit manueller Rückschaltung* zählt als automatisch), *Generator-Abschaltalarm* (kritisch:
+Abschaltalarm, elektrische Auslösung oder Steuerungsfehler – ein Startversagen erscheint hier als der
+Abschaltalarm, den die Steuerung auslöst), *Netzausfall am Generator* (kritisch, eine Netzphase eine Minute unter
+80 V; es zählen nur Phasen, die in den letzten 7 Tagen über 150 V hatten – einphasige oder nicht angeschlossene
+Netzmessung löst keinen Alarm aus), *Generator läuft* (der Motor dreht eine Minute – bei Netzausfall und bei
+Probeläufen), *Generator-Warnalarm*, *Generator-Kraftstoff niedrig* (unter 30 %), *Generator-Starterbatterie
+schwach* (unter 12 V je 12 V für 10 Minuten; über 18 V gilt die Batterie als 24-V-Batterie), *Generator-Wartung
+fällig* und *Generator-Probelauf überfällig* (die Motorlaufzeit ist seit mehr als 30 Tagen nicht gewachsen; der
+Schwellwert lässt sich bis 45 Tage, das Fenster der Regel, erhöhen; ein neues Gerät zählt nur die Tage, die
+Ironwatch es kennt).
+
+Nicht im Standard und daher nicht gelesen: das Datum des letzten Probelaufs (der Verlauf der Motorlaufzeit ersetzt
+es), Flags für „Netz vorhanden“ und „Generator auf Last“ (Netzspannung und Motordrehzahl ersetzen sie) und die
+einzelnen benannten Alarme (Startversagen, Öldruck niedrig, …) – ihre Registerposition unterscheidet sich je
+Steuerungsfamilie; welcher Alarm hinter *Abschaltalarm* steckt, zeigen Display oder Ereignisprotokoll der Steuerung.
+Steuerungen von ComAp, DEIF und Woodward sind noch nicht abgedeckt. Das Paket wurde gegen aus dem Standard gebaute
+Registerabbilder getestet, nicht gegen eine echte Steuerung – vor dem Verlass auf die Alarme die Werte in
+**Verbindung testen** prüfen.
 
 ### Klimagerät (BACnet) einrichten
 
@@ -1370,6 +1433,14 @@ Sensoren über 30 °C, Kontakte im Alarm, USV im Batteriebetrieb, ausgelöste Si
 Standort, alle Kontakte mit Zustand, die höchste Phasenlast je PDU, die Leistung je Standort und die PDU-Energie der
 letzten 30 Tage je Mandant und Standort – eine Grundlage für die Verteilung der Stromkosten. Es hat keine eigenen
 Geräte; Felder von Paketen, die nicht installiert sind, bleiben leer.
+
+### Das Dashboard „Stromversorgung“
+
+Das Paket *Dashboard Stromversorgung* ergänzt das Dashboard *Stromversorgung* für die USV- und Generator-Pakete
+(UPS-MIB, APC, Eaton, NUT, DSE): USV im Batteriebetrieb und im Bypass, Generatoren nicht in AUTO und laufende
+Generatoren, Stromquelle und Restlaufzeit jeder USV, Betriebsart und Tage seit dem letzten Motorlauf jedes
+Generators, Batterieladung und Tankfüllstand im Verlauf. Es hat keine eigenen Geräte; Felder von Paketen, die nicht
+installiert sind, bleiben leer.
 
 ### Synology-NAS einrichten
 

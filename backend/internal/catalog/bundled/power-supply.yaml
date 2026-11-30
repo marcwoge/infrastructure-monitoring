@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Ironwatch extension: the dashboard "Power supply" – UPS devices and standby generators across the power packages.
+# It has no devices of its own; it shows what these packages collect:
+#   ups-mib, apc-ups, eaton-ups, nut-ups (UPS) and dse-genset (generator controllers)
+# Panels of packages that are not installed simply stay empty. Generator values outside the ranges of the
+# GenComm standard (sentinels of registers a controller does not implement) are left out, as in dse-genset.
+# Reference for the format: docs/en/extensions.md
+ironwatch: 1
+id: power-supply
+version: 1.0.0
+name: {en: Power supply dashboard, de: Dashboard Stromversorgung}
+description:
+  en: Dashboard "Power supply" – all UPS devices with power source (mains, battery, bypass), runtime and charge, and all standby generators with control mode, fuel level and the last engine run, from the UPS and generator packages.
+  de: Dashboard „Stromversorgung“ – alle USV-Anlagen mit Stromquelle (Netz, Batterie, Bypass), Restlaufzeit und Ladung und alle Netzersatzanlagen mit Betriebsart, Tankfüllstand und letztem Motorlauf, aus den USV- und Generator-Paketen.
+author: Ironwatch contributors
+license: AGPL-3.0-only
+homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
+category: facility
+icon: |
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="8" height="13" rx="1.5"/><rect x="13" y="9" width="8" height="10" rx="1.5"/><path d="M7.5 9 6 12h3l-1.5 3M15 13h4"/></svg>
+
+dashboards:
+  - id: overview
+    title: {en: Power supply, de: Stromversorgung}
+    panels:
+      - title: {en: UPS on battery, de: USV im Batteriebetrieb}
+        type: stat
+        unit: count
+        query: count(max by (tenant, site, host) ({__name__=~"ups_on_battery|apc_ups_on_battery|eaton_ups_on_battery|nut_ups_on_battery"}) == 1) or vector(0)
+      - title: {en: UPS on bypass, de: USV im Bypass}
+        type: stat
+        unit: count
+        query: count(max by (tenant, site, host) ({__name__=~"ups_on_bypass|apc_ups_on_bypass|eaton_ups_on_bypass|nut_ups_bypass"}) == 1) or vector(0)
+      - title: {en: Generators not in AUTO, de: Generatoren nicht in AUTO}
+        type: stat
+        unit: count
+        query: count(max by (tenant, site, host) (dse_genset_not_auto) == 1) or vector(0)
+      - title: {en: Generators running, de: Laufende Generatoren}
+        type: stat
+        unit: count
+        query: count(max by (tenant, site, host) (dse_genset_engine_speed_rpm <= 6000) > 0) or vector(0)
+      - title: {en: UPS power source, de: USV-Stromquelle}
+        type: table
+        width: 2
+        query: max by (tenant, site, host) ({__name__=~"ups_on_battery|apc_ups_on_battery|eaton_ups_on_battery|nut_ups_on_battery"}) + 2 * max by (tenant, site, host) ({__name__=~"ups_on_bypass|apc_ups_on_bypass|eaton_ups_on_bypass|nut_ups_bypass"})
+        columns:
+          - {label: {en: Site, de: Standort}, field: site}
+          - {label: {en: UPS, de: USV}, field: host}
+          - {label: {en: Source, de: Quelle}, field: value, map: {"0": mains, "1": battery, "2": bypass, "3": battery}}
+      - title: {en: UPS runtime (minutes), de: USV-Restlaufzeit (Minuten)}
+        type: table
+        width: 2
+        query: round(min by (tenant, site, host) ({__name__=~"ups_battery_runtime_seconds|apc_ups_battery_runtime_seconds|eaton_ups_battery_runtime_seconds|nut_ups_battery_runtime_seconds"}) / 60)
+        columns:
+          - {label: {en: Site, de: Standort}, field: site}
+          - {label: {en: UPS, de: USV}, field: host}
+          - {label: {en: Minutes, de: Minuten}, field: value}
+      - title: {en: Generator control mode, de: Generator-Betriebsart}
+        type: table
+        width: 2
+        query: max by (tenant, site, host) (dse_genset_control_mode)
+        columns:
+          - {label: {en: Site, de: Standort}, field: site}
+          - {label: {en: Generator, de: Generator}, field: host}
+          - {label: {en: Mode, de: Betriebsart}, field: value, map: {"0": STOP, "1": AUTO, "2": MANUAL, "3": test on load, "4": AUTO (manual restore), "5": configuration, "6": test off load, "7": "OFF", "65535": unknown}}
+      - title: {en: Days since the last engine run, de: Tage seit dem letzten Motorlauf}
+        type: table
+        width: 2
+        query: round(max by (tenant, site, host) (((time() - tlast_change_over_time(dse_genset_run_time_seconds[45d])) or lifetime(dse_genset_run_time_seconds[45d])) / 86400 and on (tenant, site, host) dse_genset_run_time_seconds < 4294967288))
+        columns:
+          - {label: {en: Site, de: Standort}, field: site}
+          - {label: {en: Generator, de: Generator}, field: host}
+          - {label: {en: Days, de: Tage}, field: value}
+      - title: {en: UPS battery charge, de: USV-Batterieladung}
+        type: chart
+        unit: "%"
+        width: 2
+        series:
+          - query: min by (host) ({__name__=~"ups_battery_charge_percent|apc_ups_battery_charge_percent|eaton_ups_battery_charge_percent|nut_ups_battery_charge_percent"})
+            label: host
+      - title: {en: Generator fuel level, de: Generator-Tankfüllstand}
+        type: chart
+        unit: "%"
+        width: 2
+        series:
+          - query: min by (host) (dse_genset_fuel_level_percent <= 130)
+            label: host

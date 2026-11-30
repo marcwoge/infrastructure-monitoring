@@ -5,11 +5,11 @@
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: nut-ups
-version: 1.0.0
+version: 1.1.0
 name: {en: UPS (Network UPS Tools), de: USV (Network UPS Tools)}
 description:
-  en: Status (on line, on battery, low battery, replace battery), charge, runtime, load, input and output voltage of a UPS managed by a Network UPS Tools server – also for UPS devices on USB without a network card.
-  de: Zustand (Netzbetrieb, Batteriebetrieb, Batterie schwach, Batterie tauschen), Ladung, Restlaufzeit, Last, Ein- und Ausgangsspannung einer USV an einem Network-UPS-Tools-Server – auch für USV-Anlagen an USB ohne Netzwerkkarte.
+  en: Status (on line, on battery, low battery, replace battery, bypass), charge, runtime, load, input and output voltage of a UPS managed by a Network UPS Tools server – also for UPS devices on USB without a network card.
+  de: Zustand (Netzbetrieb, Batteriebetrieb, Batterie schwach, Batterie tauschen, Bypass), Ladung, Restlaufzeit, Last, Ein- und Ausgangsspannung einer USV an einem Network-UPS-Tools-Server – auch für USV-Anlagen an USB ohne Netzwerkkarte.
 author: Ironwatch contributors
 license: AGPL-3.0-only
 homepage: https://github.com/marcwoge/infrastructure-monitoring/tree/main/extensions
@@ -144,6 +144,23 @@ device:
       condition: above
       threshold: 0
       severity: critical
+    - id: on_bypass
+      name: {en: UPS on bypass, de: USV im Bypass}
+      message: {en: "{host}: the load runs on bypass, not protected by the UPS", de: "{host}: Die Last läuft über den Bypass und ist nicht durch die USV geschützt"}
+      query: max by (tenant, site, host) (nut_ups_bypass)
+      condition: above
+      threshold: 0
+      severity: warning
+      for: 2m
+    - id: battery_temperature_high
+      name: {en: High UPS battery temperature, de: Hohe USV-Batterietemperatur}
+      message: {en: "{host}: battery at {value}", de: "{host}: Batterie bei {value}"}
+      query: max by (tenant, site, host) (nut_ups_battery_temperature_celsius)
+      condition: above
+      threshold: 40
+      unit: "°C"
+      severity: warning
+      for: 10m
 
 dashboards:
   - id: overview

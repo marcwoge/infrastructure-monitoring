@@ -11,6 +11,47 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ## [Unreleased]
 
+### Added
+
+- **Power supply: UPS and generator packages** (#63):
+  - *Eaton UPS (XUPS-MIB)*: power source (mains, battery, bypass, high-efficiency mode), charge, runtime, battery
+    failure, aged and test result, serial number, date of the last battery replacement, load, voltage, current and
+    power per phase, ambient temperature and the alarm table (battery bad, test failed, temperature, charger,
+    internal and inverter failure). Every OID is checked against XUPS-MIB 2019-09-27.
+  - *Generator controller Deep Sea Electronics (Modbus)*: DSE controllers over Modbus TCP, read-only, after the
+    GenComm standard – control mode, shutdown, electrical trip and warning alarms, fuel, starter battery, engine
+    speed, coolant temperature, oil pressure, generator and mains voltage and frequency, power, run hours, starts and
+    maintenance. Alerts *Generator not in AUTO* (critical), *Generator shutdown alarm* (critical), *Mains failure at
+    the generator* (critical), *Generator running*, *Generator warning alarm*, *Generator fuel low* (below 30 %),
+    *Generator starter battery low*, *Generator maintenance due* and *Generator test run overdue* (no engine run for
+    30 days). Registers a controller does not implement (GenComm sentinel values) never raise an alarm. Named alarms,
+    the date of the last test run and "generator on load" are not in the public standard and are left out.
+  - *Power supply dashboard*: all UPS devices with power source, runtime and charge, all generators with control
+    mode, fuel level and the days since the last engine run.
+
+  Tested against recorded responses built from the MIBs and the register standard, not against real devices. See
+  [Extensions → Setting up a generator controller](docs/en/extensions.md#setting-up-a-generator-controller-deep-sea-electronics) ·
+  [Erweiterungen → Generator-Steuerung einrichten](docs/de/extensions.md#generator-steuerung-deep-sea-electronics-einrichten).
+- SNMP walks of extension packages: a metric with `optional: true` no longer reports an empty table as a warning
+  (alarm tables without an active alarm).
+
+### Changed
+
+- *UPS (standard UPS-MIB)* 1.1.0: self-test result, bypass, the well-known alarms *battery bad*, *temperature bad*,
+  *overload*, *charger failed* and *diagnostic test failed*, battery temperature in the facts; new alerts *UPS on
+  bypass*, *UPS overloaded* (critical, above 90 %), *Short UPS runtime*, *Replace UPS battery*, *UPS self-test
+  failed* and *High UPS battery temperature*.
+- *APC UPS* 1.1.0: bypass, self-test schedule, date of the last self-test and of the last battery replacement;
+  new alerts *UPS on bypass*, *UPS overloaded*, *Short UPS runtime*, *High UPS battery temperature* (a missing sensor,
+  reported as 255, gives no alarm) and *UPS self-test disabled*.
+- *UPS (Network UPS Tools)* 1.1.0: alerts *UPS on bypass* and *High UPS battery temperature*.
+- *Power & room dashboard* 1.0.1: Eaton UPS devices count in *UPS on battery*.
+
+### Fixed
+
+- *APC UPS*: the fact *Output* named the states 6 to 11 wrongly (6 is software bypass, 7 off, 8 rebooting – after
+  PowerNet-MIB `upsBasicOutputStatus`).
+
 ## [0.1.36] - 2026-11-30
 
 ### Added
