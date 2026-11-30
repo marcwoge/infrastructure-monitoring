@@ -29,9 +29,68 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   (actively exploited or critical with a fix). See
   [Using → Security](docs/en/using.md#security) · [Bedienung → Sicherheit](docs/de/using.md#sicherheit) and
   [Extensions → Inventory](docs/en/extensions.md#inventory) · [Erweiterungen → Inventar](docs/de/extensions.md#inventar).
+- **Topology map** (#35): *Topology* in the main menu draws systems and devices with their live state, linked by
+  the LLDP/CDP neighbours of SNMP devices, the dependencies used for follow-on faults (guest → Proxmox node or ESXi
+  host, device → site collector, set by an administrator) and links drawn by hand. Neighbours are read every
+  30 minutes with read-only SNMP walks of `LLDP-MIB` and `CISCO-CDP-MIB` – by Ironwatch for devices of the central
+  collector, by the runner for those of a site collector – and matched to systems by name, management address or
+  chassis MAC (network discovery), within the device's tenant only. Filters by tenant, site and type, zoom and pan,
+  a click opens the system; the layout is deterministic, operators can pin positions and draw links. From the
+  neighbours the map **suggests dependencies** on switches; nothing changes until an administrator confirms one.
+  Links to tenants a user may not see end at an anonymous node (no name, state, port or label). Plain SVG, no new
+  library. See [Using → Topology map](docs/en/using.md#topology-map) ·
+  [Bedienung → Topologiekarte](docs/de/using.md#topologiekarte).
+- **Power supply: UPS and generator packages** (#63):
+  - *Eaton UPS (XUPS-MIB)*: power source (mains, battery, bypass, high-efficiency mode), charge, runtime, battery
+    failure, aged and test result, serial number, date of the last battery replacement, load, voltage, current and
+    power per phase, ambient temperature and the alarm table (battery bad, test failed, temperature, charger,
+    internal and inverter failure). Every OID is checked against XUPS-MIB 2019-09-27.
+  - *Generator controller Deep Sea Electronics (Modbus)*: DSE controllers over Modbus TCP, read-only, after the
+    GenComm standard – control mode, shutdown, electrical trip and warning alarms, fuel, starter battery, engine
+    speed, coolant temperature, oil pressure, generator and mains voltage and frequency, power, run hours, starts and
+    maintenance. Alerts *Generator not in AUTO* (critical; *test on load* does not count), *Generator shutdown
+    alarm* (critical, also controlled shutdown), *Mains failure at the generator* (critical), *Generator running*
+    (not in the manual test modes), *Generator warning alarm*, *Generator fuel low* (below 30 %),
+    *Generator starter battery low*, *Generator maintenance due* and *Generator test run overdue* (no engine run for
+    30 days). Registers a controller does not implement (GenComm sentinel values) never raise an alarm. Named alarms,
+    the date of the last test run and "generator on load" are not in the public standard and are left out.
+  - *Power supply dashboard*: all UPS devices with power source, runtime and charge, all generators with control
+    mode, fuel level and the days since the last engine run.
+
+  Tested against recorded responses built from the MIBs and the register standard, not against real devices. See
+  [Extensions → Setting up a generator controller](docs/en/extensions.md#setting-up-a-generator-controller-deep-sea-electronics) ·
+  [Erweiterungen → Generator-Steuerung einrichten](docs/de/extensions.md#generator-steuerung-deep-sea-electronics-einrichten).
+- SNMP walks of extension packages: a metric with `optional: true` no longer reports an empty table as a warning
+  (alarm tables without an active alarm).
+
+### Changed
+
+- *UPS (standard UPS-MIB)* 1.1.0: self-test result, bypass, the well-known alarms *battery bad*, *temperature bad*,
+  *overload*, *charger failed* and *diagnostic test failed*, battery temperature in the facts; new alerts *UPS on
+  bypass*, *UPS overloaded* (critical, above 90 %), *Short UPS runtime*, *Replace UPS battery*, *UPS self-test
+  failed* and *High UPS battery temperature*.
+- *APC UPS* 1.1.0: bypass, self-test schedule, date of the last self-test and of the last battery replacement;
+  new alerts *UPS on bypass*, *UPS overloaded*, *Short UPS runtime*, *High UPS battery temperature* (a missing sensor,
+  reported as 255, gives no alarm) and *UPS self-test disabled*.
+- *UPS (Network UPS Tools)* 1.1.0: alerts *UPS on bypass* and *High UPS battery temperature*.
+- The new rule *Short UPS runtime* (ups-mib, apc-ups; below 600 s for 2 minutes, warning) also fires on mains when
+  an aged battery or a high load leaves less than 10 minutes. Change the threshold or switch the rule off under
+  *Settings → Alert rules* if your UPS is sized for shorter runtimes.
+- *Power & room dashboard* 1.0.1: Eaton UPS devices count in *UPS on battery*.
+
+### Fixed
+
+- A dependency set on a system's detail page can no longer close a cycle – also not through dependencies found
+  automatically (e.g. a site collector made to depend on a switch it polls). In a cycle every outage counted as a
+  follow-on fault and none was notified.
+- *APC UPS*: the fact *Output* named the states 6 to 11 wrongly (6 is software bypass, 7 off, 8 rebooting – after
+  PowerNet-MIB `upsBasicOutputStatus`).
 
 ### Upgrade notes
 
+- Site collectors read the neighbours of their devices only with an updated runner: run the collector's install
+  command again. Database migration `0041` adds the tables for neighbours, drawn links, pinned positions and
+  dismissed suggestions.
 - Migration 0042 adds the tables of the device firmware check and the alert rule `firmware_vuln`. The updated
   catalog packages with an inventory section need this Ironwatch version; update the installed packages under
   *Settings → Extensions* to collect the inventory. Without internet access set `IRONWATCH_NVD_URL` to a mirror or

@@ -232,6 +232,7 @@ func run(log *slog.Logger) error {
 	go purgeImageScans(ctx, st, agentSvc, log)
 	go fwMatcher.Run(ctx)
 	go api.RunScoreSnapshots(ctx)
+	go api.RunTopologyWalks(ctx)
 	go extMgr.Run(ctx)
 	go engine.Run(ctx, 30*time.Second)
 	go (&reports.Mailer{St: st, Notifier: notifier, Log: log}).Run(ctx, 10*time.Minute)

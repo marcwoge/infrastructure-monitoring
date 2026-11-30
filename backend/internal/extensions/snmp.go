@@ -403,7 +403,9 @@ func snmpExtract(ctx context.Context, g *gosnmp.GoSNMP, metrics []Metric) ([]Sam
 			return out, err
 		}
 		if len(rows) == 0 {
-			problems = append(problems, fmt.Sprintf("%s: no rows under %s", m.Name, normOID(m.Walk)))
+			if !m.Optional { // optional: an empty table is normal (e.g. no active alarm)
+				problems = append(problems, fmt.Sprintf("%s: no rows under %s", m.Name, normOID(m.Walk)))
+			}
 			continue
 		}
 		labelCols := map[string]map[string]gosnmp.SnmpPDU{}

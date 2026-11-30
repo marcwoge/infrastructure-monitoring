@@ -376,7 +376,41 @@ What a system depends on is found automatically:
 
 The detail page of a system shows below its name what it depends on and which systems depend on it. Administrators
 can **change** the dependency – e.g. a server behind a switch, or an application on a database server; a system set
-there replaces what was found automatically, *detect automatically* restores it.
+there replaces what was found automatically, *detect automatically* restores it. The
+[topology map](#topology-map) suggests dependencies on switches from LLDP/CDP neighbours.
+
+## Topology map
+
+*Topology* in the main menu draws the systems and devices of the tenants you may see and how they are connected.
+Nodes have the colour of their state (OK, warning, critical, down, maintenance; grey = not monitored); network
+devices are squares. A click on a system opens its detail page.
+
+The links come from data Ironwatch already has – nothing is changed on any device:
+
+| Line | Source |
+|---|---|
+| solid blue | **LLDP/CDP neighbours** of SNMP devices: every 30 minutes Ironwatch (devices of the central collector) or the site collector (its devices) reads the neighbour tables `LLDP-MIB` and `CISCO-CDP-MIB` with the device's own read credentials. Neighbours are matched to systems by name (also short name or FQDN), management address or chassis MAC address (via [network discovery](connecting.md#network-discovery)) – only within the device's tenant. Neighbours that are not monitored are shown as hollow nodes. The ports of both ends are shown when zoomed in. |
+| dashed with arrow | **dependencies** used for [follow-on faults](#follow-on-faults): guest → Proxmox node or ESXi host, device → site collector, and those set by an administrator |
+| dotted green | **drawn by hand** (with an optional label) |
+
+The table *Neighbour walks* below the map lists when each device was last read and any error (e.g. a device that
+does not answer the walk).
+
+**Filters** limit the map to a tenant, a site or a type of node. Zoom with the mouse wheel or the buttons, drag the
+background to move; *Fit* shows everything. The layout is calculated the same way on every load, so the map looks the
+same after a reload.
+
+**Editing** (operators and administrators, *Edit*): drag a node to **pin** it – positions are saved for everyone;
+*Pin all shown positions* freezes the current layout; select a node and *Unpin* to let it move again. Select a
+system, choose *Link from here* and click a second system to **draw a link**; click a drawn link to delete it.
+
+**Suggested dependencies** (administrators): when LLDP/CDP shows a system connected to a network device of its
+tenant and the system does not depend on anything yet, the map suggests the switch as its parent. Nothing changes
+until you click *Set dependency* (the same as choosing it on the system's detail page); *Dismiss* hides the
+suggestion for good. Links between two switches are not suggested – the direction is unknown.
+
+**Tenants:** links to systems of tenants you may not see end at an anonymous node *other tenant* – without name,
+state, port or label. Pinning, drawing links and dismissing suggestions are limited to your tenants.
 
 ## Maintenance windows
 

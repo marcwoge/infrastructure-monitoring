@@ -680,3 +680,31 @@ a.mitre { margin-right: 6px; font-family: var(--mono, monospace); }
 .status-members .check { font-weight: 400; }
 .status-page-extras { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
 .form-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* topology map */
+.topology-card { padding: 0; overflow: hidden; }
+.topology-svg { display: block; width: 100%; height: calc(100vh - 260px); min-height: 420px; cursor: grab; touch-action: none; user-select: none; }
+.topology-svg:active { cursor: grabbing; }
+.topology-legend { display: flex; gap: 14px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--border); }
+.topology-editbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 12px; }
+.topology-suggestions { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.topology-suggestions li { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.topo-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.topo-edge { stroke: var(--text-muted); stroke-width: 1.6; fill: none; }
+.topo-edge.cable { stroke: var(--brand-primary); stroke-width: 2.2; }
+.topo-edge.dep { stroke-dasharray: 6 4; }
+.topo-edge.manual { stroke: var(--brand-accent); stroke-dasharray: 2 4; stroke-width: 2.2; stroke-linecap: round; }
+.topo-edge-hit { stroke: transparent; stroke-width: 12; }
+.topo-edge-wrap.deletable { cursor: pointer; }
+.topo-edge-wrap.deletable:hover .topo-edge { stroke: var(--bad); }
+.topo-edge-label { font-size: 9px; fill: var(--text-muted); text-anchor: middle; pointer-events: none; }
+.topo-node { cursor: pointer; }
+.topo-shape { stroke-width: 2; }
+.topo-node.kind-system .topo-shape { stroke: var(--surface); }
+.topo-node.kind-neighbor .topo-shape { stroke-dasharray: 3 2; }
+.topo-node.kind-external .topo-shape { fill: var(--surface); stroke: var(--neutral); stroke-dasharray: 2 2; }
+.topo-node.selected .topo-shape { stroke: var(--text); stroke-width: 3; }
+.topo-node:hover .topo-shape { filter: brightness(1.1); }
+.topo-pin { fill: var(--text); }
+.topo-label { font-size: 11px; fill: var(--text); text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; pointer-events: none; }
+.topo-node.kind-external .topo-label { fill: var(--text-muted); font-style: italic; }

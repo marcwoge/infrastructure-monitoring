@@ -29,13 +29,13 @@
       "id": "apc-ups",
       "name": {"en": "APC UPS", "de": "APC-USV"},
       "description": {
-        "en": "Battery state, charge, runtime, battery replacement, voltages, load and self-test of APC / Schneider Electric UPS devices with a network management card (SNMP).",
-        "de": "Batteriezustand, Ladung, Restlaufzeit, Batterietausch, Spannungen, Last und Selbsttest von APC-/Schneider-Electric-USV mit Netzwerkkarte (SNMP)."
+        "en": "Battery state, charge, runtime, battery temperature and replacement, voltages, load, bypass, self-test result and schedule of APC / Schneider Electric UPS devices with a network management card (SNMP).",
+        "de": "Batteriezustand, Ladung, Restlaufzeit, Batterietemperatur und -tausch, Spannungen, Last, Bypass, Selbsttest-Ergebnis und -Zeitplan von APC-/Schneider-Electric-USV mit Netzwerkkarte (SNMP)."
       },
       "version": "1.1.0",
       "category": "power",
       "file": "apc-ups.yaml",
-      "sha256": "814d6ef66f44d6e864d5bc23f14b556f8d1ee2ea05736f5e76b49d9f7ac99610"
+      "sha256": "0e466dcc063071972d5c174a9e8b340c930c1e13589b426ff90b60995d2b5ab3"
     },
     {
       "id": "avm-fritzbox",
@@ -62,6 +62,18 @@
       "sha256": "05bbe142f7aa20d0ba76697ff52037f8f478114c334445d0940374b5522119bf"
     },
     {
+      "id": "dse-genset",
+      "name": {"en": "Generator controller Deep Sea Electronics (Modbus)", "de": "Generator-Steuerung Deep Sea Electronics (Modbus)"},
+      "description": {
+        "en": "Control mode (alarm when not in AUTO), shutdown and warning alarms, fuel, starter battery, engine, generator and mains voltage, run hours and maintenance of DSE generator controllers (GenComm over Modbus TCP) – read-only.",
+        "de": "Betriebsart (Alarm außerhalb von AUTO), Abschalt- und Warnalarme, Kraftstoff, Starterbatterie, Motor, Generator- und Netzspannung, Betriebsstunden und Wartung von DSE-Generatorsteuerungen (GenComm über Modbus TCP) – nur lesend."
+      },
+      "version": "1.0.0",
+      "category": "power",
+      "file": "dse-genset.yaml",
+      "sha256": "cfe803ff8620da01f5f407b154f3985c873feb90a6d2b2b83b07a9172c40807b"
+    },
+    {
       "id": "eastron-sdm630",
       "name": {"en": "Energy meter Eastron SDM630 (Modbus)", "de": "Energiezähler Eastron SDM630 (Modbus)"},
       "description": {
@@ -84,6 +96,18 @@
       "category": "power",
       "file": "eaton-epdu.yaml",
       "sha256": "65d73d11546edcca0947f068d4bd9d01353ec36ee363a5a83f71d50f066048c2"
+    },
+    {
+      "id": "eaton-ups",
+      "name": {"en": "Eaton UPS (XUPS-MIB)", "de": "Eaton-USV (XUPS-MIB)"},
+      "description": {
+        "en": "Power source (mains, battery, bypass), charge, runtime, battery failure and replacement, battery test, load, phase values and alarms of Eaton UPS devices with a network card (XUPS-MIB, SNMP).",
+        "de": "Stromquelle (Netz, Batterie, Bypass), Ladung, Restlaufzeit, Batteriefehler und -tausch, Batterietest, Last, Phasenwerte und Alarme von Eaton-USV mit Netzwerkkarte (XUPS-MIB, SNMP)."
+      },
+      "version": "1.0.0",
+      "category": "power",
+      "file": "eaton-ups.yaml",
+      "sha256": "1f960f64c9b49b319ade81ef12f745d8e7343206db6593f5e3c3824bf170bdea"
     },
     {
       "id": "elasticsearch",
@@ -233,13 +257,13 @@
       "id": "nut-ups",
       "name": {"en": "UPS (Network UPS Tools)", "de": "USV (Network UPS Tools)"},
       "description": {
-        "en": "Status (on battery, low battery, replace battery), charge, runtime, load and voltages of a UPS on a Network UPS Tools server – also UPS devices on USB (NUT protocol, port 3493).",
-        "de": "Zustand (Batteriebetrieb, Batterie schwach, Batterie tauschen), Ladung, Restlaufzeit, Last und Spannungen einer USV an einem Network-UPS-Tools-Server – auch USV-Anlagen an USB (NUT-Protokoll, Port 3493)."
+        "en": "Status (on battery, low battery, replace battery, bypass), charge, runtime, load and voltages of a UPS on a Network UPS Tools server – also UPS devices on USB (NUT protocol, port 3493).",
+        "de": "Zustand (Batteriebetrieb, Batterie schwach, Batterie tauschen, Bypass), Ladung, Restlaufzeit, Last und Spannungen einer USV an einem Network-UPS-Tools-Server – auch USV-Anlagen an USB (NUT-Protokoll, Port 3493)."
       },
       "version": "1.1.0",
       "category": "power",
       "file": "nut-ups.yaml",
-      "sha256": "c2813cf3b358b7230221bdbfca69a4406658184dbb7991e3d62dc54886aeee25"
+      "sha256": "9c4aa19cc1eb2769be3161c9cd7ce64e972771afb27d941d009f73dec641e276"
     },
     {
       "id": "opnsense",
@@ -272,10 +296,22 @@
         "en": "Dashboard for server rooms and racks: temperature per site, contact alarms, PDU load, power, energy per tenant and UPS devices on battery.",
         "de": "Dashboard für Serverräume und Racks: Temperatur je Standort, Kontaktalarme, PDU-Last, Leistung, Energie je Mandant und USV im Batteriebetrieb."
       },
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "facility",
       "file": "power-room.yaml",
-      "sha256": "fd88c72c3caa3fcb4e9bfac8155f4c074ba0cff3a2155660f65d38a4cd505092"
+      "sha256": "b513adc1d7022a834c661b81a9341e7f69b751bfd3c05683ba995658ab8fe389"
+    },
+    {
+      "id": "power-supply",
+      "name": {"en": "Power supply dashboard", "de": "Dashboard Stromversorgung"},
+      "description": {
+        "en": "Dashboard for UPS devices and standby generators: power source, runtime and charge of every UPS, control mode, fuel level and last engine run of every generator.",
+        "de": "Dashboard für USV-Anlagen und Netzersatzanlagen: Stromquelle, Restlaufzeit und Ladung jeder USV, Betriebsart, Tankfüllstand und letzter Motorlauf jedes Generators."
+      },
+      "version": "1.0.0",
+      "category": "facility",
+      "file": "power-supply.yaml",
+      "sha256": "4fd812c7decd9167aa4b493f6cf80c90530ab77b58a64077c591b746e42486ca"
     },
     {
       "id": "proxmox-backup-server",
@@ -389,13 +425,13 @@
       "id": "ups-mib",
       "name": {"en": "UPS (standard UPS-MIB)", "de": "USV (Standard-UPS-MIB)"},
       "description": {
-        "en": "Battery state and charge, runtime, voltages, load and alarms of UPS devices with the standard UPS-MIB (RFC 1628) – Eaton, Riello, Socomec, Generex and others (SNMP).",
-        "de": "Batteriezustand und Ladung, Restlaufzeit, Spannungen, Last und Alarme von USV-Anlagen mit der Standard-UPS-MIB (RFC 1628) – Eaton, Riello, Socomec, Generex und andere (SNMP)."
+        "en": "Battery state and charge, runtime, battery temperature, voltages, load, bypass, self-test result and alarms of UPS devices with the standard UPS-MIB (RFC 1628) – Eaton, Riello, Socomec, Generex and others (SNMP).",
+        "de": "Batteriezustand und Ladung, Restlaufzeit, Batterietemperatur, Spannungen, Last, Bypass, Selbsttest-Ergebnis und Alarme von USV-Anlagen mit der Standard-UPS-MIB (RFC 1628) – Eaton, Riello, Socomec, Generex und andere (SNMP)."
       },
       "version": "1.1.0",
       "category": "power",
       "file": "ups-mib.yaml",
-      "sha256": "81fd4a17efe4c69d21d80924052c5ee4c92a0fd56a811b017de548740bfa9de9"
+      "sha256": "c232e52a15798051bdcf094d8049b006312acec39c6c32348a208cd0c3c08a4c"
     },
     {
       "id": "veeam-backup",

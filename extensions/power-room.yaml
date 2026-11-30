@@ -2,13 +2,13 @@
 # Ironwatch extension: the dashboard "Power & room" – room temperature, contacts (water, smoke, door),
 # PDU load, power, energy per tenant and site, and UPS devices on battery, across the facility packages.
 # It has no devices of its own; it shows what these packages collect:
-#   entity-sensor, apc-environment, apc-rpdu, eaton-epdu, apc-ups, ups-mib, nut-ups
+#   entity-sensor, apc-environment, apc-rpdu, eaton-epdu, apc-ups, ups-mib, eaton-ups, nut-ups
 # Panels of packages that are not installed simply stay empty. From entity-sensor only the room
 # temperature sensors and the water, smoke and door contacts count (by name, as in that package).
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: power-room
-version: 1.0.0
+version: 1.0.1
 name: {en: Power & room dashboard, de: Dashboard Strom & Raum}
 description:
   en: Dashboard "Power & room" for server rooms and racks – temperature per site, contact alarms, PDU load and breaker headroom, power, energy per tenant and UPS devices on battery, from the sensor, PDU and UPS packages.
@@ -35,7 +35,7 @@ dashboards:
       - title: {en: UPS on battery, de: USV im Batteriebetrieb}
         type: stat
         unit: count
-        query: count(apc_ups_on_battery == 1 or ups_on_battery == 1 or nut_ups_on_battery == 1) or vector(0)
+        query: count(apc_ups_on_battery == 1 or ups_on_battery == 1 or nut_ups_on_battery == 1 or eaton_ups_on_battery == 1) or vector(0)
       - title: {en: Breakers off, de: Ausgelöste Sicherungen}
         type: stat
         unit: count

@@ -26,6 +26,7 @@ const SecurityPage = lazyPage(() => import("./pages/Security"), "SecurityPage");
 const SecurityScorePage = lazyPage(() => import("./pages/SecurityScore"), "SecurityScorePage");
 const ReportsPage = lazyPage(() => import("./pages/Reports"), "ReportsPage");
 const PortalPage = lazyPage(() => import("./pages/Portal"), "PortalPage");
+const TopologyPage = lazyPage(() => import("./pages/Topology"), "TopologyPage");
 
 export default function App() {
   const { t } = useTranslation();
@@ -86,6 +87,7 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
   else if (path === "/logs") page = <LogsPage key={route} params={params} canCreateRule={user.role === "admin"} />;
   else if (path === "/checks") page = <ChecksPage user={user} />;
   else if (path === "/services") page = <ServicesPage user={user} />;
+  else if (path === "/topology") page = <TopologyPage user={user} />;
   else if (path === "/reports") page = <ReportsPage />;
   else if (path === "/security") page = <SecurityPage />;
   else if (path === "/security/score") page = <SecurityScorePage />;
