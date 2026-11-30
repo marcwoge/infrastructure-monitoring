@@ -63,10 +63,13 @@ beschränkt (*Sichtbare Mandanten*; *alle Mandanten* gibt es für Kunden nicht).
 das Portal und die Berichte ihrer Mandanten:
 
 - **Zustand** ihrer Systeme, Netzwerkgeräte und Prüfungen (*in Betrieb*, *beeinträchtigt*, *Ausfall*, *Wartung*),
-- **offene Probleme** mit ihren Alarmen und der [öffentlichen Meldung](using.md#öffentliche-meldungen-für-kunden)
-  des Vorfalls,
+- **offene Probleme** mit der [öffentlichen Meldung](using.md#öffentliche-meldungen-für-kunden) des Vorfalls:
+  Ausfälle von Systemen und Geräten und fehlschlagende Prüfungen mit Namen, alle anderen Alarme nur als „Problem auf
+  <System>“ mit ihrer Schwere – ohne Regel, Betreff oder Wert, die Schwachstellen, Instanzen, Adressen oder URLs
+  nennen können,
 - **Wartungsfenster** (Zeit und Umfang, ohne den internen Grund),
-- **Verfügbarkeitsberichte** ihrer Mandanten, auch als PDF.
+- **Verfügbarkeitsberichte** ihrer Mandanten, auch als PDF – ohne Geräteadressen, Art und Ziel der Prüfungen,
+  Betriebssysteme und Wartungsgründe.
 
 Kunden sehen nie Einstellungen, andere Mandanten, Logs, Metriken, Dashboards, Sicherheitsbefunde, Alarmdetails,
 bestätigende Benutzer, Benachrichtigungskanäle, Tickets, Prüfziele, Geräteadressen, Zugangsdaten oder die
@@ -90,7 +93,9 @@ Administrator behalten).
 2. **Issuer-URL**, **Client-ID** und **Client-Secret** (wird verschlüsselt gespeichert) eintragen und
    **Verbindung testen**.
 3. Unter **Gruppen → Rollen** Gruppen auf Rollen abbilden – optional auf Mandanten beschränkt. Wer in keiner
-   der Gruppen ist, kann sich nicht anmelden; `*` steht für alle, die der Anbieter durchlässt.
+   der Gruppen ist, kann sich nicht anmelden; `*` steht für alle, die der Anbieter durchlässt. Passen mehrere
+   Zuordnungen, gilt die höchste Rolle, und nur die Mandanten der Zuordnungen mit dieser Rolle (eine
+   Betrachter-Zuordnung für Mandant A und eine Operator-Zuordnung für Mandant B ergeben einen Operator nur für B).
 4. **Anmeldung per Single Sign-on anbieten** anhaken und speichern.
 
 So funktioniert es:
@@ -395,8 +400,11 @@ installiert werden.
 *Einstellungen → Statusseiten* – öffentliche Statusseiten je Mandant, **aus**, bis sie eingeschaltet werden. Eine
 Seite listet **Dienste** unter öffentlichen Namen; jeder Dienst steht für ein oder mehrere Systeme, Netzwerkgeräte
 oder Prüfungen des Mandanten (z. B. *Onlineshop* = zwei Webserver und eine HTTP-Prüfung). Ein Dienst aus mehreren
-Objekten gilt als *Ausfall*, wenn alle ausgefallen sind, und als *Teilausfall*, wenn einige es sind; andere offene
-Warnungen machen ihn *beeinträchtigt*, ein Wartungsfenster *Wartung*.
+Objekten gilt als *Ausfall*, wenn alle ausgefallen sind, und als *Teilausfall*, wenn einige es sind. Ein
+ausgefallener Dienst, Container, eine Datenbank oder ein Proxy-Backend, eine VM ohne Heartbeat oder viele
+fehlschlagende Webanfragen machen ihn *beeinträchtigt*, ein Wartungsfenster *Wartung*. Andere Alarme (Schwachstellen,
+Zertifikate, Festplatten, Ressourcen, Logs …) ändern den Zustand nicht und erscheinen nicht auf der Seite; dasselbe gilt
+für die Zustände im Kundenportal.
 
 Die Seite zeigt den Gesamtzustand, die offenen Vorfälle, die einen Dienst betreffen, mit ihrer
 [öffentlichen Meldung](using.md#öffentliche-meldungen-für-kunden) (sonst ein neutraler Standardtext), laufende und

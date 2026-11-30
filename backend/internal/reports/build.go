@@ -73,3 +73,19 @@ func build(ctx context.Context, st *store.Store, targets []Target, from, to, now
 	}
 	return out, nil
 }
+
+// Redact removes from reports what only staff may see, for the customer portal: the details of the objects (device
+// addresses, check types and targets – which may contain credentials –, operating systems), the links to the
+// systems' detail pages and the reasons of maintenance windows (internal notes).
+func Redact(list []Report) {
+	for i := range list {
+		for _, objs := range [][]Object{list[i].Systems, list[i].Devices, list[i].Checks} {
+			for j := range objs {
+				objs[j].Detail, objs[j].HostID = "", 0
+			}
+		}
+		for j := range list[i].Maintenance {
+			list[i].Maintenance[j].Reason = ""
+		}
+	}
+}

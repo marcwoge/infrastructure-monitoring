@@ -476,9 +476,18 @@ func (d *pdfDoc) maintenance(list []Maintenance) {
 		d.none()
 		return
 	}
+	// reasons are internal notes: reports for customers come without them (Redact), and without the column
+	withReason := false
+	for _, m := range list {
+		withReason = withReason || strings.TrimSpace(m.Reason) != ""
+	}
 	cols := []column{
 		{tr(l, "start"), 28, gopdf.Left}, {tr(l, "end"), 28, gopdf.Left}, {tr(l, "duration"), 22, gopdf.Right},
 		{tr(l, "scope"), 40, gopdf.Left}, {tr(l, "reason"), 0, gopdf.Left},
+	}
+	if !withReason {
+		cols = cols[:4]
+		cols[3].w = 0
 	}
 	cols[len(cols)-1].w = contentW - sumW(cols)
 	var rows [][]string
@@ -487,8 +496,11 @@ func (d *pdfDoc) maintenance(list []Maintenance) {
 		if scope == "" {
 			scope = tr(l, "wholeTenant")
 		}
-		rows = append(rows, []string{formatTime(l, m.Start, d.loc), formatTime(l, m.End, d.loc), FormatDuration(l, m.DurationSec),
-			scope, strings.TrimSpace(m.Reason)})
+		row := []string{formatTime(l, m.Start, d.loc), formatTime(l, m.End, d.loc), FormatDuration(l, m.DurationSec), scope}
+		if withReason {
+			row = append(row, strings.TrimSpace(m.Reason))
+		}
+		rows = append(rows, row)
 	}
 	d.table(cols, rows, nil)
 }

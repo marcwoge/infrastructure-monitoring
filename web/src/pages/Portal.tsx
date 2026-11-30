@@ -66,7 +66,11 @@ export function PortalPage() {
                     <td className="wrap">
                       {inc.alerts.map((a, j) => (
                         <div key={j} className={j === 0 ? "strong" : "small"}>
-                          {describeAlert(t, { ...a, tenant: inc.tenant, baseline: null } as unknown as Alert)}
+                          {a.ruleKind === "other"
+                            ? a.host
+                              ? t("portal.otherProblem", { host: a.host })
+                              : t("portal.otherProblemNoHost")
+                            : describeAlert(t, { ...a, tenant: inc.tenant, value: null, baseline: null } as unknown as Alert)}
                         </div>
                       ))}
                       {inc.message && <div className="portal-message">{inc.message}</div>}

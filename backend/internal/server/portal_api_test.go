@@ -380,3 +380,167 @@ func TestStatusPages(t *testing.T) {
 		t.Fatalf("rate limit: %d", r.status)
 	}
 }
+
+// Reports in the portal: no device addresses, check targets, operating systems, links to systems or maintenance
+// reasons. JSON and PDF are built by the same function (buildReports), which removes them for customers.
+func TestCustomerReportsRedacted(t *testing.T) {
+	f := newPortalFixture(t)
+	now := time.Now()
+	q := "/api/v1/reports/availability?period=custom&tenant=acme&from=" + now.AddDate(0, 0, -2).Format("2006-01-02") + "&to=" + now.AddDate(0, 0, 3).Format("2006-01-02")
+	secrets := []string{"secret maintenance reason", "secret-target", "192.0.2.77", "linux", "hostId", "http "}
+	staff := f.admin.expect("GET", q, nil, 200)
+	for _, s := range secrets {
+		if !bytes.Contains(staff.raw, []byte(s)) {
+			t.Fatalf("staff report lacks %q (test data broken): %s", s, staff.raw)
+		}
+	}
+	cust := f.customer.expect("GET", q, nil, 200)
+	for _, s := range secrets {
+		if bytes.Contains(cust.raw, []byte(s)) {
+			t.Errorf("customer report shows %q: %s", s, cust.raw)
+		}
+	}
+	if !bytes.Contains(cust.raw, []byte("shop-check")) || !bytes.Contains(cust.raw, []byte("db-internal-01")) || !bytes.Contains(cust.raw, []byte(`"maintenance":[{`)) {
+		t.Fatalf("customer report incomplete: %s", cust.raw)
+	}
+	if pdf := f.customer.call("GET", strings.Replace(q, "availability?", "availability/pdf?", 1), nil); pdf.status != 200 || !bytes.HasPrefix(pdf.raw, []byte("%PDF-")) {
+		t.Fatalf("pdf: %d", pdf.status)
+	}
+}
+
+// Only availability counts for customers and the public: other alerts (vulnerabilities, instances with addresses …)
+// change no state, appear on no status page and are shown in the portal without rule, subject or value.
+func TestPortalAndStatusOnlyAvailability(t *testing.T) {
+	f := newPortalFixture(t)
+	ctx := context.Background()
+	now := time.Now()
+	v := 9.8
+	ins := func(fp, kind, sev, host, subject string) int64 {
+		id, err := f.e.st.InsertAlert(ctx, store.Alert{Fingerprint: fp, RuleKind: kind, Severity: sev, Status: "firing", Tenant: "acme",
+			Site: "hq", Host: host, Subject: subject, Value: &v, StartedAt: now, FiringAt: &now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	vuln := ins("v1", "vuln_exploited", "critical", "db-internal-01", "CVE-2026-0001 libexample")
+	if _, err := f.e.st.CreateIncident(ctx, vuln, store.Incident{Tenant: "acme", Site: "hq", Host: "db-internal-01", StartedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	ins("p1", "proxy_backend_down", "warning", "sw-core", "pool/10.9.8.7:8443")
+	ins("c1", "check_failed", "critical", "collector-hq", "shop-check")
+
+	r := f.customer.expect("GET", "/api/v1/portal/overview", nil, 200)
+	for _, leak := range []string{"CVE-2026", "libexample", "10.9.8.7", "collector-hq", "vuln_exploited", "proxy_backend_down", "9.8", `"value"`} {
+		if bytes.Contains(r.raw, []byte(leak)) {
+			t.Errorf("portal shows %q: %s", leak, r.raw)
+		}
+	}
+	states := map[string]string{}
+	for _, o := range r.body["objects"].([]any) {
+		m := o.(map[string]any)
+		states[m["name"].(string)] = m["state"].(string)
+	}
+	if states["db-internal-01"] != stateOperational || states["sw-core"] != stateDegraded || states["shop-check"] != stateMajorOutage {
+		t.Fatalf("states %v", states)
+	}
+	kinds := map[string]int{}
+	for _, inc := range r.body["incidents"].([]any) {
+		for _, a := range inc.(map[string]any)["alerts"].([]any) {
+			m := a.(map[string]any)
+			kinds[m["ruleKind"].(string)]++
+			if m["ruleKind"] == "other" && m["subject"] != "" {
+				t.Errorf("other alert with subject: %v", m)
+			}
+			if m["ruleKind"] == "check_failed" && (m["subject"] != "shop-check" || m["host"] != "") {
+				t.Errorf("check alert: %v", m)
+			}
+		}
+	}
+	if kinds["other"] != 2 || kinds["check_failed"] != 1 || kinds["host_down"] != 1 {
+		t.Fatalf("alert kinds %v", kinds)
+	}
+
+	// the database with an exploited vulnerability is operational on the status page, its incident not listed
+	f.admin.expect("POST", "/api/v1/status-pages", map[string]any{"tenant": "acme", "title": "DB", "enabled": true, "slug": "acme-db",
+		"components": []map[string]any{{"name": "Database", "members": []map[string]string{{"kind": "system", "name": "db-internal-01"}}},
+			{"name": "Network", "members": []map[string]string{{"kind": "device", "name": "sw-core"}}}}}, 201)
+	p := f.e.client().expect("GET", "/api/v1/public/status/acme-db", nil, 200)
+	if bytes.Contains(p.raw, []byte("CVE")) || len(p.body["incidents"].([]any)) != 0 {
+		t.Fatalf("status page: %s", p.raw)
+	}
+	comps := p.body["components"].([]any)
+	if comps[0].(map[string]any)["state"] != stateOperational || comps[1].(map[string]any)["state"] != stateDegraded {
+		t.Fatalf("components %v", comps)
+	}
+}
+
+// Single sign-on: the tenants come only from the mappings with the winning role.
+func TestMapGroupsWinningRoleTenants(t *testing.T) {
+	ms := []groupMapping{
+		{Group: oidcAnyGroup, Role: store.RoleCustomer, Tenants: []string{"x"}},
+		{Group: "staff-a", Role: store.RoleViewer, Tenants: []string{"a"}},
+		{Group: "ops-b", Role: store.RoleOperator, Tenants: []string{"b"}},
+		{Group: "view-all", Role: store.RoleViewer},
+	}
+	for _, c := range []struct {
+		groups  []string
+		role    store.Role
+		tenants []string // nil = all
+	}{
+		{nil, store.RoleCustomer, []string{"x"}},
+		{[]string{"staff-a"}, store.RoleViewer, []string{"a"}}, // not viewer of x
+		{[]string{"staff-a", "ops-b"}, store.RoleOperator, []string{"b"}},
+		{[]string{"staff-a", "view-all"}, store.RoleViewer, nil},
+		{[]string{"view-all", "ops-b"}, store.RoleOperator, []string{"b"}},
+	} {
+		role, tenants, ok := mapGroups(ms, c.groups)
+		if !ok || role != c.role || (tenants == nil) != (c.tenants == nil) || strings.Join(tenants, ",") != strings.Join(c.tenants, ",") {
+			t.Errorf("%v: %s %v, want %s %v", c.groups, role, tenants, c.role, c.tenants)
+		}
+	}
+}
+
+func TestRateLimiter(t *testing.T) {
+	now := time.Unix(1000, 0)
+	l := newRateLimiter(2, time.Minute)
+	l.now = func() time.Time { return now }
+	l.maxKeys = 3
+	if !l.allow("a") || !l.allow("a") || l.allow("a") {
+		t.Fatal("limit")
+	}
+	now = now.Add(time.Minute)
+	if !l.allow("a") {
+		t.Fatal("new window")
+	}
+	for _, k := range []string{"b", "c", "d", "e"} {
+		l.allow(k)
+	}
+	if len(l.hits) != 3 || l.order.Len() != 3 {
+		t.Fatalf("keys %d/%d", len(l.hits), l.order.Len())
+	}
+	if _, ok := l.hits["a"]; ok {
+		t.Fatal("least recently seen key kept")
+	}
+	if rateKey("2001:db8:1:2:aaaa::1") != rateKey("2001:db8:1:2:bbbb::2") || rateKey("2001:db8:1:3::1") == rateKey("2001:db8:1:2::1") {
+		t.Fatal("IPv6 not bucketed by /64")
+	}
+	if rateKey("::ffff:192.0.2.1") != "192.0.2.1" || rateKey("192.0.2.1") == rateKey("192.0.2.2") {
+		t.Fatal("IPv4 keys")
+	}
+}
+
+func TestStatusCacheGeneration(t *testing.T) {
+	var c statusCache
+	now := time.Now()
+	gen := c.generation()
+	c.clear() // a page was changed while it was being rendered
+	c.put("p", []byte("old"), now, gen)
+	if _, ok := c.get("p", now); ok {
+		t.Fatal("outdated page cached")
+	}
+	c.put("p", []byte("new"), now, c.generation())
+	if b, ok := c.get("p", now); !ok || string(b) != "new" {
+		t.Fatal("current page not cached")
+	}
+}

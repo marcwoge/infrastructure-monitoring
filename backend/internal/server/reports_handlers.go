@@ -68,13 +68,23 @@ func (s *Server) reportRequest(w http.ResponseWriter, r *http.Request) (targets 
 	return targets, visible, from, to, true
 }
 
+// buildReports computes the reports for the JSON and the PDF answer alike. For customers (portal) the internal details
+// are removed before anything is rendered (see reports.Redact).
+func (s *Server) buildReports(r *http.Request, targets []reports.Target, from, to, now time.Time, loc *time.Location) ([]reports.Report, error) {
+	list, err := reports.Build(r.Context(), s.opt.Store, targets, from, to, now, loc)
+	if err == nil && currentUser(r).Role == store.RoleCustomer {
+		reports.Redact(list)
+	}
+	return list, err
+}
+
 func (s *Server) availabilityReport(w http.ResponseWriter, r *http.Request) {
 	targets, visible, from, to, ok := s.reportRequest(w, r)
 	if !ok {
 		return
 	}
 	loc := s.reportLocation(r.Context())
-	list, err := reports.Build(r.Context(), s.opt.Store, targets, from, to, time.Now(), loc)
+	list, err := s.buildReports(r, targets, from, to, time.Now(), loc)
 	if err != nil {
 		s.internalError(w, err)
 		return
@@ -98,7 +108,7 @@ func (s *Server) availabilityReportPDF(w http.ResponseWriter, r *http.Request) {
 	}
 	loc := s.reportLocation(r.Context())
 	now := time.Now()
-	list, err := reports.Build(r.Context(), s.opt.Store, targets, from, to, now, loc)
+	list, err := s.buildReports(r, targets, from, to, now, loc)
 	if err != nil {
 		s.internalError(w, err)
 		return

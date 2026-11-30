@@ -60,10 +60,12 @@ The role **Customer** is for the staff of a customer: read-only, and always rest
 portal and the reports of their tenants:
 
 - **State** of their systems, network devices and checks (*operational*, *degraded*, *outage*, *maintenance*),
-- **open problems** with their alerts and the [public message](using.md#public-messages-for-customers) of the
-  incident,
+- **open problems** with the [public message](using.md#public-messages-for-customers) of the incident: outages
+  of systems and devices and failing checks by name, every other alert only as "problem on <system>" with its
+  severity – without rule, subject or value, which may name vulnerabilities, instances, addresses or URLs,
 - **maintenance windows** (time and scope, without the internal reason),
-- **availability reports** of their tenants, also as PDF.
+- **availability reports** of their tenants, also as PDF – without device addresses, check types and targets,
+  operating systems and maintenance reasons.
 
 Customers never see settings, other tenants, logs, metrics, dashboards, security findings, alert details,
 acknowledging users, notification channels, tickets, check targets, device addresses, credentials or extension
@@ -84,7 +86,9 @@ user name and password remains available as a fallback (keep at least one local 
    redirect URI = the **Redirect URL** shown in the settings (`https://<ironwatch>/api/v1/auth/oidc/callback`).
 2. Enter **issuer URL**, **client ID** and **client secret** (stored encrypted) and click **Test connection**.
 3. Map groups to roles under **Groups → roles** – optionally restricted to tenants. Users in none of the groups
-   cannot sign in; `*` stands for everybody the provider lets in.
+   cannot sign in; `*` stands for everybody the provider lets in. If several mappings match, the highest role
+   wins, and only the tenants of the mappings with that role apply (a viewer mapping for tenant A and an operator
+   mapping for tenant B make an operator of B only).
 4. Tick **Offer single sign-on** and save.
 
 How it works:
@@ -367,8 +371,10 @@ agent sends separately. Older agents process the rules as well – nothing needs
 *Settings → Status pages* – public status pages per tenant, **off** until they are enabled. A page lists
 **services** under public names; each service stands for one or more systems, network devices or checks of the
 tenant (e.g. *Online shop* = two web servers and an HTTP check). A service with several objects counts as *outage*
-when all of them are down and as *partial outage* when some are; other open warnings make it *degraded*, a
-maintenance window *maintenance*.
+when all of them are down and as *partial outage* when some are. A service, container, database or proxy backend
+that is down, a VM without heartbeat or many failing web requests make it *degraded*, a maintenance window
+*maintenance*. Other alerts (vulnerabilities, certificates, disks, resources, logs …) neither change the state nor
+appear on the page; the same applies to the states in the customer portal.
 
 The page shows the overall state, the open incidents that affect a service with their
 [public message](using.md#public-messages-for-customers) (or a neutral standard text), current and planned

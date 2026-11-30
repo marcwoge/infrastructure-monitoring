@@ -2296,7 +2296,9 @@
       "device": "Geräte",
       "check": "Prüfungen"
     },
-    "reportsHint": "Verfügbarkeit über einen ganzen Monat:"
+    "reportsHint": "Verfügbarkeit über einen ganzen Monat:",
+    "otherProblem": "Problem auf {{host}}",
+    "otherProblemNoHost": "Problem"
   },
   "statusPage": {
     "historyLabel_one": "Verfügbarkeit des letzten Tages",

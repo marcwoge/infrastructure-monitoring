@@ -2296,7 +2296,9 @@
       "device": "Devices",
       "check": "Checks"
     },
-    "reportsHint": "Availability over a whole month:"
+    "reportsHint": "Availability over a whole month:",
+    "otherProblem": "Problem on {{host}}",
+    "otherProblemNoHost": "Problem"
   },
   "statusPage": {
     "historyLabel_one": "Availability of the last day",

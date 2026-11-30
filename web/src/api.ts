@@ -801,7 +801,8 @@ export type PortalIncident = {
   startedAt: string;
   message: string;
   messageAt: string | null;
-  alerts: { ruleKind: string; severity: Severity; host: string; subject: string; value: number | null; startedAt: string }[];
+  /** ruleKind: host_down, device_down, check_failed, or "other" (no subject: details stay internal) */
+  alerts: { ruleKind: string; severity: Severity; host: string; subject: string; startedAt: string }[];
 };
 export type PortalMaintenance = { tenant: string; site: string; host: string; startsAt: string; endsAt: string; state: "planned" | "active" | "ended" };
 export type PortalOverview = {

@@ -120,7 +120,17 @@ func (o *tenantObjects) exists(tenant string, m store.StatusMember) (site string
 	return "", false
 }
 
-// alertAffects reports whether an alert concerns the object: outage says whether it stands for its outage.
+// degradingRules are the alert rules that impair the availability of a system or device without being its outage:
+// a service, container, database or proxy backend down, a VM without heartbeat, many failing web requests. Other
+// rules (vulnerabilities, certificates, disks, logs, resources …) never change the state shown to customers and on
+// status pages, so they cannot reveal anything there either.
+var degradingRules = map[string]bool{
+	"service_down": true, "container_down": true, "database_down": true, "proxy_backend_down": true,
+	"proxy_server_down": true, "vm_heartbeat": true, "web_errors": true,
+}
+
+// alertAffects reports whether an alert concerns the availability of the object: outage says whether it stands for
+// its outage (otherwise it degrades the object).
 func alertAffects(a store.Alert, tenant string, m store.StatusMember) (affects, outage bool) {
 	if a.Tenant != tenant {
 		return false, false
@@ -131,9 +141,13 @@ func alertAffects(a store.Alert, tenant string, m store.StatusMember) (affects, 
 			return true, true
 		}
 	case reports.KindSystem, reports.KindDevice:
-		if a.RuleKind != ruleCheckFailed && lower(a.Host) == lower(m.Name) {
-			return true, (m.Kind == reports.KindSystem && a.RuleKind == ruleHostDown) || (m.Kind == reports.KindDevice && a.RuleKind == ruleDeviceDown)
+		if lower(a.Host) != lower(m.Name) {
+			return false, false
 		}
+		if (m.Kind == reports.KindSystem && a.RuleKind == ruleHostDown) || (m.Kind == reports.KindDevice && a.RuleKind == ruleDeviceDown) {
+			return true, true
+		}
+		return degradingRules[a.RuleKind], false
 	}
 	return false, false
 }

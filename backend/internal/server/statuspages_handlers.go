@@ -5,6 +5,7 @@ package server
 
 import (
 	"bytes"
+	"container/list"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -13,6 +14,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"sort"
 	"strconv"
@@ -256,10 +258,20 @@ type cachedStatus struct {
 	expires time.Time
 }
 
-// statusCache keeps the rendered pages for a short time: the public endpoint is cheap even under load.
+// statusCache keeps the rendered pages for a short time: the public endpoint is cheap even under load. Every change
+// of a page clears it and starts a new generation; a page computed before the change (e.g. while the page was being
+// disabled) is not stored afterwards.
 type statusCache struct {
 	mu    sync.Mutex
 	pages map[string]cachedStatus
+	gen   uint64
+}
+
+// generation is read before a page is loaded and passed to put.
+func (c *statusCache) generation() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.gen
 }
 
 func (c *statusCache) get(slug string, now time.Time) ([]byte, bool) {
@@ -272,9 +284,12 @@ func (c *statusCache) get(slug string, now time.Time) ([]byte, bool) {
 	return e.body, true
 }
 
-func (c *statusCache) put(slug string, body []byte, now time.Time) {
+func (c *statusCache) put(slug string, body []byte, now time.Time, gen uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if gen != c.gen {
+		return // the pages changed meanwhile: this answer may be outdated
+	}
 	if c.pages == nil {
 		c.pages = map[string]cachedStatus{}
 	}
@@ -291,50 +306,75 @@ func (c *statusCache) clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.pages = nil
+	c.gen++
 }
 
-// rateLimiter counts requests per key in fixed windows.
+// rateLimiter counts requests per key in fixed windows. It keeps at most maxKeys keys and forgets the least recently
+// seen one first, so memory and time per request stay constant under a flood of addresses.
 type rateLimiter struct {
-	mu     sync.Mutex
-	max    int
-	window time.Duration
-	hits   map[string]*rateWindow
-	now    func() time.Time
+	mu      sync.Mutex
+	max     int
+	window  time.Duration
+	maxKeys int
+	hits    map[string]*list.Element // values are *rateWindow
+	order   *list.List               // most recently seen first
+	now     func() time.Time
 }
 
 type rateWindow struct {
+	key   string
 	start time.Time
 	n     int
 }
 
+const rateLimiterKeys = 10000
+
 func newRateLimiter(max int, window time.Duration) *rateLimiter {
-	return &rateLimiter{max: max, window: window, hits: map[string]*rateWindow{}, now: time.Now}
+	return &rateLimiter{max: max, window: window, maxKeys: rateLimiterKeys, hits: map[string]*list.Element{}, order: list.New(), now: time.Now}
 }
 
 func (l *rateLimiter) allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	w := l.hits[key]
-	if w == nil || now.Sub(w.start) >= l.window {
-		// bound memory under a flood of addresses
-		if len(l.hits) > 10000 {
-			for k, e := range l.hits {
-				if now.Sub(e.start) >= l.window {
-					delete(l.hits, k)
-				}
-			}
+	if e, ok := l.hits[key]; ok {
+		l.order.MoveToFront(e)
+		w := e.Value.(*rateWindow)
+		if now.Sub(w.start) >= l.window {
+			w.start, w.n = now, 0
 		}
-		w = &rateWindow{start: now}
-		l.hits[key] = w
+		w.n++
+		return w.n <= l.max
 	}
-	w.n++
-	return w.n <= l.max
+	if l.order.Len() >= l.maxKeys {
+		oldest := l.order.Back()
+		delete(l.hits, oldest.Value.(*rateWindow).key)
+		l.order.Remove(oldest)
+	}
+	l.hits[key] = l.order.PushFront(&rateWindow{key: key, start: now, n: 1})
+	return l.max >= 1
+}
+
+// rateKey is the client an address counts for: IPv4 addresses one by one, IPv6 by /64 (one network gets many).
+func rateKey(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	a = a.Unmap()
+	if a.Is4() {
+		return a.String()
+	}
+	p, err := a.Prefix(64)
+	if err != nil {
+		return a.String()
+	}
+	return p.String()
 }
 
 // publicLimited answers 429 when the client exceeded the limit of the public endpoints.
 func (s *Server) publicLimited(w http.ResponseWriter, r *http.Request) bool {
-	if s.publicLimit.allow(clientIP(r)) {
+	if s.publicLimit.allow(rateKey(clientIP(r))) {
 		return false
 	}
 	w.Header().Set("Retry-After", "60")
@@ -356,6 +396,7 @@ func (s *Server) publicStatusPage(w http.ResponseWriter, r *http.Request) {
 	}
 	slug := r.PathValue("slug")
 	now := time.Now()
+	gen := s.statusPages.generation()
 	if body, ok := s.statusPages.get(slug, now); ok {
 		writePublicJSON(w, body)
 		return
@@ -383,7 +424,7 @@ func (s *Server) publicStatusPage(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	s.statusPages.put(slug, buf.Bytes(), now)
+	s.statusPages.put(slug, buf.Bytes(), now, gen)
 	writePublicJSON(w, buf.Bytes())
 }
 

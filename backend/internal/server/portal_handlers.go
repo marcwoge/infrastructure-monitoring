@@ -31,13 +31,27 @@ type portalObject struct {
 	State string `json:"state"`
 }
 
+// portalAlert is an alert as customers see it. Only outages are named (system or device unreachable, check failing);
+// every other alert is a "problem" of the system without rule, subject or value: those may name vulnerabilities,
+// certificates, instances, backends with addresses and ports, log lines or URLs.
 type portalAlert struct {
-	RuleKind  string    `json:"ruleKind"`
+	RuleKind  string    `json:"ruleKind"` // host_down, device_down, check_failed or "other"
 	Severity  string    `json:"severity"`
 	Host      string    `json:"host"`
-	Subject   string    `json:"subject"`
-	Value     *float64  `json:"value"` // the measured value the alert text names (e.g. disk usage)
+	Subject   string    `json:"subject"` // the check's name (check_failed only)
 	StartedAt time.Time `json:"startedAt"`
+}
+
+func newPortalAlert(a store.Alert) portalAlert {
+	p := portalAlert{RuleKind: "other", Severity: a.Severity, Host: a.Host, StartedAt: a.StartedAt}
+	switch a.RuleKind {
+	case ruleHostDown, ruleDeviceDown:
+		p.RuleKind = a.RuleKind
+	case ruleCheckFailed:
+		// the host label of a check is the collector running it: not the customer's business
+		p.RuleKind, p.Subject, p.Host = a.RuleKind, a.Subject, ""
+	}
+	return p
 }
 
 type portalIncident struct {
@@ -124,7 +138,7 @@ func (s *Server) portalOverview(w http.ResponseWriter, r *http.Request) {
 		problems = append(problems, p)
 	}
 	for _, a := range objs.alerts {
-		pa := portalAlert{RuleKind: a.RuleKind, Severity: a.Severity, Host: a.Host, Subject: a.Subject, Value: a.Value, StartedAt: a.StartedAt}
+		pa := newPortalAlert(a)
 		if a.IncidentID != nil && byID[*a.IncidentID] != nil {
 			byID[*a.IncidentID].Alerts = append(byID[*a.IncidentID].Alerts, pa)
 			continue
