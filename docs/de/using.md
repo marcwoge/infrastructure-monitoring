@@ -370,7 +370,43 @@ Wovon ein System abhängt, erkennt Ironwatch selbst:
 Die Detailseite eines Systems zeigt unter dem Namen, wovon es abhängt und welche Systeme von ihm abhängen.
 Administratoren können die Abhängigkeit **ändern** – z. B. ein Server hinter einem Switch oder eine Anwendung auf
 einem Datenbankserver; ein dort gewähltes System ersetzt die automatische Erkennung, *automatisch erkennen* stellt
-sie wieder her.
+sie wieder her. Die [Topologiekarte](#topologiekarte) schlägt Abhängigkeiten von Switches aus LLDP/CDP-Nachbarn vor.
+
+## Topologiekarte
+
+*Topologie* im Hauptmenü zeichnet die Systeme und Geräte der Mandanten, die Sie sehen dürfen, und wie sie verbunden
+sind. Knoten haben die Farbe ihres Zustands (OK, Warnung, kritisch, ausgefallen, Wartung; grau = nicht überwacht);
+Netzwerkgeräte sind Quadrate. Ein Klick auf ein System öffnet seine Detailseite.
+
+Die Verbindungen kommen aus Daten, die Ironwatch ohnehin hat – an den Geräten wird nichts geändert:
+
+| Linie | Quelle |
+|---|---|
+| durchgezogen blau | **LLDP/CDP-Nachbarn** von SNMP-Geräten: Alle 30 Minuten liest Ironwatch (Geräte des zentralen Collectors) bzw. der Standort-Collector (seine Geräte) die Nachbartabellen `LLDP-MIB` und `CISCO-CDP-MIB` mit den Lese-Zugangsdaten des Geräts. Nachbarn werden Systemen über den Namen (auch Kurzname oder FQDN), die Management-Adresse oder die Chassis-MAC-Adresse (über die [Netzwerkerkennung](connecting.md#netzwerkerkennung)) zugeordnet – nur im Mandanten des Geräts. Nicht überwachte Nachbarn erscheinen als hohle Knoten. Die Ports beider Enden stehen beim Hineinzoomen an der Linie. |
+| gestrichelt mit Pfeil | **Abhängigkeiten** für [Folgefehler](#folgefehler): Gast → Proxmox-Knoten bzw. ESXi-Host, Gerät → Standort-Collector und von Administratoren festgelegte |
+| gepunktet grün | **von Hand gezogen** (optional beschriftet) |
+
+Die Tabelle *Nachbarabfragen* unter der Karte zeigt, wann jedes Gerät zuletzt gelesen wurde, und Fehler (z. B. ein
+Gerät, das die Abfrage nicht beantwortet).
+
+**Filter** beschränken die Karte auf einen Mandanten, einen Standort oder eine Knotenart. Zoomen mit dem Mausrad oder
+den Schaltflächen, Hintergrund ziehen zum Verschieben; *Einpassen* zeigt alles. Die Anordnung wird bei jedem Laden
+gleich berechnet, die Karte sieht nach dem Neuladen also gleich aus.
+
+**Bearbeiten** (Operatoren und Administratoren, *Bearbeiten*): Einen Knoten ziehen **heftet** ihn **fest** – die
+Position gilt für alle; *Alle gezeigten Positionen festheften* friert die aktuelle Anordnung ein; Knoten wählen und
+*Lösen* gibt ihn wieder frei. System wählen, *Verbindung von hier* und ein zweites System anklicken **zieht eine
+Verbindung**; eine gezogene Verbindung anklicken löscht sie.
+
+**Vorgeschlagene Abhängigkeiten** (Administratoren): Zeigt LLDP/CDP ein System an einem Netzwerkgerät seines
+Mandanten und hängt das System noch von nichts ab, schlägt die Karte den Switch als Abhängigkeit vor. Es ändert sich
+nichts, bis Sie *Abhängigkeit festlegen* klicken (wie die Auswahl auf der Detailseite des Systems); *Verwerfen*
+blendet den Vorschlag dauerhaft aus. Verbindungen zwischen zwei Switches werden nicht vorgeschlagen – die Richtung
+ist unbekannt.
+
+**Mandanten:** Verbindungen zu Systemen von Mandanten, die Sie nicht sehen dürfen, enden an einem anonymen Knoten
+*anderer Mandant* – ohne Namen, Zustand, Port oder Beschriftung. Festheften, Verbindungen ziehen und Vorschläge
+verwerfen geht nur in Ihren Mandanten.
 
 ## Wartungsfenster
 

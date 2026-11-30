@@ -62,6 +62,7 @@ export function Header({ user, route, onLogout }: { user: User; route: string; o
         { href: "#/logs", label: t("nav.logs"), active: route.startsWith("/logs") },
         { href: "#/checks", label: t("nav.checks"), active: route === "/checks" },
         { href: "#/services", label: t("nav.services"), active: route === "/services" },
+        { href: "#/topology", label: t("nav.topology"), active: route === "/topology" },
         { href: "#/reports", label: t("nav.reports"), active: route === "/reports" },
         ...(security ? [{ href: "#/security", label: t("nav.security"), active: route.startsWith("/security") }] : []),
         // own dashboards for everyone, plus those of extension packages

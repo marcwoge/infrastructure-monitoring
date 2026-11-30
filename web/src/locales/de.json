@@ -26,6 +26,7 @@
     "dashboards": "Dashboards",
     "security": "Sicherheit",
     "services": "Dienste",
+    "topology": "Topologie",
     "reports": "Berichte"
   },
   "common": {
@@ -2404,6 +2405,79 @@
       "proxmox": "Proxmox",
       "vsphere": "vSphere",
       "collector": "Standort-Collector"
+    }
+  },
+  "topology": {
+    "title": "Topologie",
+    "external": "anderer Mandant",
+    "empty": "Noch nichts zu zeigen: Die Karte entsteht aus überwachten Systemen, den Nachbarn (LLDP/CDP) von SNMP-Geräten, den Abhängigkeiten von Hypervisoren und Standort-Collectoren und von Hand gezogenen Verbindungen.",
+    "fit": "Einpassen",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "edit": "Bearbeiten",
+    "editHint": "Knoten ziehen, um sie festzuheften (für alle). Knoten anklicken, dann „Verbindung von hier“ und ein zweites System wählen, um eine Verbindung zu ziehen; eine gezogene Verbindung anklicken, um sie zu löschen.",
+    "linkPickSecond": "Verbindung von {{name}}: zweites System anklicken.",
+    "linkLabel": "Beschriftung (optional)",
+    "linkFrom": "Verbindung von hier",
+    "pinAll": "Alle gezeigten Positionen festheften",
+    "unpin": "Lösen",
+    "open": "System öffnen",
+    "deleteLink": "Diese Verbindung löschen?",
+    "filter": {
+      "tenant": "Mandant",
+      "site": "Standort",
+      "type": "Typ",
+      "allTenants": "Alle Mandanten",
+      "allSites": "Alle Standorte",
+      "allTypes": "Alle Typen"
+    },
+    "types": {
+      "linux": "Linux",
+      "windows": "Windows",
+      "network": "Netzwerkgerät",
+      "other": "Sonstige",
+      "neighbor": "Nicht überwacht (Nachbar)",
+      "external": "Anderer Mandant"
+    },
+    "status": {
+      "ok": "OK",
+      "warning": "Warnung",
+      "critical": "Kritisch",
+      "down": "Ausgefallen",
+      "maintenance": "Wartung",
+      "unknown": "Unbekannt"
+    },
+    "sources": {
+      "lldp": "LLDP",
+      "cdp": "CDP",
+      "link": "von Hand gezogen",
+      "parent": "Abhängigkeit (festgelegt)",
+      "proxmox": "Proxmox-Gast",
+      "vsphere": "vSphere-Gast",
+      "collector": "abgefragt von Standort-Collector"
+    },
+    "legend": {
+      "cable": "Nachbar (LLDP/CDP)",
+      "dependency": "Abhängigkeit",
+      "manual": "von Hand gezogen"
+    },
+    "suggestions": {
+      "title": "Vorgeschlagene Abhängigkeiten",
+      "intro": "Diese Systeme hängen an einem Netzwerkgerät (LLDP/CDP), haben aber noch keine Abhängigkeit. Bestätigen legt sie fest: Solange der Switch ausgefallen ist, werden ihre Alarme zu Folgefehlern. Ohne Bestätigung ändert sich nichts.",
+      "item": "{{child}} hängt ab von {{parent}} (gesehen über {{via}})",
+      "confirm": "Abhängigkeit festlegen",
+      "dismiss": "Verwerfen"
+    },
+    "walks": {
+      "title_one": "Nachbarabfragen ({{count}} Gerät)",
+      "title_other": "Nachbarabfragen ({{count}} Geräte)",
+      "intro": "Alle 30 Minuten liest Ironwatch (zentraler Collector) oder der Standort-Collector die LLDP- und CDP-Nachbartabellen der SNMP-Geräte (nur lesend, mit den Zugangsdaten des Geräts).",
+      "device": "Gerät",
+      "collector": "Collector",
+      "central": "zentral",
+      "walkedAt": "Letzte Abfrage",
+      "neighbors": "Nachbarn",
+      "error": "Fehler"
     }
   },
   "unknownSenders": {

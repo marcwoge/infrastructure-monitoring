@@ -26,6 +26,9 @@ type systemRef struct {
 // dependencies computes the dependency map like the alert engine does.
 func (s *Server) dependencies(ctx context.Context, hosts []store.HostRecord) (map[alerting.SystemKey]alerting.Parent, error) {
 	query := func(ctx context.Context, q string) ([]upstream.Sample, error) {
+		if s.opt.Data == nil {
+			return nil, nil // no metrics: no guests of hypervisors
+		}
 		return s.opt.Data.QueryFiltered(ctx, q, "")
 	}
 	return alerting.Dependencies(ctx, s.opt.Store, query, hosts)
@@ -141,11 +144,23 @@ func (s *Server) setHostParent(w http.ResponseWriter, r *http.Request) {
 			fieldError(w, "host", "unknown system")
 			return
 		}
+		// no cycles, also through dependencies found automatically (a switch polled by the site collector, guests of
+		// a hypervisor …): in a cycle every outage would be a follow-on fault and none would be notified
+		deps, err := s.dependencies(r.Context(), hosts)
+		if err != nil {
+			apiError(w, http.StatusBadGateway, "upstream", err.Error())
+			return
+		}
+		if alerting.Reaches(deps, alerting.SystemKey{Tenant: req.Tenant, Host: req.Host}, alerting.SystemKey{Tenant: host.Tenant, Host: host.Host}) {
+			fieldError(w, "host", "this system already depends on "+host.Host+" (directly or through others): that would be a cycle")
+			return
+		}
 	}
 	if err := s.opt.Store.SetHostParent(r.Context(), id, req.Tenant, req.Host); err != nil {
 		s.internalError(w, err)
 		return
 	}
+	s.topo.invalidate()
 	s.audit(r, "host.parent_set", host.Tenant+"/"+host.Host, map[string]any{"parent": req.Tenant + "/" + req.Host})
 	w.WriteHeader(http.StatusNoContent)
 }

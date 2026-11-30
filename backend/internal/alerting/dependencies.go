@@ -225,3 +225,22 @@ func (e *Engine) updateCauses(ctx context.Context, hosts []store.HostRecord, now
 	}
 	return nil
 }
+
+// Reaches reports whether the chain of parents starting at from (from itself included) arrives at target. Setting
+// target as the parent of child is a cycle exactly when Reaches(deps, target, child): an outage anywhere in the
+// cycle would mark every alert in it as a follow-on fault, and none would be notified.
+func Reaches(deps map[SystemKey]Parent, from, target SystemKey) bool {
+	k := SystemKey{Tenant: from.Tenant, Host: strings.ToLower(from.Host)}
+	target.Host = strings.ToLower(target.Host)
+	for range maxDepth + 1 {
+		if k == target {
+			return true
+		}
+		p, ok := deps[k]
+		if !ok {
+			return false
+		}
+		k = keyOf(p.Tenant, p.Host)
+	}
+	return false
+}
