@@ -121,7 +121,8 @@ device:
     # seconds since the last temperature or humidity reading, from the stored history: a sensor that went
     # quiet before a restart of Ironwatch or the collector (and has no retained message) still counts.
     # Only sensors with readings in the last 7 days – switches and lamps that only publish on change do not
-    # count; not while the broker is unreachable (that is "System unreachable").
+    # count; only for instances that are polled now and reach their broker (a deleted, disabled or renamed
+    # instance has no current "up"; an unreachable broker is "System unreachable").
     - id: sensor_stale
       name: {en: Sensor stale, de: Sensor veraltet}
       message: {en: "{host}: no reading from {subject} for {value}", de: "{host}: Kein Messwert von {subject} seit {value}"}
@@ -130,7 +131,7 @@ device:
           tlast_over_time(mqtt_sensor_temperature_celsius[7d]) or tlast_over_time(mqtt_sensor_humidity_percent[7d])))
         > on (tenant, site, host) group_left ()
         max by (tenant, site, host) (last_over_time(mqtt_sensor_stale_after_seconds[7d]))
-        unless on (tenant, site, host) max by (tenant, site, host) (up{extension="mqtt-sensors"} == 0)
+        and on (tenant, site, host) max by (tenant, site, host) (up{extension="mqtt-sensors"} == 1)
       subject: topic
       condition: above
       threshold: 0

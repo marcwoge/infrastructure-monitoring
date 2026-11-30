@@ -438,7 +438,7 @@ requests:
 | `bacnet.target` | device or BACnet router as `host` or `host:port` (default port 47808); default `{{address}}` |
 | `bacnet.device` | device instance (0–4194302), a number or a setting; only needed for the device object and discovery. Without it the device object is read with the wildcard instance 4194303 |
 | `bacnet.network`, `bacnet.mac` | for a device behind a BACnet router: its network number (1–65534) and its address there (MS/TP 0–254, or hex bytes such as `c0a80a32bac0`) |
-| `bacnet.discover` | `true` or a `bool` setting: send *Who-Is* to the target first and read the device that answers with *I-Am*. On a site collector the target may be the broadcast address of the local subnet (e.g. `192.0.2.255`), and the collector listens on the BACnet port (shared with other BACnet software where possible), because many devices broadcast their *I-Am* there. The central Ironwatch only sends *Who-Is* to the address itself and only sees devices that answer the sender |
+| `bacnet.discover` | `true` or a `bool` setting: send *Who-Is* to the target first and read the device that answers with *I-Am*. On a site collector the target may be the broadcast address of the local subnet (e.g. `192.0.2.255`), and the collector listens on the BACnet port (shared with other BACnet software where possible), because many devices broadcast their *I-Am* there – only for *Who-Is*/*I-Am* and one discovery at a time; the reads then use a port of their own. The central Ironwatch only sends *Who-Is* to the address itself and only sees devices that answer the sender |
 | `bacnet.batch` | properties per *ReadPropertyMultiple* request (default 16, at most 50); `1` reads every property with *ReadProperty* |
 | `bacnet.reads` | 1 to 200 properties, see below |
 
@@ -1229,7 +1229,7 @@ pressure, battery and link quality, and the time since the last message of each 
 
 Alerts: *Sensor stale* (a sensor that reported a temperature or humidity in the last 7 days sent no reading for
 longer than the stale time – judged from the stored history, so it also fires for a sensor that went quiet before
-Ironwatch or the collector restarted; not while the broker is unreachable), *Sensor temperature high* (above 30 °C for 10 minutes), *Sensor humidity high* (above 70 % for
+Ironwatch or the collector restarted; not while the broker is unreachable, nor for deleted or disabled instances), *Sensor temperature high* (above 30 °C for 10 minutes), *Sensor humidity high* (above 70 % for
 15 minutes), *Sensor humidity low* (below 20 % for 30 minutes) and *Sensor battery low* (info, below 15 % for one
 hour). *System unreachable* fires when the broker cannot be reached. Sensors with other payloads (e.g. Tasmota
 `tele/<device>/SENSOR` with nested objects) can be added as packages of their own, see [MQTT requests](#mqtt-requests).

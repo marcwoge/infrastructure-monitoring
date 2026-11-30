@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"fmt"
 	"math"
 	"net"
 	"strconv"
@@ -21,6 +22,7 @@ import (
 // bacnetSeen is one APDU the simulated device received: its PDU type and service.
 type bacnetSeen struct {
 	kind, service byte
+	port          int // source port of the request
 	dnet          int
 	dadr          []byte
 }
@@ -123,7 +125,7 @@ func (f *fakeBACnet) serve() {
 		if len(pkt) < 6 || pkt[0] != 0x81 {
 			continue
 		}
-		seen := bacnetSeen{}
+		seen := bacnetSeen{port: from.Port}
 		ctrl := pkt[5]
 		p := 6
 		if ctrl&0x20 != 0 {
@@ -694,6 +696,33 @@ func TestBACnetDiscoveryBroadcastIAm(t *testing.T) {
 	if res.values["supply"] != "19.5" || !strings.Contains(strings.Join(res.details, "\n"), "I-Am: device 260001") {
 		t.Errorf("%+v", res)
 	}
+	// the shared port only carries Who-Is; the reads come from a port of their own
+	for _, s := range f.requests() {
+		if (s.kind == 0) == (s.port == port) {
+			t.Errorf("request %+v from port %d (discovery port %d)", s, s.port, port)
+		}
+	}
+	// discoveries run one after the other, so concurrent polls do not steal each other's answers
+	var wg sync.WaitGroup
+	errs := make(chan error, 4)
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r, err := bacnetPoll(ctx, b, Values{}, nil, nil)
+			if err == nil && r.values["supply"] != "19.5" {
+				err = fmt.Errorf("values %v", r.values)
+			}
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Errorf("concurrent discovery: %v", err)
+		}
+	}
 	// the port is taken by something that does not share it: discovery still works for devices
 	// that answer the sender, and the test output says what is missed
 	busy, err := net.ListenUDP("udp4", &net.UDPAddr{Port: port})
@@ -753,6 +782,9 @@ func TestBACnetBroadcastAddress(t *testing.T) {
 	}
 	if isBroadcast(net.IPv4(192, 0, 2, 17)) || isBroadcast(net.ParseIP("2001:db8::1")) {
 		t.Error("unicast taken for broadcast")
+	}
+	if !isBroadcast(net.IPv4(192, 0, 2, 255)) {
+		t.Error("directed broadcast to a remote /24")
 	}
 	// the broadcast address of a subnet of this host, from its netmask
 	addrs, _ := net.InterfaceAddrs()

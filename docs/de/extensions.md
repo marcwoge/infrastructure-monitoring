@@ -450,7 +450,7 @@ requests:
 | `bacnet.target` | Gerät oder BACnet-Router als `host` oder `host:port` (Standardport 47808); Standard `{{address}}` |
 | `bacnet.device` | Geräteinstanz (0–4194302), als Zahl oder Einstellung; nur für das Device-Objekt und die Suche nötig. Ohne sie wird das Device-Objekt mit der Platzhalter-Instanz 4194303 gelesen |
 | `bacnet.network`, `bacnet.mac` | für ein Gerät hinter einem BACnet-Router: seine Netznummer (1–65534) und seine Adresse dort (MS/TP 0–254 oder Hex-Bytes wie `c0a80a32bac0`) |
-| `bacnet.discover` | `true` oder eine `bool`-Einstellung: zuerst *Who-Is* an das Ziel senden und das Gerät lesen, das mit *I-Am* antwortet. Auf einem Standort-Collector darf das Ziel die Broadcast-Adresse des lokalen Subnetzes sein (z. B. `192.0.2.255`), und der Collector lauscht auf dem BACnet-Port (wo möglich gemeinsam mit anderer BACnet-Software), weil viele Geräte ihr *I-Am* dorthin broadcasten. Das zentrale Ironwatch sendet *Who-Is* nur an die Adresse selbst und sieht nur Geräte, die dem Absender antworten |
+| `bacnet.discover` | `true` oder eine `bool`-Einstellung: zuerst *Who-Is* an das Ziel senden und das Gerät lesen, das mit *I-Am* antwortet. Auf einem Standort-Collector darf das Ziel die Broadcast-Adresse des lokalen Subnetzes sein (z. B. `192.0.2.255`), und der Collector lauscht auf dem BACnet-Port (wo möglich gemeinsam mit anderer BACnet-Software), weil viele Geräte ihr *I-Am* dorthin broadcasten – nur für *Who-Is*/*I-Am* und immer nur eine Suche zugleich; gelesen wird danach über einen eigenen Port. Das zentrale Ironwatch sendet *Who-Is* nur an die Adresse selbst und sieht nur Geräte, die dem Absender antworten |
 | `bacnet.batch` | Eigenschaften je *ReadPropertyMultiple*-Anfrage (Standard 16, höchstens 50); `1` liest jede Eigenschaft mit *ReadProperty* |
 | `bacnet.reads` | 1 bis 200 Eigenschaften, siehe unten |
 
@@ -1271,7 +1271,7 @@ Sensors.
 Alarme: *Sensor veraltet* (ein Sensor, der in den letzten 7 Tagen eine Temperatur oder Luftfeuchte gemeldet hat,
 schickt länger als die eingestellte Zeit keinen Messwert – beurteilt anhand der gespeicherten Historie, also auch
 für einen Sensor, der vor einem Neustart von Ironwatch oder des Collectors verstummt ist; nicht, solange der Broker
-nicht erreichbar ist), *Sensortemperatur hoch* (über 30 °C für 10 Minuten),
+nicht erreichbar ist, und nicht für gelöschte oder deaktivierte Instanzen), *Sensortemperatur hoch* (über 30 °C für 10 Minuten),
 *Sensor-Luftfeuchte hoch* (über 70 % für 15 Minuten), *Sensor-Luftfeuchte niedrig* (unter 20 % für 30 Minuten) und
 *Sensor-Batterie schwach* (Info, unter 15 % für eine Stunde). Ist der Broker nicht erreichbar, meldet sich *System
 nicht erreichbar*. Sensoren mit anderen Nachrichten (z. B. Tasmota `tele/<gerät>/SENSOR` mit verschachtelten

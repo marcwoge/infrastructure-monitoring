@@ -215,7 +215,7 @@
       "version": "1.0.0",
       "category": "facility",
       "file": "mqtt-sensors.yaml",
-      "sha256": "8811e9d50317d3b7f4ad417bbe1767167a9c480bb217f66d7262b5eb256b5b92"
+      "sha256": "cf14a2e7d8f6344cfe21116eb4407bc593499944124dea8c69ec62a9f1d941ff"
     },
     {
       "id": "nextcloud",

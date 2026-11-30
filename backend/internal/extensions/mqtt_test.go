@@ -840,4 +840,14 @@ func TestMQTTStaleAlertVictoriaMetrics(t *testing.T) {
 	if got := evalAlert(t, vm, host, rule); len(got) != 0 {
 		t.Errorf("firing while the broker is down: %v", got)
 	}
+	// a deleted, disabled or renamed instance: only history, no current series
+	gone := host + "-gone"
+	importSamplesAt(t, vm, gone, []Sample{
+		{Name: "mqtt_sensor_temperature_celsius", Labels: topic("dead"), Value: 21},
+		{Name: "mqtt_sensor_stale_after_seconds", Labels: topic("dead"), Value: 5400},
+		{Name: "up", Labels: map[string]string{"extension": "mqtt-sensors"}, Value: 1},
+	}, time.Now().Add(-3*time.Hour))
+	if got := evalAlert(t, vm, gone, rule); len(got) != 0 {
+		t.Errorf("firing for a removed instance: %v", got)
+	}
 }

@@ -14,6 +14,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf16"
@@ -412,6 +413,19 @@ func bacnetPoll(ctx context.Context, b *BACnet, v Values, dial DialFunc, allow f
 		}
 	}
 
+	// discovery on the shared BACnet port: one at a time in this process (replies to a port several
+	// sockets share reach only one of them), and only for Who-Is/I-Am
+	release := func() {}
+	if discover && dial == nil {
+		select {
+		case bacnetDiscovery <- struct{}{}:
+		case <-ctx.Done():
+			return nil, fmt.Errorf("BACnet discovery at %s: another discovery did not finish in time", net.JoinHostPort(host, port))
+		}
+		var once sync.Once
+		release = func() { once.Do(func() { <-bacnetDiscovery }) }
+	}
+	defer func() { release() }()
 	c, err := bacnetOpen(ctx, host, port, discover, dial)
 	if err != nil {
 		return nil, err
@@ -434,6 +448,13 @@ func bacnetPoll(ctx context.Context, b *BACnet, v Values, dial DialFunc, allow f
 		}
 		device = int(iam.instance)
 		res.details = append(res.details, fmt.Sprintf("I-Am: device %d at %s, vendor %d, max APDU %d", iam.instance, iam.from, iam.vendor, iam.maxAPDU))
+		if c.pc != nil {
+			// read the device over a socket of our own, so the shared port is free again
+			if err := c.unicast(ctx); err != nil {
+				return nil, c.fail(err)
+			}
+			release()
+		}
 	}
 
 	// resolve the objects (templates may name them or leave a read out)
@@ -605,7 +626,23 @@ func isBroadcast(ip net.IP) bool {
 			return true
 		}
 	}
-	return false
+	// a directed broadcast to a subnet this host is not part of (most often a /24)
+	return ip4[3] == 255
+}
+
+// bacnetDiscovery admits one discovery on the shared BACnet port at a time.
+var bacnetDiscovery = make(chan struct{}, 1)
+
+// unicast replaces the discovery socket by a connected socket on an ephemeral port to the device
+// that answered.
+func (c *bacnetClient) unicast(ctx context.Context) error {
+	conn, err := (&net.Dialer{}).DialContext(ctx, "udp4", c.dest.String())
+	if err != nil {
+		return err
+	}
+	_ = c.pc.Close()
+	c.pc, c.conn = nil, conn
+	return nil
 }
 
 func bacnetOpen(ctx context.Context, host, port string, discover bool, dial DialFunc) (*bacnetClient, error) {
