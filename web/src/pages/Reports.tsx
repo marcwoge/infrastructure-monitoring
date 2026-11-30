@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, reportPdfURL, type AvailabilityReport, type ReportObject, type ReportPeriod, type ReportResponse } from "../api";
 import { Empty, Tile, useStoredState } from "../components/widgets";
@@ -47,7 +47,11 @@ function periodDate(lang: string | undefined, timeZone: string): Intl.DateTimeFo
   }
 }
 
-export function ReportsPage() {
+/** Whether systems link to their detail page (not for customers, who have none). */
+const HostLinks = createContext(true);
+
+/** linkHosts: link systems to their detail page (not for customers, who have none). */
+export function ReportsPage({ linkHosts = true }: { linkHosts?: boolean }) {
   const { t, i18n } = useTranslation();
   const errorText = useErrorText();
   const lang = i18n.resolvedLanguage;
@@ -125,9 +129,11 @@ export function ReportsPage() {
             })}
           </p>
           {data.reports.length === 0 && <Empty>{t("reports.noTenants")}</Empty>}
-          {data.reports.map((r) => (
-            <TenantReport key={r.tenant} r={r} />
-          ))}
+          <HostLinks.Provider value={linkHosts}>
+            {data.reports.map((r) => (
+              <TenantReport key={r.tenant} r={r} />
+            ))}
+          </HostLinks.Provider>
           <p className="muted small">{t("reports.method")}</p>
         </>
       )}
@@ -256,6 +262,7 @@ function SLABadge({ met }: { met: boolean | null }) {
 }
 
 function ObjectTable({ title, list }: { title: string; list: ReportObject[] }) {
+  const hostLinks = useContext(HostLinks);
   const { t, i18n } = useTranslation();
   const lang = i18n.resolvedLanguage;
   const dur = useDuration();
@@ -280,7 +287,7 @@ function ObjectTable({ title, list }: { title: string; list: ReportObject[] }) {
             {list.map((o) => (
               <tr key={o.kind + o.name}>
                 <td className="strong">
-                  {o.hostId ? <a href={`#/hosts/${o.hostId}`}>{o.name}</a> : o.name}
+                  {o.hostId && hostLinks ? <a href={`#/hosts/${o.hostId}`}>{o.name}</a> : o.name}
                   {o.detail && <span className="muted small"> {o.detail}</span>}
                 </td>
                 <td>{o.site || "–"}</td>

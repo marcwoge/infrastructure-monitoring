@@ -42,7 +42,8 @@
   "roles": {
     "admin": "Administrator",
     "operator": "Operator",
-    "viewer": "Viewer"
+    "viewer": "Viewer",
+    "customer": "Customer"
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -97,6 +98,128 @@
     "reasonOffline": "unreachable",
     "reasonMaintenance": "in a maintenance window",
     "reasonOk": "no open alerts"
+  },
+  "score": {
+    "title": "Security score",
+    "tenant": "Tenant",
+    "toSecurity": "Security overview",
+    "noTenants": "No tenants visible.",
+    "tenantScore": "Score of {{tenant}}",
+    "systems_one": "{{count}} system",
+    "systems_other": "{{count}} systems",
+    "why": "Why {{score}}?",
+    "whyHint": "Each line is what one kind of finding takes off the mean of the systems' scores; the lines add up to exactly 100 minus the score.",
+    "computedAt": "Computed {{time}}; recomputed every 5 minutes at most.",
+    "trend": "Trend",
+    "trendEmpty": "The trend appears once two daily snapshots exist (one per day, UTC).",
+    "formula": "How the score is computed",
+    "formulaText": "Every system starts at 100 points. Each kind of finding deducts the points per finding up to its cap; the score is 100 minus all deductions, at least 0 (deductions of more than 100 points are scaled down to 100). Each CVE of a system counts once, in the first category that applies: exploited (KEV), likely exploited (EPSS from {{epss}} %, any severity), critical, high. The configuration audit deducts per percentage point the system's average audit score is below 100. A tenant's score is the mean of its systems. Network devices and services polled by extensions are not scored.",
+    "systemsTitle": "Systems",
+    "noSystems": "No systems in this tenant.",
+    "noDeductions": "No deductions",
+    "details": "Details",
+    "hide": "Hide",
+    "show": "Show",
+    "capped": "Cap reached: further findings do not lower the score.",
+    "sca": "Configuration audit (Wazuh SCA)",
+    "scaResult": "{{score}} % passed ({{pass}} passed, {{fail}} failed)",
+    "compliance": "Compliance view",
+    "framework": "Framework",
+    "complianceHint": "Which Ironwatch data relates to which control. \"OK\" means: no findings in that data – not that the control is met. Ironwatch only sees technical findings; controls that are \"not covered\" need other evidence.",
+    "noSignals": "Ironwatch has no data for this control.",
+    "col": {
+      "points": "Points",
+      "reason": "Reason",
+      "category": "Finding",
+      "per": "Per finding",
+      "cap": "Cap",
+      "system": "System",
+      "score": "Score",
+      "top": "Largest deductions",
+      "control": "Control",
+      "status": "Status",
+      "data": "Ironwatch data"
+    },
+    "status": {
+      "ok": "OK",
+      "findings": "Findings",
+      "no_data": "No data",
+      "not_covered": "Not covered",
+      "partial": "Partly"
+    },
+    "coverage": {
+      "noWazuh": "The security module (Wazuh) is off: vulnerabilities, configuration audits, end of support and security events are unknown, so the score only reflects container images and alerts.",
+      "missing": "Not available: {{list}}.",
+      "partial": "Some data could not be read (e.g. the configuration audit of some agents): the score may be too good. It is not stored as the day's snapshot; Ironwatch tries again within the hour.",
+      "incomplete": "A query hit its size limit: some vulnerabilities may be missing from the score.",
+      "wazuh": "security module",
+      "sca": "configuration audits",
+      "kev": "CISA KEV catalogue",
+      "epss": "EPSS scores",
+      "eol": "end-of-support data",
+      "images": "container image scans"
+    },
+    "catName": {
+      "no_agent": "No security agent",
+      "agent_inactive": "Agent not reporting",
+      "exploited": "Exploited vulnerabilities",
+      "critical": "Critical vulnerabilities",
+      "high": "High vulnerabilities",
+      "likely_exploited": "Likely exploited (EPSS)",
+      "image_exploited": "Exploited (images)",
+      "image_critical": "Critical (images)",
+      "os_eol": "OS out of support",
+      "software_eol": "Software out of support",
+      "eol_soon": "Support ends soon",
+      "config_audit": "Configuration audit",
+      "events_critical": "Critical security events",
+      "events_high": "High security events",
+      "unacknowledged": "Unacknowledged alerts"
+    },
+    "cat": {
+      "no_agent_one": "No security agent: nothing is known about vulnerabilities and configuration",
+      "no_agent_other": "{{count}} systems without security agent",
+      "agent_inactive_one": "The security agent does not report: findings may be outdated",
+      "agent_inactive_other": "{{count}} systems whose security agent does not report",
+      "exploited_one": "{{count}} vulnerability exploited in the wild (CISA KEV)",
+      "exploited_other": "{{count}} vulnerabilities exploited in the wild (CISA KEV)",
+      "critical_one": "{{count}} critical vulnerability (CVE)",
+      "critical_other": "{{count}} critical vulnerabilities (CVEs)",
+      "high_one": "{{count}} high vulnerability (CVE)",
+      "high_other": "{{count}} high vulnerabilities (CVEs)",
+      "likely_exploited_one": "{{count}} vulnerability likely to be exploited (EPSS)",
+      "likely_exploited_other": "{{count}} vulnerabilities likely to be exploited (EPSS)",
+      "image_exploited_one": "{{count}} exploited vulnerability in images of running containers",
+      "image_exploited_other": "{{count}} exploited vulnerabilities in images of running containers",
+      "image_critical_one": "{{count}} critical vulnerability in images of running containers",
+      "image_critical_other": "{{count}} critical vulnerabilities in images of running containers",
+      "os_eol_one": "Operating system out of vendor support",
+      "os_eol_other": "{{count}} operating systems out of vendor support",
+      "software_eol_one": "{{count}} software release out of vendor support",
+      "software_eol_other": "{{count}} software releases out of vendor support",
+      "eol_soon_one": "Support of {{count}} release ends soon",
+      "eol_soon_other": "Support of {{count}} releases ends soon",
+      "config_audit_one": "{{count}} failed configuration check",
+      "config_audit_other": "{{count}} failed configuration checks",
+      "events_critical_one": "{{count}} rule with critical security events (24 h)",
+      "events_critical_other": "{{count}} rules with critical security events (24 h)",
+      "events_high_one": "{{count}} rule with high security events (24 h)",
+      "events_high_other": "{{count}} rules with high security events (24 h)",
+      "unacknowledged_one": "{{count}} unacknowledged security alert",
+      "unacknowledged_other": "{{count}} unacknowledged security alerts"
+    },
+    "signal": {
+      "assets": "Systems",
+      "security_agents": "Security agents",
+      "software": "Software inventory",
+      "lifecycle": "End of support",
+      "vulnerabilities": "Vulnerabilities",
+      "exploited": "Exploited/likely exploited",
+      "images": "Container images",
+      "config_audit": "Configuration audit",
+      "security_events": "Security events",
+      "alert_handling": "Alert handling"
+    }
   },
   "security": {
     "title": "Security",
@@ -382,7 +505,8 @@
       "sso": "SSO",
       "ssoHint": "Signs in through single sign-on – role and tenants come from the identity provider",
       "ldap": "LDAP",
-      "ldapHint": "Directory account – role and tenants come from the groups"
+      "ldapHint": "Directory account – role and tenants come from the groups",
+      "customerHint": "Customers see only the portal of these tenants (at least one)."
     },
     "tenants": {
       "title": "Tenants & agents",
@@ -781,6 +905,10 @@
         "extension_update": {
           "name": "Extension update available",
           "desc": "The extension catalog offers a newer version of an installed package – notified once per new version"
+        },
+        "unknown_device": {
+          "name": "Unknown device in network",
+          "desc": "Network discovery found a device that is neither monitored nor marked as known or ignored (only collectors with the alert switched on)"
         }
       },
       "fromExtension": "from the extension “{{id}}”"
@@ -969,7 +1097,8 @@
       "requireSignature": "Require a valid signature (unsigned catalogs are blocked)",
       "newerInstalled": "Installed: {{version}} (newer)",
       "labelOnlyHint": "Without this option a trusted key only labels the catalog: if the signature file is removed, packages can still be installed – as “Unsigned”. Switch it on to enforce signatures.",
-      "installedVersion": "Installed: {{version}}"
+      "installedVersion": "Installed: {{version}}",
+      "installFirst": "The package “{{id}}” is not installed: install it from the catalog below, then click “Monitor” in the network discovery again."
     },
     "watchdog": {
       "title": "Watchdog",
@@ -1206,6 +1335,147 @@
         "sent": "sent",
         "failed": "failed"
       }
+    },
+    "netDiscovery": {
+      "nav": "Network discovery",
+      "title": "Network discovery",
+      "intro": "Site collectors sweep the configured ranges of their network on a schedule – ICMP echo, TCP connection attempts on a few ports, the ARP table, the SNMP system group with your read credentials and reverse DNS – and list the devices they find. Collectors need Ironwatch 0.1.36 or later.",
+      "legal": "Only scan networks you operate or that the customer has permitted you to scan in writing. Intrusion detection systems may report the sweep as a port scan – tell the network's operators beforehand or allow the collector's address there.",
+      "noSites": "No collector has network discovery configured yet.",
+      "noCollectors": "Network discovery runs on site collectors. Install a site collector first (Settings → Devices).",
+      "add": "Configure a collector …",
+      "subnets": "Ranges",
+      "subnetsHint": "One IPv4 range per line (CIDR), private networks only, at most /22 each.",
+      "exclude": "Excluded",
+      "excludeHint": "Addresses or ranges that are never probed, one per line.",
+      "ports": "TCP ports",
+      "portsHint": "Comma-separated, at most 32. Connection attempts on these ports show hosts and their management interfaces.",
+      "rate": "Probes per second",
+      "rateHint": "Upper limit for connection attempts, echo requests and SNMP queries together.",
+      "interval": "Schedule",
+      "everyHours_one": "every hour",
+      "everyHours_other": "every {{count}} hours",
+      "enabled": "Discovery enabled",
+      "disabled": "off",
+      "alertUnknown": "Alert on unknown devices",
+      "alertHint": "Fires the rule “Unknown device in network” for devices that are neither monitored nor marked as known or ignored and were seen within the last two runs – once per device (by MAC address, else by address), not on every run. Review the first run (“Mark all as known”) before switching it on.",
+      "snmpTitle": "SNMP read credentials",
+      "snmpHint": "Tried in this order on every host found, to read its name, description and sysObjectID. Use read-only credentials.",
+      "replaceSnmp_one": "Replace the stored credential (1)",
+      "replaceSnmp_other": "Replace the {{count}} stored credentials",
+      "snmpVersion": "SNMP version",
+      "community": "Community",
+      "user": "User",
+      "authProtocol": "Authentication protocol",
+      "authPassword": "Authentication password",
+      "privProtocol": "Privacy protocol",
+      "privPassword": "Privacy password",
+      "addCredential": "Add credential",
+      "removeCredential": "Remove",
+      "formTitle": "Network discovery on {{collector}}",
+      "lastRun": "Last run",
+      "lastRunText": "{{time}}: {{found}} devices in {{scanned}} addresses",
+      "never": "not run yet",
+      "running": "running …",
+      "requested": "starts within a minute",
+      "runNow": "Run now",
+      "confirmDelete": "Delete the network discovery of {{collector}} and its device list?",
+      "devicesTitle": "Discovered devices",
+      "devicesIntro": "Greyed out: not found by the last run. “Monitor” opens the form of the matching extension package (or of an SNMP device) with address and collector filled in.",
+      "allSites": "All collectors",
+      "filter": "Filter",
+      "filters": {
+        "open": "To review",
+        "all": "All",
+        "new": "New",
+        "known": "Known",
+        "ignored": "Ignored",
+        "monitored": "Monitored"
+      },
+      "acknowledgeAll": "Mark all as known",
+      "noDevices": "No devices.",
+      "col": {
+        "address": "Address",
+        "mac": "MAC / vendor",
+        "name": "Name (DNS)",
+        "ports": "Open ports",
+        "snmp": "SNMP identity",
+        "type": "Type / package",
+        "seen": "Seen",
+        "status": "Status"
+      },
+      "firstSeen": "first {{time}}",
+      "lastSeen": "last {{time}}",
+      "status": {
+        "new": "New",
+        "known": "Known",
+        "ignored": "Ignored"
+      },
+      "monitored": "Monitored",
+      "monitor": "Monitor",
+      "markKnown": "Known",
+      "ignore": "Ignore",
+      "reset": "Reset",
+      "notInstalled": "not installed",
+      "types": {
+        "firewall": "Firewall",
+        "router": "Router",
+        "network": "Network device",
+        "ups": "UPS",
+        "pdu": "PDU",
+        "sensor": "Sensor",
+        "nas": "NAS",
+        "hypervisor": "Hypervisor",
+        "backup": "Backup server",
+        "bmc": "Management controller (BMC)",
+        "server": "Server",
+        "windows": "Windows",
+        "linux": "Linux/Unix",
+        "printer": "Printer",
+        "camera": "Camera",
+        "phone": "IP phone",
+        "industrial": "Modbus/industrial",
+        "vm": "Virtual machine",
+        "unknown": "Unknown"
+      },
+      "lost": "no report from the collector (lost) – it runs again within a minute",
+      "randomMac": "randomised MAC – identified by its address"
+    },
+    "statusPages": {
+      "title": "Status pages",
+      "add": "New status page",
+      "intro": "Public status pages show the state of selected services of a tenant under public names, without login. A page is off until you enable it; its address is unguessable unless you choose a readable one. Host names, addresses, check targets and alert details never appear on it.",
+      "noTenants": "Create a tenant first.",
+      "pageTitle": "Title",
+      "components": "Services",
+      "address": "Address",
+      "public": "Public",
+      "off": "Off",
+      "preview": "Preview",
+      "closePreview": "Close preview",
+      "previewTitle": "Preview",
+      "previewHint": "What visitors see right now (also while the page is off).",
+      "confirmDelete": "Delete the status page \"{{title}}\"? Its address stops working.",
+      "edit": "Edit \"{{title}}\"",
+      "slug": "Address",
+      "slugHint": "Empty = a random, unguessable address. Readable: 3-64 characters a-z, 0-9 and -.",
+      "slugRandom": "random",
+      "history": "Availability history",
+      "noHistory": "none",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "description": "Text",
+      "descriptionHint": "Optional, shown below the title (e.g. how to reach the service desk).",
+      "componentsHint": "Each service has a public name and stands for one or more systems, devices or checks of the tenant. A service with several of them is down when all are down, partly down when some are.",
+      "publicName": "Public name",
+      "addComponent": "Add service",
+      "enabled": "Public (reachable without login)",
+      "enabledHint": "Pages are cached for 30 seconds and limited to 120 requests per minute and address.",
+      "logo": "Logo",
+      "logoHint": "SVG, PNG or WebP, at most 512 KB.",
+      "removeLogo": "Remove logo",
+      "rotate": "New address",
+      "confirmRotate": "Give the page a new random address? The current address stops working at once."
     }
   },
   "audit": {
@@ -1295,7 +1565,8 @@
     "ldap_user": "User test failed: {{message}}",
     "secret_required": "The destination changed: please enter the stored password or secret again.",
     "instance_mismatch": "The saved instance belongs to another extension.",
-    "report_send_failed": "The report could not be sent: {{message}}"
+    "report_send_failed": "The report could not be sent: {{message}}",
+    "rate_limited": "Too many requests. Please try again in a minute."
   },
   "severity": {
     "info": "Info",
@@ -1331,7 +1602,11 @@
     "ticketClosed": "Ticket {{number}} (closed)",
     "incidentAck": "Acknowledge incident",
     "incidentShow": "Show the alerts of the incident",
-    "incidentHide": "Hide the alerts of the incident"
+    "incidentHide": "Hide the alerts of the incident",
+    "publicMessage": "Public message",
+    "publicMessageEdit": "Edit public message",
+    "publicMessagePlaceholder": "e.g. We are restoring the service and expect it back within the hour.",
+    "publicMessageHint": "Shown to customers in the portal and on the status pages that include an affected service. Leave empty for a neutral standard text."
   },
   "alertKinds": {
     "host_down": "{{host}} is unreachable",
@@ -1377,7 +1652,8 @@
     "disk_io_unusual": "{{host}}: disks unusually busy – {{value}}, usually {{baseline}} at this time",
     "network_unusual": "{{host}}: unusually high network traffic – {{value}}, usually {{baseline}} at this time",
     "check_latency_unusual": "Check “{{subject}}” unusually slow – {{value}}, usually {{baseline}} at this time",
-    "extension_update": "Extension {{host}}: version {{subject}} is available in the catalog"
+    "extension_update": "Extension {{host}}: version {{subject}} is available in the catalog",
+    "unknown_device": "{{host}}: unknown device {{subject}} in the network"
   },
   "channelTypes": {
     "email": "E-mail",
@@ -2214,5 +2490,78 @@
       "min": "{{count}} min",
       "lessMin": "< 1 min"
     }
+  },
+  "objectState": {
+    "operational": "Operational",
+    "degraded": "Degraded",
+    "partial_outage": "Partial outage",
+    "major_outage": "Outage",
+    "maintenance": "Maintenance",
+    "unknown": "Unknown"
+  },
+  "portal": {
+    "title": "Status of {{tenants}}",
+    "updated": "Updated {{time}}",
+    "problems": "Open problems",
+    "noProblems": "No open problems.",
+    "maintenance": "Maintenance",
+    "noMaintenance": "No maintenance planned.",
+    "scopeHost": "System {{host}}",
+    "scopeSite": "Site {{site}}",
+    "scopeAll": "All systems",
+    "maint": {
+      "planned": "Planned",
+      "active": "In progress",
+      "ended": "Ended"
+    },
+    "objects": "Systems and checks",
+    "showAll": "Show all",
+    "noObjects": "Nothing to show.",
+    "name": "Name",
+    "kind": "Type",
+    "site": "Site",
+    "state": "State",
+    "kinds": {
+      "system": "System",
+      "device": "Device",
+      "check": "Check"
+    },
+    "kindsPlural": {
+      "system": "Systems",
+      "device": "Devices",
+      "check": "Checks"
+    },
+    "reportsHint": "Availability over a whole month:",
+    "otherProblem": "Problem on {{host}}",
+    "otherProblemNoHost": "Problem"
+  },
+  "statusPage": {
+    "historyLabel_one": "Availability of the last day",
+    "historyLabel_other": "Availability per day over the last {{count}} days",
+    "noData": "no data",
+    "notFound": "This status page does not exist or is not public.",
+    "unavailable": "The status page cannot be loaded right now. Please try again later.",
+    "overall": {
+      "operational": "All systems operational",
+      "degraded": "Some services are degraded",
+      "partial_outage": "Partial outage",
+      "major_outage": "Major outage",
+      "maintenance": "Maintenance in progress"
+    },
+    "incidents": "Current incidents",
+    "defaultIncident": "We are aware of a problem and are working on it.",
+    "since": "Since {{time}}",
+    "updated": "updated {{time}}",
+    "maintenance": "Maintenance",
+    "maint": {
+      "active": "In progress",
+      "planned": "Planned"
+    },
+    "components": "Services",
+    "daysAgo_one": "1 day ago",
+    "daysAgo_other": "{{count}} days ago",
+    "uptime": "{{value}} available",
+    "today": "Today",
+    "updatedAt": "Last updated {{time}}"
   }
 }

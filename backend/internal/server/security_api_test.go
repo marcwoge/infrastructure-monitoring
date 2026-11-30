@@ -117,6 +117,32 @@ func (f *fakeSecurity) Packages(_ context.Context, ids, _, _ []string) ([]securi
 	all := []security.Package{{AgentID: "002", Agent: "db1", Name: "docker-ce", Version: "5:29.1.3-1~ubuntu.24.04~noble"}}
 	return slices.DeleteFunc(all, func(p security.Package) bool { return !in(ids, p.AgentID) }), nil
 }
+func (f *fakeSecurity) Recent(_ context.Context, minLevel int, _ time.Time) ([]security.RuleHits, error) {
+	all := []security.RuleHits{
+		{AgentID: "001", Agent: "web1", RuleID: "5710", Description: "acme brute force", Level: 12, Count: 3},
+		{AgentID: "004", Agent: "web1", RuleID: "100", Description: "other rootkit", Level: 15, Count: 1},
+	}
+	return slices.DeleteFunc(all, func(h security.RuleHits) bool { return h.Level < minLevel }), nil
+}
+func (f *fakeSecurity) SCA(_ context.Context, ids []string) ([]security.SCAResult, error) {
+	f.seen(ids)
+	all := []security.SCAResult{
+		{AgentID: "001", PolicyID: "cis_debian12", Name: "CIS Debian 12", Pass: 60, Fail: 40, Score: 60},
+		{AgentID: "002", PolicyID: "cis_ubuntu24", Name: "CIS Ubuntu 24.04", Pass: 90, Fail: 10, Score: 90},
+	}
+	return slices.DeleteFunc(all, func(p security.SCAResult) bool { return !in(ids, p.AgentID) }), nil
+}
+func (f *fakeSecurity) AgentVulns(_ context.Context, ids, sevs, cves []string) ([]security.AgentVuln, bool, error) {
+	f.seen(ids)
+	all := []security.AgentVuln{
+		{AgentID: "001", CVE: "CVE-1", Severity: "critical"}, {AgentID: "001", CVE: "CVE-3", Severity: "critical"},
+		{AgentID: "002", CVE: "CVE-1", Severity: "critical"}, {AgentID: "002", CVE: "CVE-4", Severity: "high"},
+		{AgentID: "004", CVE: "CVE-1", Severity: "critical"}, {AgentID: "004", CVE: "CVE-5", Severity: "low"},
+	}
+	return slices.DeleteFunc(all, func(v security.AgentVuln) bool {
+		return !slices.Contains(ids, v.AgentID) || !(slices.Contains(sevs, v.Severity) || slices.Contains(cves, v.CVE))
+	}), true, nil
+}
 func (f *fakeSecurity) CVEs(context.Context) ([]string, error) {
 	return []string{"CVE-1", "CVE-2"}, nil
 }

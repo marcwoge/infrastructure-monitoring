@@ -69,6 +69,9 @@ export function AlertsPage({ user, initialTab = "open" }: { user: User; initialT
             {t("alerts.ack")}
           </button>
         )}
+        {tab === "open" && canAck && !member && a.incidentId != null && (
+          <PublicMessageEditor incidentId={a.incidentId} value={a.publicMessage ?? ""} onSaved={alerts.refresh} />
+        )}
       </td>
     </tr>
   );
@@ -121,6 +124,9 @@ export function AlertsPage({ user, initialTab = "open" }: { user: User; initialT
                         lang={lang}
                         row={row}
                         onAck={() => void ack.run(() => api.ackIncident(g[0].incidentId!)).then(alerts.refresh)}
+                        extra={
+                          canAck && <PublicMessageEditor incidentId={g[0].incidentId!} value={g[0].publicMessage ?? ""} onSaved={alerts.refresh} />
+                        }
                       />
                     ) : (
                       row(g)
@@ -170,6 +176,7 @@ function IncidentRows(props: {
   lang?: string;
   row: (a: Alert, member?: boolean) => ReactNode;
   onAck: () => void;
+  extra?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -205,10 +212,41 @@ function IncidentRows(props: {
               {t("alerts.incidentAck")}
             </button>
           )}
+          {props.extra}
         </td>
       </tr>
       {open && alerts.map((a) => props.row(a, true))}
     </Fragment>
+  );
+}
+
+/** The message of an incident for customers (portal) and public status pages. */
+function PublicMessageEditor({ incidentId, value, onSaved }: { incidentId: number; value: string; onSaved: () => void }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState(value);
+  const save = useAction();
+  return (
+    <details className="public-message" onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && setText(value)}>
+      <summary className="btn btn-small" title={value || t("alerts.publicMessageHint")}>
+        {value ? t("alerts.publicMessageEdit") : t("alerts.publicMessage")}
+      </summary>
+      <div className="public-message-panel">
+        <label className="field">
+          <span className="field-label">{t("alerts.publicMessage")}</span>
+          <textarea rows={4} maxLength={2000} value={text} placeholder={t("alerts.publicMessagePlaceholder")} onChange={(e) => setText(e.target.value)} />
+          <span className="field-hint">{t("alerts.publicMessageHint")}</span>
+        </label>
+        <ErrorBanner text={save.error} />
+        <button
+          type="button"
+          className="btn btn-primary btn-small"
+          disabled={save.busy}
+          onClick={() => void save.run(() => api.setIncidentMessage(incidentId, text)).then((r) => r !== undefined && onSaved())}
+        >
+          {t("common.save")}
+        </button>
+      </div>
+    </details>
   );
 }
 

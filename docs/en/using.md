@@ -180,6 +180,59 @@ the same severity, KEV/EPSS and priority as above, plus image, tag, digest and f
 *Security* menu appear as soon as a system reports images, also without the security module. The alert rule
 **Vulnerable container image** fires for running containers with exploited or fixable critical vulnerabilities.
 
+### Security score and compliance
+
+**Security → Security score** rates each tenant and each of its systems from 0 to 100 – only from data Ironwatch
+already has: vulnerabilities (with KEV and EPSS), container images, end of support, Wazuh configuration audits (SCA,
+e.g. the CIS benchmarks the Wazuh agent checks by default), security events, unacknowledged security alerts and
+missing or silent security agents. You see only your own tenants; the API filters on the server.
+
+**How it is computed.** Every system starts at 100 points. Each kind of finding deducts a fixed number of points per
+finding, up to a cap per system; the score is 100 minus all deductions, at least 0. A tenant's score is the mean of
+its systems. Network devices and services polled by extensions are not scored. The same findings always give the same
+score. Each CVE of a system counts once, in the first category that applies: exploited (KEV), likely exploited (EPSS),
+critical, high. A CVE found both in the system's packages and in one of its container images counts in both: they are
+fixed separately.
+
+| Finding | Points per finding | Cap |
+|---|---|---|
+| No security agent (only with the security module) | 25 | 25 |
+| Security agent not reporting | 10 | 10 |
+| Vulnerability exploited in the wild (CISA KEV) | 15 | 45 |
+| CVE with EPSS ≥ 10 % (any severity), not in KEV | 3 | 15 |
+| Other critical CVE | 4 | 20 |
+| Other high CVE | 1 | 10 |
+| Exploited CVE in an image of a running container | 10 | 30 |
+| Critical CVE in an image of a running container | 2 | 10 |
+| Operating system out of vendor support | 20 | 20 |
+| Software release out of vendor support | 5 | 15 |
+| Support ends within 180 days | 2 | 4 |
+| Configuration audit: per percentage point the average SCA score is below 100 | 0.3 | 30 |
+| Rule with critical security events (level 15) in the last 24 h | 8 | 16 |
+| Rule with high security events (level 12–14) in the last 24 h | 3 | 9 |
+| Unacknowledged security alert (event, exploited vulnerability, end of support, container image) | 2 | 10 |
+
+**Why is my score 62?** Next to the score each line names what one kind of finding takes off the tenant's mean, with
+the number of findings and a link to them. The lines are shown in tenths of a point and apportioned so that they add
+up to exactly 100 minus the score; a system whose deductions exceed 100 points has them scaled down to 100. Every kind
+of finding is listed, even when its share rounds to 0. Under *Systems* every system shows its own deductions with
+examples (CVE IDs, products, rules), its configuration audit results and its trend. The score is recomputed in the
+background at most every 5 minutes; until then the previous one is shown. If a source answers only in part (e.g. the
+configuration audit of some agents cannot be read) or a query hits its size limit, the page says so.
+
+**Trend.** Once a day (UTC day) Ironwatch stores the score of every tenant and system (kept two years); the chart
+appears from the second day on. A score computed from partial data is not stored: Ironwatch tries again every hour.
+
+**Compliance view.** For the **CIS Controls v8** and a selection of **ISO/IEC 27001:2022 Annex A** the view lists
+which Ironwatch data relates to each control and its state: **OK** (data there, no findings), **Findings**, **No
+data** (Ironwatch could contribute, but the data source – e.g. the security module or image scanning – is not set up,
+or no system of the tenant has an active security agent), **Partly** (some of the mapped data shows no findings, the
+rest is missing) or **Not covered** (Ironwatch has no data about it, e.g. backups, accounts, awareness training). OK only means that
+the mapped data shows no findings; it is no statement that the control is met. The mapping is the file
+`backend/internal/posture/controls.yaml`.
+
+Without the security module the page says so: the score then only reflects container images and alerts.
+
 ## Dashboards
 
 ![Own dashboard with a chart per system, a number and a table](../images/en/custom-dashboard.png)
@@ -272,6 +325,14 @@ still apply per alert – a *critical only* channel does not see the warnings of
 The list of open alerts shows incidents with several alerts as one row **Incident: …**; a click expands its alerts.
 **Acknowledge incident** acknowledges all its alerts. Switch it off or change the window under
 [*Settings → Notifications*](administration.md#notifications).
+
+### Public messages for customers
+
+Operators and administrators write a **public message** for an open incident (button next to *Acknowledge*), e.g.
+"We are restoring the order service and expect it back within the hour". Customers see it in the
+[customer portal](administration.md#customer-portal), visitors on every [status page](administration.md#status-pages)
+with an affected service; without a message the status pages show a neutral standard text. The message is the only
+text of an incident that leaves Ironwatch this way – write it for the public. Changes are in the audit log.
 
 ### Follow-on faults
 

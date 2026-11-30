@@ -306,3 +306,21 @@ func TestFormatting(t *testing.T) {
 		t.Fatalf("month: %q", s)
 	}
 }
+
+func TestRedact(t *testing.T) {
+	in := baseInput()
+	in.Windows = []store.MaintenanceWindow{{Tenant: "acme", StartsAt: at(10, 0, 0), EndsAt: at(10, 4, 0), Reason: "internal note"}}
+	list := []Report{Compute(in)}
+	Redact(list)
+	r := list[0]
+	for _, objs := range [][]Object{r.Systems, r.Devices, r.Checks} {
+		for _, o := range objs {
+			if o.Detail != "" || o.HostID != 0 {
+				t.Fatalf("not redacted: %+v", o)
+			}
+		}
+	}
+	if len(r.Systems)+len(r.Devices)+len(r.Checks) == 0 || len(r.Maintenance) != 1 || r.Maintenance[0].Reason != "" {
+		t.Fatalf("report %+v", r)
+	}
+}

@@ -10,6 +10,7 @@ All settings are under *Settings* (administrators only). Every change is recorde
 
 | Role | May |
 |---|---|
+| Customer | only the [customer portal](#customer-portal) of their tenants: state, open problems, maintenance, reports |
 | Viewer | view overview, systems, logs, checks, alerts and shared dashboards |
 | Operator | additionally acknowledge alerts and build, share and export dashboards |
 | Administrator | additionally change all settings |
@@ -52,6 +53,27 @@ applied by the server in every query, so it cannot be bypassed from the browser.
 itself (tenant `platform`) are visible only to users without restriction. Administrators always see
 everything.
 
+### Customer portal
+
+The role **Customer** is for the staff of a customer: read-only, and always restricted to at least one tenant
+(*Visible tenants*; the option *all tenants* does not exist for customers). After signing in, customers see only the
+portal and the reports of their tenants:
+
+- **State** of their systems, network devices and checks (*operational*, *degraded*, *outage*, *maintenance*),
+- **open problems** with the [public message](using.md#public-messages-for-customers) of the incident: outages
+  of systems and devices and failing checks by name, every other alert only as "problem on <system>" with its
+  severity – without rule, subject or value, which may name vulnerabilities, instances, addresses or URLs,
+- **maintenance windows** (time and scope, without the internal reason),
+- **availability reports** of their tenants, also as PDF – without device addresses, check types and targets,
+  operating systems and maintenance reasons.
+
+Customers never see settings, other tenants, logs, metrics, dashboards, security findings, alert details,
+acknowledging users, notification channels, tickets, check targets, device addresses, credentials or extension
+configuration. The server enforces this on every request: all other endpoints answer customers with *forbidden*.
+With [single sign-on](#single-sign-on-openid-connect) or [LDAP](#ldap--active-directory), a group can be mapped
+to the role *Customer*; such a mapping needs at least one tenant. Staff can open the portal under `#/portal` to see
+what customers see (with their own tenants).
+
 ## Single sign-on (OpenID Connect)
 
 *Settings → Single sign-on* – users sign in with an existing identity provider (Microsoft Entra ID, Keycloak,
@@ -64,7 +86,9 @@ user name and password remains available as a fallback (keep at least one local 
    redirect URI = the **Redirect URL** shown in the settings (`https://<ironwatch>/api/v1/auth/oidc/callback`).
 2. Enter **issuer URL**, **client ID** and **client secret** (stored encrypted) and click **Test connection**.
 3. Map groups to roles under **Groups → roles** – optionally restricted to tenants. Users in none of the groups
-   cannot sign in; `*` stands for everybody the provider lets in.
+   cannot sign in; `*` stands for everybody the provider lets in. If several mappings match, the highest role
+   wins, and only the tenants of the mappings with that role apply (a viewer mapping for tenant A and an operator
+   mapping for tenant B make an operator of B only).
 4. Tick **Offer single sign-on** and save.
 
 How it works:
@@ -253,6 +277,7 @@ The bundled server rejects anonymous access. For instant delivery on iOS set `NT
 | Out of vendor support (security module, threat intelligence) | warning | less than 30 days to end of support, or ended |
 | Platform component degraded | critical | for 2 min |
 | Extension update available | warning | the catalog offers a newer version of an installed package (once per version) |
+| Unknown device in network | warning | network discovery found a device that is neither monitored nor marked as known or ignored (only collectors with the alert switched on, once per device) – see [Network discovery](connecting.md#network-discovery) |
 | Unusually high CPU ([baselines](#baselines-unusual-for-this-system)) | warning | 2 times usual and +20 percentage points, for 15 min |
 | Unusually high memory use | warning | 1.5 times usual and +15 percentage points, for 30 min |
 | Disks unusually busy | warning | 2 times usual and +25 percentage points, for 15 min |
@@ -341,6 +366,32 @@ empty, on the latest 10 lines in scope (these have already passed the active rul
 
 Not covered are the logs of the Ironwatch platform itself (tenant `platform`) and Wazuh events, which the Wazuh
 agent sends separately. Older agents process the rules as well – nothing needs to be reinstalled.
+
+## Status pages
+
+*Settings → Status pages* – public status pages per tenant, **off** until they are enabled. A page lists
+**services** under public names; each service stands for one or more systems, network devices or checks of the
+tenant (e.g. *Online shop* = two web servers and an HTTP check). A service with several objects counts as *outage*
+when all of them are down and as *partial outage* when some are. A service, container, database or proxy backend
+that is down, a VM without heartbeat or many failing web requests make it *degraded*, a maintenance window
+*maintenance*. Other alerts (vulnerabilities, certificates, disks, resources, logs …) neither change the state nor
+appear on the page; the same applies to the states in the customer portal.
+
+The page shows the overall state, the open incidents that affect a service with their
+[public message](using.md#public-messages-for-customers) (or a neutral standard text), current and planned
+maintenance (next 30 days, without the reason) and the availability per day of the last 30, 60 or 90 days
+(computed like the [reports](using.md#reports--sla)). An optional text and logo (SVG, PNG or WebP, max. 512 KB)
+appear below the title. Host names, addresses, check targets, alert texts, metric values and the tenant itself never
+appear on the page – only the public names and their states. *Preview* shows the page as visitors see it, also
+while it is off.
+
+- **Address:** `https://<ironwatch>/status/<address>` (with a path prefix: `https://example.org/ironwatch/status/…`),
+  served by the gateway without sign-in. Without an own choice the address is random and cannot be guessed (128 bit);
+  a readable one (`a-z`, `0-9`, `-`) can be set instead. **New address** replaces it at once, e.g. after it was
+  passed on by mistake. Search engines are asked not to index the pages.
+- **Load:** a page is computed at most every 30 seconds and may be cached by browsers and proxies for as long; each
+  client address may fetch the status pages 120 times per minute.
+- Unknown, disabled and deleted pages look the same to visitors (*not found*).
 
 ## Appearance (white-label)
 

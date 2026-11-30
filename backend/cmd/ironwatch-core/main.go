@@ -206,6 +206,7 @@ func run(log *slog.Logger) error {
 	})
 	engines.extra = api.WatchdogComponent
 	engines.updates = api.ExtensionUpdates
+	engines.unknown = api.UnknownDevices
 	if err := api.LoadIntegrations(ctx); err != nil {
 		return err
 	}
@@ -219,6 +220,7 @@ func run(log *slog.Logger) error {
 	go purgeSessions(ctx, st, log)
 	go runThreatIntel(ctx, intel, sec, st, refreshIntel, log)
 	go purgeImageScans(ctx, st, agentSvc, log)
+	go api.RunScoreSnapshots(ctx)
 	go extMgr.Run(ctx)
 	go engine.Run(ctx, 30*time.Second)
 	go (&reports.Mailer{St: st, Notifier: notifier, Log: log}).Run(ctx, 10*time.Minute)
@@ -273,6 +275,7 @@ type platform struct {
 	*upstream.Client
 	extra    func(context.Context) (upstream.ComponentStatus, bool)
 	updates  func(context.Context) ([]alerting.ExtensionUpdate, error)
+	unknown  func(context.Context) ([]alerting.UnknownDevice, error)
 	security *security.Client
 	intel    *threatintel.Store
 	st       *store.Store
@@ -442,6 +445,15 @@ func (p *platform) ExtensionUpdates(ctx context.Context) ([]alerting.ExtensionUp
 		return nil, nil
 	}
 	return p.updates(ctx)
+}
+
+// UnknownDevices feeds the alert rule "unknown device in network": devices found by network discovery that are
+// neither monitored nor reviewed.
+func (p *platform) UnknownDevices(ctx context.Context) ([]alerting.UnknownDevice, error) {
+	if p.unknown == nil {
+		return nil, nil
+	}
+	return p.unknown(ctx)
 }
 
 func (p *platform) Status(ctx context.Context) []upstream.ComponentStatus {

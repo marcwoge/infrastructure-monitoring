@@ -48,6 +48,8 @@ type Input struct {
 	Checks       []store.Check
 	Alerts       []store.Alert             // outage alerts (OutageRules) of the tenant
 	Windows      []store.MaintenanceWindow // maintenance windows overlapping the period (all tenants)
+	// ObjectDays also computes the availability per day of every object (Object.Days).
+	ObjectDays bool
 }
 
 // Object is the availability of one system, device or check.
@@ -67,6 +69,8 @@ type Object struct {
 	// Availability in percent; nil when nothing was measured (object added after the period, or only maintenance).
 	Availability *float64 `json:"availability"`
 	SLAMet       *bool    `json:"slaMet"`
+	// Days is the availability per day (only with Input.ObjectDays, for status pages).
+	Days []Day `json:"days,omitempty"`
 }
 
 // Incident is one outage overlapping the period.
@@ -395,6 +399,14 @@ func Compute(in Input) Report {
 		o.obj.Incidents = o.nAlerts
 		o.obj.Availability = percent(measured, maint, down)
 		o.obj.SLAMet = met(o.obj.Availability, in.SLATarget)
+		if in.ObjectDays {
+			o.obj.Days = []Day{}
+			eachDay(in.From, in.To, loc, func(day, next time.Time) {
+				measured, maint, dn, _ := o.measure(day, earlier(next, end))
+				o.obj.Days = append(o.obj.Days, Day{Date: day.In(loc).Format("2006-01-02"), Availability: percent(measured, maint, dn),
+					DowntimeSec: int64(dn.Seconds())})
+			})
+		}
 		if o.obj.Availability != nil {
 			sumBase += measured - maint
 			sumDown += down
@@ -422,12 +434,7 @@ func Compute(in Input) Report {
 	r.SLAMet = met(r.Availability, in.SLATarget)
 
 	// availability per day (local days of the report's time zone)
-	for day := in.From; day.Before(in.To); {
-		y, m, d := day.In(loc).Date()
-		next := time.Date(y, m, d+1, 0, 0, 0, 0, loc)
-		if next.After(in.To) {
-			next = in.To
-		}
+	eachDay(in.From, in.To, loc, func(day, next time.Time) {
 		var base, down time.Duration
 		for _, o := range objs {
 			measured, maint, dn, _ := o.measure(day, earlier(next, end))
@@ -437,7 +444,19 @@ func Compute(in Input) Report {
 			}
 		}
 		r.Days = append(r.Days, Day{Date: day.In(loc).Format("2006-01-02"), Availability: percent(base, 0, down), DowntimeSec: int64(down.Seconds())})
+	})
+	return r
+}
+
+// eachDay calls fn for every local day of [from, to) with the start of the day and of the next one (at most to).
+func eachDay(from, to time.Time, loc *time.Location, fn func(day, next time.Time)) {
+	for day := from; day.Before(to); {
+		y, m, d := day.In(loc).Date()
+		next := time.Date(y, m, d+1, 0, 0, 0, 0, loc)
+		if next.After(to) {
+			next = to
+		}
+		fn(day, next)
 		day = next
 	}
-	return r
 }

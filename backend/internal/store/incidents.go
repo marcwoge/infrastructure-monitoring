@@ -19,9 +19,12 @@ type Incident struct {
 	StartedAt   time.Time  `json:"startedAt"`
 	LastAlertAt time.Time  `json:"lastAlertAt"`
 	ResolvedAt  *time.Time `json:"resolvedAt"`
+	// PublicMessage is shown to customers (portal) and on public status pages ("" = a neutral standard text).
+	PublicMessage   string     `json:"publicMessage"`
+	PublicMessageAt *time.Time `json:"publicMessageAt"`
 }
 
-const incidentCols = `id, tenant, site, host, started_at, last_alert_at, resolved_at`
+const incidentCols = `id, tenant, site, host, started_at, last_alert_at, resolved_at, public_message, public_message_at`
 
 // OpenIncidents returns the incidents not resolved yet, oldest first.
 func (s *Store) OpenIncidents(ctx context.Context) ([]Incident, error) {
@@ -33,7 +36,7 @@ func (s *Store) OpenIncidents(ctx context.Context) ([]Incident, error) {
 	out := []Incident{}
 	for rows.Next() {
 		var i Incident
-		if err := rows.Scan(&i.ID, &i.Tenant, &i.Site, &i.Host, &i.StartedAt, &i.LastAlertAt, &i.ResolvedAt); err != nil {
+		if err := rows.Scan(&i.ID, &i.Tenant, &i.Site, &i.Host, &i.StartedAt, &i.LastAlertAt, &i.ResolvedAt, &i.PublicMessage, &i.PublicMessageAt); err != nil {
 			return nil, err
 		}
 		out = append(out, i)
@@ -176,4 +179,19 @@ func (s *Store) ClaimResolvedNotice(ctx context.Context, channelID int64, alertI
 		out = append(out, id)
 	}
 	return out, rows.Err()
+}
+
+// IncidentByID returns one incident (resolved or not).
+func (s *Store) IncidentByID(ctx context.Context, id int64) (Incident, error) {
+	var i Incident
+	err := s.pool.QueryRow(ctx, `SELECT `+incidentCols+` FROM incidents WHERE id = $1`, id).Scan(
+		&i.ID, &i.Tenant, &i.Site, &i.Host, &i.StartedAt, &i.LastAlertAt, &i.ResolvedAt, &i.PublicMessage, &i.PublicMessageAt)
+	return i, mapErr(err)
+}
+
+// SetIncidentPublicMessage sets the message for customers and status pages ("" removes it).
+func (s *Store) SetIncidentPublicMessage(ctx context.Context, id int64, msg string) error {
+	return affected(s.pool.Exec(ctx, `
+		UPDATE incidents SET public_message = $2, public_message_at = CASE WHEN $2 = '' THEN NULL ELSE now() END
+		WHERE id = $1`, id, msg))
 }

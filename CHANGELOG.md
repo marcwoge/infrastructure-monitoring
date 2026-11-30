@@ -13,6 +13,50 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ### Added
 
+- **Customer portal** (#30): the new role *Customer* is a read-only role for customer staff, always restricted to
+  at least one tenant. Customers see only the portal of their tenants – state of systems, devices and checks, open
+  problems with the incident's public message (outages by name, other alerts only as "problem on <system>"),
+  maintenance windows – and their availability reports (without device addresses, check targets, operating systems
+  and maintenance reasons). Settings, other tenants, logs, metrics, alert details, credentials and extension
+  configuration stay hidden; the server answers every other endpoint with *forbidden* (tested over all routes).
+  Single sign-on and LDAP mappings can grant the role. See
+  [Administration → Customer portal](docs/en/administration.md#customer-portal) ·
+  [Verwaltung → Kundenportal](docs/de/administration.md#kundenportal).
+- **Public status pages** per tenant (#30), off by default: administrators pick services with public names (one or
+  more systems, devices or checks each) under *Settings → Status pages*. The page at `/status/<address>` shows the
+  overall state, open incidents with their public message, current and planned maintenance and the availability per
+  day of up to 90 days, with an optional text and logo – only public names and states, never host names, addresses,
+  check targets or alert texts. Random unguessable address (or a readable one), served by the gateway without
+  sign-in, cached for 30 seconds and limited to 120 requests per minute and client (IPv6 per /64). Only
+  availability-relevant alerts (outages, services, containers, databases, proxy backends, VM heartbeat, web errors)
+  change the state. See
+  [Administration → Status pages](docs/en/administration.md#status-pages) ·
+  [Verwaltung → Statusseiten](docs/de/administration.md#statusseiten).
+- **Public messages for incidents** (#30): operators write the text customers and status page visitors see about an
+  incident, next to *Acknowledge* in the alert list. See
+  [Using → Public messages](docs/en/using.md#public-messages-for-customers) ·
+  [Bedienung → Öffentliche Meldungen](docs/de/using.md#öffentliche-meldungen-für-kunden).
+- **Network discovery** (#26): site collectors sweep the configured ranges of their network on a schedule and list
+  the devices they find – ICMP echo, TCP connection attempts on a short port list, the collector's ARP table, reverse
+  DNS and the SNMP system group with the configured read credentials (v1/v2c/v3), all in Ironwatch's own Go code (no
+  external scanner). Per collector under *Settings → Network discovery*: ranges (private IPv4 per RFC 1918 only, at most /22 each),
+  excluded addresses, ports, probe rate and schedule (default daily, *Run now*). Ironwatch adds the vendor of the MAC
+  address from the bundled IEEE OUI registry, guesses the device type and the matching extension package (by
+  sysObjectID, vendor and open ports) and recognises devices that are already monitored. The device list shows first
+  and last seen, address, MAC, vendor, DNS name, open ports and SNMP identity, scoped to the user's tenants, with the
+  actions *Monitor* (opens the package's or the SNMP device form pre-filled), *Known* and *Ignore*. New alert rule
+  *Unknown device in network* (warning), off per collector until switched on; one alert per device, not per run. Only
+  scan networks you are permitted to – see [Connecting → Network discovery](docs/en/connecting.md#network-discovery)
+  · [Anbinden → Netzwerk-Erkennung](docs/de/connecting.md#netzwerk-erkennung).
+- **Security score and compliance view** (#29): *Security → Security score* rates each tenant and system from 0 to
+  100 from data Ironwatch already has – vulnerabilities with KEV/EPSS, container images, end of support, Wazuh
+  configuration audits (SCA), security events, unacknowledged security alerts, missing or silent security agents.
+  Transparent formula with documented weights: every deduction is listed with its reason, examples and a link to the
+  findings ("why is my score 62?"), per tenant and per system. A daily snapshot per tenant and system feeds the trend
+  chart. The compliance view maps the data to the CIS Controls v8 and a selection of ISO/IEC 27001 Annex A and shows
+  per control OK, findings, no data or not covered – no compliance claims. Users see only their own tenants. See
+  [Using → Security score](docs/en/using.md#security-score-and-compliance) ·
+  [Bedienung → Sicherheitsbewertung](docs/de/using.md#sicherheitsbewertung-und-compliance).
 - Extension packages: **BACnet/IP requests** (#69). A request with a `bacnet` block reads properties of analog,
   binary and multi-state objects and of the device object – present value, status flags, event state,
   out-of-service, units, names and more – with *ReadPropertyMultiple*, falling back to *ReadProperty* for devices
@@ -39,8 +83,16 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   high and low humidity and a low battery. See
   [Extensions → MQTT sensors](docs/en/extensions.md#setting-up-mqtt-sensors).
 
+### Changed
+
+- Single sign-on and LDAP: when several group mappings match, only the tenants of the mappings with the winning
+  (highest) role apply. Before, the tenants of all matching mappings were combined, so a viewer mapping for one
+  tenant and an operator mapping for another made an operator of both.
+
 ### Upgrade notes
 
+- Network discovery runs in the runner of site collectors: run the collector's install command again to update the
+  runner. Database migration `0038` adds the tables for discovery configurations and discovered devices.
 - Site collectors need version 0.1.36 or later for packages with BACnet or MQTT requests.
 
 ## [0.1.35] - 2026-11-29

@@ -3,8 +3,14 @@
 // The UI uses hash routing, so the page itself always sits at "<prefix>/": everything the server
 // addresses as "/api/…", "/install/…" or "/branding/…" lives below that prefix.
 
+/** Public status pages are served at "<prefix>/status/<slug>" (see statusSlug). */
+const STATUS_PATH = /^(.*)\/status\/([A-Za-z0-9_-]+)\/?$/;
+
 /** Path prefix of this instance without trailing slash: "/ironwatch", or "" at the root of a host. */
-export const BASE = window.location.pathname.replace(/\/[^/]*$/, "");
+export const BASE = STATUS_PATH.exec(window.location.pathname)?.[1] ?? window.location.pathname.replace(/\/[^/]*$/, "");
+
+/** Slug of the public status page this page shows, or undefined for the web UI. */
+export const statusSlug = (): string | undefined => STATUS_PATH.exec(window.location.pathname)?.[2];
 
 /** Maps a server path ("/api/…") to the path under BASE; other URLs are returned unchanged. */
 export const url = (p: string) => (p.startsWith("/") && !p.startsWith("//") ? BASE + p : p);
