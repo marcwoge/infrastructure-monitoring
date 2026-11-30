@@ -80,6 +80,8 @@ services:
       IRONWATCH_EPSS_URL: ${IRONWATCH_EPSS_URL:-}
       IRONWATCH_EOL_URL: ${IRONWATCH_EOL_URL:-}
       IRONWATCH_DEBIAN_TRACKER_URL: ${IRONWATCH_DEBIAN_TRACKER_URL:-}
+      IRONWATCH_NVD_URL: ${IRONWATCH_NVD_URL:-}
+      IRONWATCH_NVD_API_KEY: ${IRONWATCH_NVD_API_KEY:-}
       # The manager API and indexer use certificates signed by the stack CA (init), verified by the core.
       # Set IRONWATCH_WAZUH_INSECURE_TLS=true only to debug certificate problems.
       IRONWATCH_NTFY_URL: http://ntfy

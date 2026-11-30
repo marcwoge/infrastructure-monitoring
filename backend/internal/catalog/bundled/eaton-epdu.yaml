@@ -30,7 +30,7 @@
 #   outletControlTable .6.6.1   .2 outletControlStatus (0 off, 1 on, 2 pendingOff, 3 pendingOn)
 ironwatch: 1
 id: eaton-epdu
-version: 1.0.0
+version: 1.1.0
 name: {en: Eaton ePDU, de: Eaton ePDU}
 description:
   en: Power, energy, voltage and current per input phase, breaker group and outlet, breaker headroom and state, outlet states of Eaton ePDU rack PDUs (EATON-EPDU-MIB over SNMP, read-only).
@@ -127,6 +127,10 @@ device:
         optional: true
         metrics:
           - {name: eaton_epdu_outlet_on, walk: 1.3.6.1.4.1.534.6.6.7.6.6.1.2, map: {"1": 1, "2": 1, "*": 0}, labels: *outlet}
+
+  # vendor, product and firmware version for the device firmware check (Security → Device firmware)
+  inventory:
+    - {metric: eaton_epdu_info, component: "ePDU {unit}", vendor: Eaton, product: ePDU firmware, model: "{model}", serial: "{serial}", hardware: "{part}", version: "{firmware}"}
 
   views:
     facts:

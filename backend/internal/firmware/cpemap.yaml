@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Curated mapping of device inventory to NVD products (CPE 2.3 without version). Used for inventory items whose
+# package does not name a CPE itself. The first rule whose "match" fits wins.
+#
+#   match:   regular expressions (case-insensitive, partial match) on the item's fields: extension (package ID),
+#            kind, vendor, product, model, version, or any (vendor, product, model and version joined by spaces)
+#   version: how to get the comparable version from the reported one – pattern with the named group v (and more
+#            groups), formats tried in order until all their groups matched ({v}-{u}, then {v}); without a version
+#            rule the reported version is used as it is
+#   cpes:    the NVD products (several when the NVD lists the same product under more than one name)
+#   vendor:  shown when the package does not name the vendor
+#
+# The NVD names products inconsistently; the names below were checked against the NVD CPE dictionary. Matching by
+# CPE is less reliable than a vendor advisory: a CVE may affect only some hardware models of a firmware product.
+
+rules:
+  - name: AVM FRITZ!OS
+    vendor: AVM
+    match: {extension: '^avm-fritzbox$'}
+    # TR-064 NewSoftwareVersion: <hardware ID>.<major>.<minor>[-<build>], e.g. 154.07.57
+    version: {pattern: '^(?:\d+\.)?(?P<v>\d{1,2}\.\d{2})(?:-\d+)?$'}
+    cpes: ['cpe:2.3:o:avm:fritz\!os']
+
+  - name: Synology DSM
+    vendor: Synology
+    match: {extension: '^synology-dsm$'}
+    # SNMP: "DSM 7.2.1-69057 Update 5" – the NVD writes 7.2.1-69057-5
+    version: {pattern: '(?P<v>\d+\.\d+(?:\.\d+)?-\d+)(?:\s+Update\s+(?P<u>\d+))?', formats: ['{v}-{u}', '{v}']}
+    cpes: ['cpe:2.3:o:synology:diskstation_manager']
+
+  - name: TrueNAS CORE
+    vendor: iXsystems
+    match: {extension: '^truenas$', version: 'TrueNAS-1[0-3]\.'}
+    version: {pattern: 'TrueNAS-(?P<v>1[0-3]\.\d+(?:-U\d+(?:\.\d+)?)?)'}
+    cpes: ['cpe:2.3:o:ixsystems:truenas_firmware']
+
+  - name: Proxmox VE
+    vendor: Proxmox
+    match: {extension: '^proxmox-ve$'}
+    version: {pattern: '^(?P<v>\d+\.\d+(?:[.-]\d+)*)'}
+    cpes: ['cpe:2.3:a:proxmox:virtual_environment']
+
+  - name: Proxmox Backup Server
+    vendor: Proxmox
+    match: {extension: '^proxmox-backup-server$'}
+    version: {pattern: '^(?P<v>\d+\.\d+(?:[.-]\d+)*)'}
+    cpes: ['cpe:2.3:a:proxmox:backup_server']
+
+  - name: OPNsense
+    vendor: Deciso
+    match: {extension: '^opnsense$'}
+    # 24.7.5_3: the _3 is a further hotfix of 24.7.5
+    version: {pattern: '^(?P<v>\d+\.\d+(?:\.\d+)?(?:_\d+)?)'}
+    cpes: ['cpe:2.3:a:opnsense:opnsense']
+
+  - name: pfSense CE
+    vendor: Netgate
+    # sysDescr: "pfSense fw.example.org 2.7.2-RELEASE FreeBSD 14.0-CURRENT amd64"
+    match: {extension: '^pfsense$', version: '\b2\.\d+(?:\.\d+)?(?:-p\d+)?-RELEASE'}
+    version: {pattern: '\b(?P<v>2\.\d+(?:\.\d+)?(?:-p\d+)?)-RELEASE'}
+    cpes: ['cpe:2.3:a:netgate:pfsense', 'cpe:2.3:a:pfsense:pfsense']
+
+  - name: pfSense Plus
+    vendor: Netgate
+    match: {extension: '^pfsense$', version: '\b2\d\.\d+(?:\.\d+)?(?:-p\d+)?-RELEASE'}
+    version: {pattern: '\b(?P<v>2\d\.\d+(?:\.\d+)?(?:-p\d+)?)-RELEASE'}
+    cpes: ['cpe:2.3:a:netgate:pfsense_plus']
+
+  - name: UniFi Network application
+    vendor: Ubiquiti
+    match: {extension: '^unifi-network$', kind: '^software$'}
+    version: {pattern: '^(?P<v>\d+\.\d+(?:\.\d+)*)'}
+    cpes: ['cpe:2.3:a:ui:unifi_network_application', 'cpe:2.3:a:ui:unifi_network_controller']
+
+  # Redfish managers: Dell names the platform generation as manager model (14G Monolithic, 16G DCS, …)
+  - name: Dell iDRAC9
+    vendor: Dell
+    match: {kind: '^bmc$', model: '^1[456]G\b'}
+    version: {pattern: '(?P<v>\d+\.\d+\.\d+\.\d+)'}
+    cpes: ['cpe:2.3:o:dell:idrac9_firmware', 'cpe:2.3:o:dell:emc_idrac9_firmware']
+
+  - name: Dell iDRAC10
+    vendor: Dell
+    match: {kind: '^bmc$', model: '^17G\b'}
+    version: {pattern: '(?P<v>\d+\.\d+\.\d+\.\d+)'}
+    cpes: ['cpe:2.3:o:dell:idrac10_firmware']
+
+  - name: Dell iDRAC8
+    vendor: Dell
+    match: {kind: '^bmc$', model: '^13G\b'}
+    version: {pattern: '(?P<v>\d+\.\d+\.\d+\.\d+)'}
+    cpes: ['cpe:2.3:o:dell:idrac8_firmware', 'cpe:2.3:o:dell:emc_idrac8_firmware']
+
+  # HPE: manager model "iLO 5", firmware "iLO 5 v2.72"
+  - name: HPE iLO 6
+    vendor: HPE
+    match: {kind: '^bmc$', any: '\biLO ?6\b'}
+    version: {pattern: '(?:v|^)(?P<v>\d+\.\d+)'}
+    cpes: ['cpe:2.3:o:hpe:integrated_lights-out_6_firmware']
+
+  - name: HPE iLO 5
+    vendor: HPE
+    match: {kind: '^bmc$', any: '\biLO ?5\b'}
+    version: {pattern: '(?:v|^)(?P<v>\d+\.\d+)'}
+    cpes: ['cpe:2.3:o:hpe:integrated_lights-out_5_firmware', 'cpe:2.3:o:hp:integrated_lights-out_5_firmware']
+
+  - name: HPE iLO 4
+    vendor: HPE
+    match: {kind: '^bmc$', any: '\biLO ?4\b'}
+    version: {pattern: '(?:v|^)(?P<v>\d+\.\d+)'}
+    cpes: ['cpe:2.3:o:hp:integrated_lights-out_4_firmware']

@@ -180,6 +180,21 @@ the same severity, KEV/EPSS and priority as above, plus image, tag, digest and f
 *Security* menu appear as soon as a system reports images, also without the security module. The alert rule
 **Vulnerable container image** fires for running containers with exploited or fixable critical vulnerabilities.
 
+**Device firmware:** extension packages report vendor, product, model and firmware version of the devices they
+monitor (see [Extensions → Inventory](extensions.md#inventory)) – FRITZ!Box, Synology, TrueNAS, OPNsense, pfSense,
+Proxmox VE/Backup Server, UniFi (console and managed devices), server BMCs and BIOS via Redfish, UPS, PDUs and
+cooling units. The card **Device firmware** lists them with the date of the last firmware change and the
+vulnerabilities the [NVD](https://nvd.nist.gov) lists for the product and version – same severities, KEV/EPSS and
+priority as above, plus the first fixed version where the NVD names one; filter by vendor and type. Ironwatch maps the
+devices to NVD products (CPE) with a curated list (FRITZ!OS, DSM, TrueNAS CORE, OPNsense, pfSense CE/Plus, Proxmox,
+UniFi Network, Dell iDRAC 8/9/10, HPE iLO 4/5/6) or the CPE a package names itself, and compares the version with the
+affected version ranges. Everything else is shown as **not assessed** (no NVD product known, version not comparable,
+data not loaded yet) – never as free of vulnerabilities; **incomplete** marks items where some NVD entries could not be
+compared. Matching by CPE is less reliable than a vendor advisory: a CVE may affect only some hardware models of a
+firmware. The device's detail page shows its inventory, firmware changes and findings. The alert rule **Vulnerable
+device firmware** fires for actively exploited (KEV) or critical vulnerabilities with a fix. Matching can be switched
+off under *Settings → Integrations* (see [Administration](administration.md)).
+
 ### Security score and compliance
 
 **Security → Security score** rates each tenant and each of its systems from 0 to 100 – only from data Ironwatch

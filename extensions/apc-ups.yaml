@@ -4,7 +4,7 @@
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: apc-ups
-version: 1.0.0
+version: 1.1.0
 name: APC UPS
 description:
   en: Battery state, charge, runtime, battery replacement, input and output voltage, load and self-test of APC / Schneider Electric UPS devices with a network management card (PowerNet-MIB over SNMP).
@@ -77,6 +77,10 @@ device:
     - id: login
       pattern: "(?i)user '(?P<user>[^']+)' logged (?P<action>in|out)"
       fields: {event: login}
+
+  # vendor, product and firmware version for the device firmware check (Security → Device firmware)
+  inventory:
+    - {metric: apc_ups_info, vendor: APC, product: UPS firmware, model: "{model}", serial: "{serial}", version: "{firmware}"}
 
   views:
     facts:

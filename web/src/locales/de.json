@@ -376,6 +376,62 @@
         "unknown": "{{package}}: keine korrigierte Version bekannt"
       }
     },
+    "firmware": {
+      "title": "Geräte-Firmware",
+      "hostTitle": "Firmware und Schwachstellen",
+      "hint": "Hersteller, Produkt und Firmware-Version der über Erweiterungspakete überwachten Geräte, abgeglichen mit den Schwachstellen, die die NVD für das Produkt führt. An die NVD gehen nur Produktnamen, nie Versionen oder Gerätenamen.",
+      "source": "Quelle: NVD, abgeglichen über Produkt (CPE) und Versionsbereich – weniger verlässlich als ein Hersteller-Advisory: Eine Schwachstelle kann nur einzelne Hardwaremodelle betreffen.",
+      "vendor": "Hersteller",
+      "allVendors": "Alle Hersteller",
+      "kind": "Art",
+      "allKinds": "Alle Arten",
+      "kinds": {
+        "firmware": "Firmware",
+        "os": "Betriebssystem",
+        "bios": "BIOS",
+        "bmc": "BMC",
+        "software": "Software"
+      },
+      "onlyAffected": "nur mit Schwachstellen",
+      "product": "Produkt",
+      "model": "Modell",
+      "version": "Version",
+      "assessment": "Schwachstellen",
+      "device": "Gerät",
+      "since": "seit {{date}}",
+      "compared": "verglichen als {{version}}",
+      "fixedIn": "Behoben in",
+      "noFix": "keine Korrektur bekannt",
+      "vulns": "Schwachstellen",
+      "noVulns": "Keine Firmware-Schwachstellen mit diesen Filtern.",
+      "noneShown": "Keine Geräte mit diesen Filtern.",
+      "search": "CVE, Produkt, Modell, Gerät …",
+      "vulnsShown": "{{shown}} von {{total}} Schwachstellen",
+      "notAssessed_one": "{{count}} Eintrag ist nicht bewertet.",
+      "notAssessed_other": "{{count}} Einträge sind nicht bewertet.",
+      "incomplete": "unvollständig",
+      "incompleteHint": "Einige NVD-Einträge ließen sich nicht mit dieser Version vergleichen – es kann weitere Schwachstellen geben.",
+      "disabled": "Der Abgleich mit der NVD ist ausgeschaltet (Einstellungen → Integrationen).",
+      "failed_one": "Die NVD-Daten von {{count}} Produkt ließen sich nicht laden – seine Geräte sind nicht bewertet.",
+      "failed_other": "Die NVD-Daten von {{count}} Produkten ließen sich nicht laden – ihre Geräte sind nicht bewertet.",
+      "loading": "Die NVD-Daten werden geladen (ohne API-Schlüssel erlaubt die NVD nur wenige Anfragen pro Minute).",
+      "history": "Firmware-Wechsel",
+      "allFindings": "Alle Firmware-Funde",
+      "status": {
+        "pending": "ausstehend",
+        "pendingHint": "Noch nicht bewertet – der nächste Lauf folgt innerhalb einer Stunde.",
+        "assessed": "bewertet",
+        "assessedHint": "",
+        "no_cpe": "nicht bewertet",
+        "no_cpeHint": "Für diesen Hersteller und dieses Produkt ist kein NVD-Produkt bekannt – nicht bewertet heißt nicht frei von Schwachstellen.",
+        "unparsed": "nicht bewertet",
+        "unparsedHint": "Die Version lässt sich nicht mit den Versionsbereichen der NVD vergleichen.",
+        "unavailable": "nicht bewertet",
+        "unavailableHint": "Die NVD-Daten des Produkts sind noch nicht geladen.",
+        "disabled": "aus",
+        "disabledHint": "Der Abgleich mit der NVD ist ausgeschaltet."
+      }
+    },
     "images": {
       "title": "Container-Images",
       "hint": "Trivy auf den Systemen prüft die lokalen Docker-Images (Modul „Container-Image-Prüfung“): neue oder geänderte Images innerhalb einer Stunde, die übrigen erneut nach dem eingestellten Abstand. Ironwatch installiert Trivy nicht.",
@@ -588,7 +644,13 @@
       "threatIntelStatus": "KEV-Katalog: {{kev}} (Stand {{kevDate}}) · EPSS-Werte: {{epss}} (Stand {{epssDate}}) · Debian-Tracker: {{debian}} CVEs · aktualisiert {{updated}}",
       "threatIntelPending": "Wird in Kürze geladen …",
       "threatIntelError": "Letzte Aktualisierung fehlgeschlagen: {{error}}",
-      "threatIntelEOL": "Lebenszyklus (endoflife.date): {{count}} Produkte (Stand {{date}})"
+      "threatIntelEOL": "Lebenszyklus (endoflife.date): {{count}} Produkte (Stand {{date}})",
+      "firmwareEnabled": "Geräte-Firmware mit der NVD abgleichen",
+      "firmwareHint": "Vergleicht die von Erweiterungspaketen gemeldeten Firmware-Versionen mit der NVD. Ironwatch fragt die NVD nur nach Produktnamen (z. B. cpe:2.3:o:dell:idrac9_firmware), nie nach Versionen oder Gerätenamen; Antworten werden einen Tag zwischengespeichert. Spiegel und API-Schlüssel: IRONWATCH_NVD_URL, IRONWATCH_NVD_API_KEY.",
+      "firmwareStatus": "NVD: {{loaded}} von {{products}} Produkten geladen, {{items}} Inventareinträge (letzter Lauf {{updated}})",
+      "firmwareFailed_one": "{{count}} Produkt ließ sich nicht laden.",
+      "firmwareFailed_other": "{{count}} Produkte ließen sich nicht laden.",
+      "firmwareNoKey": "Ohne API-Schlüssel erlaubt die NVD etwa 5 Anfragen pro 30 s."
     },
     "audit": {
       "title": "Audit-Log",
@@ -801,6 +863,10 @@
         "vuln_exploited": {
           "name": "Aktiv ausgenutzte Schwachstelle",
           "desc": "Ein System hat eine Schwachstelle aus dem CISA-Katalog aktiv ausgenutzter Lücken (KEV) – braucht Threat Intelligence unter Integrationen"
+        },
+        "firmware_vuln": {
+          "name": "Verwundbare Geräte-Firmware",
+          "desc": "Ein Gerät läuft mit Firmware, die eine aktiv ausgenutzte (CISA KEV) oder eine kritische, in einer neueren Version behobene Schwachstelle hat (Geräteinventar der Erweiterungspakete, NVD)"
         },
         "image_vuln": {
           "name": "Verwundbares Container-Image",
@@ -1624,6 +1690,7 @@
     "container_down": "{{host}}: Container {{subject}} läuft nicht mehr",
     "security_event": "{{host}}: Sicherheitsereignis „{{subject}}“ (Stufe {{value}})",
     "vuln_exploited": "{{host}}: aktiv ausgenutzte Schwachstelle {{subject}} (CISA KEV)",
+    "firmware_vuln": "{{host}}: Firmware von {{subject}} hat {{value}} kritische oder aktiv ausgenutzte Schwachstelle(n)",
     "image_vuln": "{{host}}: Container-Image {{subject}} hat {{value}} kritische oder aktiv ausgenutzte Schwachstelle(n)",
     "software_eol": "{{host}}: Herstellersupport für {{subject}} endet in {{value}}",
     "log_one": "{{host}}: {{count}} Treffer für Logregel „{{subject}}“",

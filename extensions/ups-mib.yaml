@@ -4,7 +4,7 @@
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: ups-mib
-version: 1.0.0
+version: 1.1.0
 name: {en: UPS (standard UPS-MIB), de: USV (Standard-UPS-MIB)}
 description:
   en: Battery state and charge, runtime, input and output voltage, load and alarms of UPS devices that support the standard UPS-MIB (RFC 1628) over SNMP.
@@ -63,6 +63,10 @@ device:
           - {name: ups_output_current_amperes, walk: 1.3.6.1.2.1.33.1.4.4.1.3, scale: 0.1, labels: {line: index}}
           - {name: ups_output_power_watts, walk: 1.3.6.1.2.1.33.1.4.4.1.4, labels: {line: index}}
           - {name: ups_output_load_percent, walk: 1.3.6.1.2.1.33.1.4.4.1.5, labels: {line: index}}
+
+  # vendor, product and firmware version for the device firmware check (Security → Device firmware)
+  inventory:
+    - {metric: ups_info, vendor: "{manufacturer}", product: UPS firmware, model: "{model}", version: "{firmware}"}
 
   views:
     facts:

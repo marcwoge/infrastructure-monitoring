@@ -5,7 +5,7 @@
 # Reference for the format: docs/en/extensions.md
 ironwatch: 1
 id: nut-ups
-version: 1.0.0
+version: 1.1.0
 name: {en: UPS (Network UPS Tools), de: USV (Network UPS Tools)}
 description:
   en: Status (on line, on battery, low battery, replace battery), charge, runtime, load, input and output voltage of a UPS managed by a Network UPS Tools server – also for UPS devices on USB without a network card.
@@ -56,6 +56,10 @@ device:
           - {name: nut_ups_input_voltage_volts, value: input.voltage, optional: true}
           - {name: nut_ups_input_frequency_hertz, value: input.frequency, optional: true}
           - {name: nut_ups_output_voltage_volts, value: output.voltage, optional: true}
+
+  # vendor, product and firmware version for the device firmware check (Security → Device firmware)
+  inventory:
+    - {metric: nut_ups_info, vendor: "{manufacturer}", product: UPS firmware, model: "{model}", serial: "{serial}", version: "{firmware}"}
 
   views:
     facts:

@@ -616,6 +616,33 @@ Dashboards auf die Mandanten, die der Betrachter sehen darf. `$window` wird durc
 **Einheiten:** `%`, `bps` (Bit/s), `bytes`, `s`, `count`, `duration` (Sekunden als „3 d 4 h"),
 `map:0=grün,1=gelb,2=rot` (Zahl → Text) oder beliebiger Text wie `dB`.
 
+### Inventar
+
+`device.inventory` nennt, was auf einem Gerät läuft – für die Prüfung der Geräte-Firmware auf der Seite *Sicherheit*.
+Jeder Eintrag nimmt eine Info-Metrik des Pakets; jedes Sample davon wird bei einer Abfrage zu einem Inventareintrag der
+Instanz (ein Controller wie eine UniFi-Konsole meldet so seine verwalteten Geräte). Die Felder sind Vorlagen:
+`{label}` wird durch das Label des Samples ersetzt, anderer Text bleibt stehen.
+
+| Feld | Bedeutung |
+|---|---|
+| `metric` | Name einer Metrik des Pakets, z. B. `apc_ups_info` |
+| `where` | optional: nur Samples, deren Labels zu diesen regulären Ausdrücken passen, z. B. `{type: BMC}` |
+| `kind` | `firmware` (Standard), `os`, `bios`, `bmc` oder `software` |
+| `component` | unterscheidet mehrere Einträge einer Instanz, z. B. `"BMC {manager}"` (leer = das Gerät selbst) |
+| `vendor`, `product`, `model` | Hersteller, Firmware- oder Softwareprodukt (z. B. `FRITZ!OS`) und Hardwaremodell |
+| `version` | Pflicht, z. B. `"{firmware}"`; Samples ohne Version werden übergangen |
+| `serial`, `hardware` | Seriennummer und Hardware-Revision |
+| `cpe` | optional NVD-Produkt ohne Version, `cpe:2.3:<part>:<vendor>:<product>`, z. B. `cpe:2.3:o:avm:fritz\!os` |
+
+```yaml
+  inventory:
+    - {metric: apc_ups_info, vendor: APC, product: UPS firmware, model: "{model}", serial: "{serial}", version: "{firmware}"}
+```
+
+Ohne `cpe` entscheidet die gepflegte Zuordnung von Ironwatch, welches NVD-Produkt passt (nach Paket, Hersteller,
+Produkt, Modell und Version); Einträge ohne Treffer erscheinen als *nicht bewertet*. Höchstens 20 Einträge je Paket
+und 2.000 Einträge je Instanz.
+
 ### Alarmregeln
 
 | Feld | Bedeutung |

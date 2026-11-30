@@ -163,6 +163,48 @@ export type SecVuln = {
   /** fixed version per package from Wazuh's vulnerability feed (all platforms) */
   remedy?: Remedy[];
 };
+/** Device firmware (inventory of extension packages, matched against the NVD). */
+export type FirmwareStatus = "pending" | "assessed" | "no_cpe" | "unparsed" | "unavailable" | "disabled";
+export type FirmwareKind = "firmware" | "os" | "bios" | "bmc" | "software";
+export type InventoryItem = {
+  id: number;
+  tenant: string;
+  host: string;
+  hostId?: number;
+  extension: string;
+  kind: FirmwareKind;
+  component: string;
+  vendor: string;
+  product: string;
+  model: string;
+  version: string;
+  serial: string;
+  hardware: string;
+  firstSeen: string;
+  lastSeen: string;
+  versionSince: string;
+  status: FirmwareStatus;
+  matchedCpe?: string;
+  matchVersion?: string;
+  incomplete: boolean;
+  assessedAt: string | null;
+  vulns: Partial<Record<VulnSeverity, number>>;
+  fixable: number;
+  exploited: string[];
+};
+export type FirmwareVuln = {
+  id: string;
+  severity: VulnSeverity;
+  score: number;
+  fixed?: string;
+  title?: string;
+  published?: string;
+  source: string;
+  item: InventoryItem;
+  intel?: ThreatIntelInfo;
+};
+export type FirmwareMatching = { enabled: boolean; apiKey: boolean; products: number; loaded: number; failed: number; items: number; lastRun?: string; error?: string };
+export type FirmwareChange = { component: string; previous: string; version: string; changedAt: string };
 /** Container image scanning (Trivy on the agents): state of a system's helper. */
 export type ImageScanStatus = "ok" | "trivy_missing" | "docker_missing";
 export type ImageHost = { tenant: string; host: string; hostId?: number; status: ImageScanStatus; trivyVersion?: string; reportedAt: string; images: number };
@@ -620,7 +662,7 @@ export type AgentToken = {
 };
 export type AgentTokenKind = "server" | "collector";
 
-export type Integrations = { wazuh: { enabled: boolean; dashboardUrl: string }; threatIntel: { enabled: boolean } };
+export type Integrations = { wazuh: { enabled: boolean; dashboardUrl: string }; threatIntel: { enabled: boolean; firmware?: boolean } };
 
 export type AuditEntry = {
   id: number;
@@ -1272,6 +1314,11 @@ export const api = {
   images: () => get<{ hosts: ImageHost[]; images: ContainerImage[] }>("/api/v1/security/images"),
   imageVulns: (p: { tenant?: string; host?: string; severity?: string; q?: string; exploited?: string; running?: string; sort?: string }) =>
     get<{ vulnerabilities: ImageVuln[]; total: number; intel?: ThreatIntelStatus }>(`/api/v1/security/images/vulnerabilities${query(p)}`),
+  firmware: () => get<{ items: InventoryItem[]; status: FirmwareMatching; intel?: ThreatIntelStatus }>("/api/v1/security/firmware"),
+  firmwareVulns: (p: { tenant?: string; host?: string; vendor?: string; severity?: string; q?: string; exploited?: string; sort?: string }) =>
+    get<{ vulnerabilities: FirmwareVuln[]; total: number; intel?: ThreatIntelStatus; status: FirmwareMatching }>(`/api/v1/security/firmware/vulnerabilities${query(p)}`),
+  hostFirmware: (id: number) =>
+    get<{ items: InventoryItem[]; history: FirmwareChange[]; vulnerabilities: FirmwareVuln[]; status: FirmwareMatching }>(`/api/v1/hosts/${id}/firmware`),
   hostImages: (id: number) => get<{ status: Omit<ImageHost, "images" | "hostId"> | null; images: ContainerImage[] }>(`/api/v1/hosts/${id}/images`),
   securityScore: (tenant?: string) => get<SecurityScore>(`/api/v1/security/score${query({ tenant })}`),
   securityScoreHistory: (tenant: string, host?: string, days = 90) =>
@@ -1478,11 +1525,11 @@ export const api = {
   saveWatchdog: (s: WatchdogSettings) => request<WatchdogState>("PUT", "/api/v1/settings/watchdog", s),
   watchdogToken: () => request<{ token: string; prefix: string }>("POST", "/api/v1/settings/watchdog/token"),
   integrations: () =>
-    get<{ settings: Integrations; wazuhCredentialsKnown: boolean; wazuhEnrollmentPasswordKnown?: boolean; threatIntel?: ThreatIntelStatus }>(
+    get<{ settings: Integrations; wazuhCredentialsKnown: boolean; wazuhEnrollmentPasswordKnown?: boolean; threatIntel?: ThreatIntelStatus; firmware?: FirmwareMatching }>(
       "/api/v1/settings/integrations",
     ),
   saveIntegrations: (s: Integrations) =>
-    request<{ settings: Integrations; wazuhCredentialsKnown: boolean; threatIntel?: ThreatIntelStatus }>("PUT", "/api/v1/settings/integrations", s),
+    request<{ settings: Integrations; wazuhCredentialsKnown: boolean; threatIntel?: ThreatIntelStatus; firmware?: FirmwareMatching }>("PUT", "/api/v1/settings/integrations", s),
   wazuhCredentials: () => request<{ username: string; password: string }>("POST", "/api/v1/settings/integrations/wazuh/credentials"),
   /** Wazuh agent enrollment password for the install commands (audited) */
   wazuhEnrollmentPassword: () => request<{ password: string }>("POST", "/api/v1/settings/integrations/wazuh/enrollment-password"),

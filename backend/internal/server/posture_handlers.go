@@ -48,6 +48,7 @@ var deviceOS = map[string]bool{"network": true, "service": true}
 // securityAlertKinds are the alert rules about security findings (counted when nobody acknowledged them).
 var securityAlertKinds = map[string]bool{
 	alerting.KindSecurityEvent: true, alerting.KindVulnExploited: true, alerting.KindSoftwareEOL: true, alerting.KindImageVuln: true,
+	alerting.KindFirmwareVuln: true,
 }
 
 // wazuhOn reports whether the security module is installed and switched on.

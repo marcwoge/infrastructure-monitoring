@@ -86,6 +86,8 @@ type Device struct {
 	Alerts   []Alert   `json:"alerts,omitempty"`
 	// Syslog interprets the syslog lines the instances send to a collector.
 	Syslog []SyslogRule `json:"syslog,omitempty"`
+	// Inventory names vendor, product, model and firmware version of the instances (see Inventory).
+	Inventory []Inventory `json:"inventory,omitempty"`
 }
 
 // SyslogRule turns syslog lines of the package's devices into searchable fields. The site
@@ -822,6 +824,7 @@ func (m *Manifest) Validate() error {
 				fail("%s.%v", p, err)
 			}
 		}
+		validateInventory(d, fail)
 		alertIDs := map[string]bool{}
 		for i := range d.Alerts {
 			a := &d.Alerts[i]

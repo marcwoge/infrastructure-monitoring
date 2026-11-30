@@ -49,6 +49,11 @@ export function Header({ user, route, onLogout }: { user: User; route: string; o
       .images()
       .then((r) => r.hosts.length > 0 && setSecurity(true))
       .catch(() => undefined);
+    // so does the device firmware check (inventory of extension packages)
+    api
+      .firmware()
+      .then((r) => r.items.length > 0 && setSecurity(true))
+      .catch(() => undefined);
   }, [customer]);
   const logo = url(theme === "dark" && b.logoDarkUrl ? b.logoDarkUrl : b.logoUrl);
   const nav = customer

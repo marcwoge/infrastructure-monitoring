@@ -189,6 +189,22 @@ korrigierte Version. Karte und Menüpunkt *Sicherheit* erscheinen, sobald ein Sy
 Sicherheitsmodul. Die Alarmregel **Verwundbares Container-Image** meldet laufende Container mit aktiv ausgenutzten
 oder behebbaren kritischen Schwachstellen.
 
+**Geräte-Firmware:** Erweiterungspakete melden Hersteller, Produkt, Modell und Firmware-Version der überwachten
+Geräte (siehe [Erweiterungen → Inventar](extensions.md#inventar)) – FRITZ!Box, Synology, TrueNAS, OPNsense, pfSense,
+Proxmox VE/Backup Server, UniFi (Konsole und verwaltete Geräte), Server-BMCs und BIOS über Redfish, USV, PDUs und
+Klimageräte. Die Karte **Geräte-Firmware** listet sie mit dem Datum des letzten Firmware-Wechsels und den
+Schwachstellen, die die [NVD](https://nvd.nist.gov) für Produkt und Version führt – mit denselben Schweregraden,
+KEV/EPSS und derselben Priorität wie oben, dazu die erste korrigierte Version, wenn die NVD sie nennt; Filter nach
+Hersteller und Art. Ironwatch ordnet die Geräte über eine gepflegte Liste NVD-Produkten (CPE) zu (FRITZ!OS, DSM,
+TrueNAS CORE, OPNsense, pfSense CE/Plus, Proxmox, UniFi Network, Dell iDRAC 8/9/10, HPE iLO 4/5/6) oder nimmt die CPE,
+die ein Paket selbst nennt, und vergleicht die Version mit den betroffenen Versionsbereichen. Alles andere erscheint
+als **nicht bewertet** (kein NVD-Produkt bekannt, Version nicht vergleichbar, Daten noch nicht geladen) – nie als frei
+von Schwachstellen; **unvollständig** markiert Einträge, bei denen sich einzelne NVD-Einträge nicht vergleichen
+ließen. Der Abgleich über CPE ist weniger verlässlich als ein Hersteller-Advisory: Eine CVE kann nur einzelne
+Hardwaremodelle einer Firmware betreffen. Die Detailseite des Geräts zeigt Inventar, Firmware-Wechsel und Funde. Die
+Alarmregel **Verwundbare Geräte-Firmware** meldet aktiv ausgenutzte (KEV) oder kritische Schwachstellen mit
+Korrektur. Der Abgleich lässt sich unter *Einstellungen → Integrationen* abschalten (siehe [Verwaltung](administration.md)).
+
 ### Sicherheitsbewertung und Compliance
 
 **Sicherheit → Sicherheitsbewertung** bewertet jeden Mandanten und jedes seiner Systeme von 0 bis 100 – nur aus Daten,

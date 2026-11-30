@@ -376,6 +376,62 @@
         "unknown": "{{package}}: no fixed version known"
       }
     },
+    "firmware": {
+      "title": "Device firmware",
+      "hostTitle": "Firmware and vulnerabilities",
+      "hint": "Vendor, product and firmware version of devices monitored by extension packages, compared with the vulnerabilities the NVD lists for the product. Only product names are sent to the NVD, never versions or device names.",
+      "source": "Source: NVD, matched by product (CPE) and version range – less reliable than a vendor advisory: a vulnerability may only affect some hardware models.",
+      "vendor": "Vendor",
+      "allVendors": "All vendors",
+      "kind": "Type",
+      "allKinds": "All types",
+      "kinds": {
+        "firmware": "Firmware",
+        "os": "Operating system",
+        "bios": "BIOS",
+        "bmc": "BMC",
+        "software": "Software"
+      },
+      "onlyAffected": "with vulnerabilities only",
+      "product": "Product",
+      "model": "Model",
+      "version": "Version",
+      "assessment": "Vulnerabilities",
+      "device": "Device",
+      "since": "since {{date}}",
+      "compared": "compared as {{version}}",
+      "fixedIn": "Fixed in",
+      "noFix": "no fix known",
+      "vulns": "Vulnerabilities",
+      "noVulns": "No firmware vulnerabilities with these filters.",
+      "noneShown": "No devices with these filters.",
+      "search": "CVE, product, model, device …",
+      "vulnsShown": "{{shown}} of {{total}} vulnerabilities",
+      "notAssessed_one": "{{count}} item is not assessed.",
+      "notAssessed_other": "{{count}} items are not assessed.",
+      "incomplete": "incomplete",
+      "incompleteHint": "Some NVD entries could not be compared with this version – there may be more vulnerabilities.",
+      "disabled": "Matching against the NVD is switched off (Settings → Integrations).",
+      "failed_one": "The NVD data of {{count}} product could not be loaded – its devices are not assessed.",
+      "failed_other": "The NVD data of {{count}} products could not be loaded – their devices are not assessed.",
+      "loading": "The NVD data is being loaded (without an API key the NVD allows only a few requests per minute).",
+      "history": "Firmware changes",
+      "allFindings": "All device firmware findings",
+      "status": {
+        "pending": "pending",
+        "pendingHint": "Not assessed yet – the next run follows within an hour.",
+        "assessed": "assessed",
+        "assessedHint": "",
+        "no_cpe": "not assessed",
+        "no_cpeHint": "No NVD product is known for this vendor and product – not assessed does not mean free of vulnerabilities.",
+        "unparsed": "not assessed",
+        "unparsedHint": "The version cannot be compared with the NVD version ranges.",
+        "unavailable": "not assessed",
+        "unavailableHint": "The NVD data of the product has not been loaded yet.",
+        "disabled": "off",
+        "disabledHint": "Matching against the NVD is switched off."
+      }
+    },
     "images": {
       "title": "Container images",
       "hint": "Trivy on the systems scans the local Docker images (module “Container image scanning”): new or changed images within the hour, the others again after the set interval. Ironwatch does not install Trivy.",
@@ -588,7 +644,13 @@
       "threatIntelStatus": "KEV catalogue: {{kev}} (as of {{kevDate}}) · EPSS scores: {{epss}} (as of {{epssDate}}) · Debian tracker: {{debian}} CVEs · updated {{updated}}",
       "threatIntelPending": "Loading shortly …",
       "threatIntelError": "Last update failed: {{error}}",
-      "threatIntelEOL": "Lifecycle (endoflife.date): {{count}} products (as of {{date}})"
+      "threatIntelEOL": "Lifecycle (endoflife.date): {{count}} products (as of {{date}})",
+      "firmwareEnabled": "Match device firmware against the NVD",
+      "firmwareHint": "Compares firmware versions reported by extension packages with the NVD. Ironwatch asks the NVD for product names only (e.g. cpe:2.3:o:dell:idrac9_firmware), never for versions or device names; answers are cached for a day. Mirror and API key: IRONWATCH_NVD_URL, IRONWATCH_NVD_API_KEY.",
+      "firmwareStatus": "NVD: {{loaded}} of {{products}} products loaded, {{items}} inventory items (last run {{updated}})",
+      "firmwareFailed_one": "{{count}} product failed to load.",
+      "firmwareFailed_other": "{{count}} products failed to load.",
+      "firmwareNoKey": "Without an API key the NVD allows about 5 requests per 30 s."
     },
     "audit": {
       "title": "Audit log",
@@ -801,6 +863,10 @@
         "vuln_exploited": {
           "name": "Exploited vulnerability",
           "desc": "A system has a vulnerability from CISA's catalogue of known exploited vulnerabilities (KEV) – needs threat intelligence under Integrations"
+        },
+        "firmware_vuln": {
+          "name": "Vulnerable device firmware",
+          "desc": "A device runs firmware with an actively exploited (CISA KEV) or a critical vulnerability that is fixed in a newer version (device inventory of extension packages, NVD)"
         },
         "image_vuln": {
           "name": "Vulnerable container image",
@@ -1624,6 +1690,7 @@
     "container_down": "{{host}}: container {{subject}} is no longer running",
     "security_event": "{{host}}: security event “{{subject}}” (level {{value}})",
     "vuln_exploited": "{{host}}: actively exploited vulnerability {{subject}} (CISA KEV)",
+    "firmware_vuln": "{{host}}: firmware of {{subject}} has {{value}} critical or actively exploited vulnerabilities",
     "image_vuln": "{{host}}: container image {{subject}} has {{value}} critical or actively exploited vulnerabilities",
     "software_eol": "{{host}}: vendor support for {{subject}} ends in {{value}}",
     "log_one": "{{host}}: {{count}} match for log rule “{{subject}}”",
