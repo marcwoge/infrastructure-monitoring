@@ -29,17 +29,17 @@ const (
 	inventoryAge = 7 * 24 * time.Hour
 	productAge   = 30 * 24 * time.Hour // products no item needed for this long are removed from the cache
 	maxFetches   = 60                  // downloads per run (the rest follows in the next run)
+	staleAfter   = 3 * refreshAfter    // older product data is marked as outdated
 )
 
 // Store is what the matcher needs from the database.
 type Store interface {
 	ListInventory(ctx context.Context, q store.InventoryQuery) ([]store.InventoryRecord, error)
 	PurgeInventory(ctx context.Context, before time.Time) (int64, error)
-	SaveFirmwareAssessment(ctx context.Context, id int64, version, status, matchedCPE, matchVersion string, incomplete bool,
-		vulns []store.FirmwareVuln, at time.Time) (bool, error)
+	SaveFirmwareAssessment(ctx context.Context, id int64, version string, a store.FirmwareAssessment, at time.Time) (bool, error)
 	WantNVDProducts(ctx context.Context, cpes []string, now time.Time) error
 	NVDProducts(ctx context.Context, withData bool) ([]store.NVDProduct, error)
-	SaveNVDProduct(ctx context.Context, cpe string, data []byte, fetchErr string, at time.Time) error
+	SaveNVDProduct(ctx context.Context, cpe string, data []byte, known bool, fetchErr string, at time.Time) error
 	PurgeNVDProducts(ctx context.Context, before time.Time) error
 }
 
@@ -50,6 +50,7 @@ type Status struct {
 	Products int       `json:"products"` // NVD products needed by the inventory
 	Loaded   int       `json:"loaded"`   // of which data is cached
 	Failed   int       `json:"failed"`   // of which the last download failed
+	Stale    int       `json:"stale"`    // of which the data is outdated (older than 3 days)
 	Items    int       `json:"items"`    // inventory items
 	LastRun  time.Time `json:"lastRun,omitzero"`
 	Error    string    `json:"error,omitempty"`
@@ -180,6 +181,7 @@ func (m *Matcher) RunOnce(ctx context.Context) error {
 	sort.Strings(cpes)
 	products := map[string]*Product{}
 	failed := map[string]bool{}
+	stale := map[string]bool{}
 	if enabled {
 		if err := m.St.WantNVDProducts(ctx, cpes, now); err != nil {
 			return m.fail(err)
@@ -209,12 +211,22 @@ func (m *Matcher) RunOnce(ctx context.Context) error {
 				m.Log.Warn("cached NVD data unreadable", "cpe", p.CPE, "err", err)
 				continue
 			}
+			// a product the NVD once answered with results stays known even if it answers with none later
+			prod.Known = prod.Known || p.Seen
 			products[p.CPE] = prod
+			if p.FetchedAt != nil && now.Sub(*p.FetchedAt) > staleAfter {
+				stale[p.CPE] = true
+			}
 		}
 	}
 	for i, it := range items {
 		a := Assess(res[i], products, enabled)
-		if _, err := m.St.SaveFirmwareAssessment(ctx, it.ID, it.Version, a.Status, strings.Join(a.CPEs, " "), res[i].Version, a.Incomplete, a.Vulns, now); err != nil {
+		for _, c := range a.CPEs {
+			a.Stale = a.Stale || stale[c]
+		}
+		if _, err := m.St.SaveFirmwareAssessment(ctx, it.ID, it.Version, store.FirmwareAssessment{Status: a.Status,
+			MatchedCPE: strings.Join(a.CPEs, " "), MatchVersion: res[i].Version, Incomplete: a.Incomplete, Stale: a.Stale,
+			Vulns: a.Vulns}, now); err != nil {
 			return m.fail(err)
 		}
 	}
@@ -225,7 +237,7 @@ func (m *Matcher) RunOnce(ctx context.Context) error {
 		}
 	}
 	m.mu.Lock()
-	m.status = Status{Products: len(need), Loaded: len(products), Failed: nFailed, Items: len(items), LastRun: now}
+	m.status = Status{Products: len(need), Loaded: len(products), Failed: nFailed, Stale: len(stale), Items: len(items), LastRun: now}
 	m.mu.Unlock()
 	return nil
 }
@@ -263,7 +275,7 @@ func (m *Matcher) refresh(ctx context.Context, need map[string]bool, now time.Ti
 		}
 		if err != nil {
 			m.Log.Warn("NVD download failed", "cpe", p.CPE, "err", err)
-			if err := m.St.SaveNVDProduct(ctx, p.CPE, nil, err.Error(), m.clock()); err != nil {
+			if err := m.St.SaveNVDProduct(ctx, p.CPE, nil, false, err.Error(), m.clock()); err != nil {
 				return err
 			}
 			continue
@@ -272,7 +284,7 @@ func (m *Matcher) refresh(ctx context.Context, need map[string]bool, now time.Ti
 		if err != nil {
 			return err
 		}
-		if err := m.St.SaveNVDProduct(ctx, p.CPE, data, "", m.clock()); err != nil {
+		if err := m.St.SaveNVDProduct(ctx, p.CPE, data, prod.Known, "", m.clock()); err != nil {
 			return err
 		}
 	}
@@ -284,11 +296,13 @@ type Assessment struct {
 	Status     string
 	CPEs       []string
 	Incomplete bool
+	Stale      bool // the NVD data of a product is older than staleAfter (downloads keep failing)
 	Vulns      []store.FirmwareVuln
 }
 
 // Assess compares an item with the data of its products. Without data for one of its products the item is
-// "unavailable": a partial answer would look like "fewer vulnerabilities" rather than "not known".
+// "unavailable": a partial answer would look like "fewer vulnerabilities" rather than "not known". Products the NVD
+// does not know (no CVE at all) are left out; if none of the item's products is known it is "unknown product".
 func Assess(r Resolution, products map[string]*Product, enabled bool) Assessment {
 	switch {
 	case !enabled:
@@ -299,47 +313,116 @@ func Assess(r Resolution, products map[string]*Product, enabled bool) Assessment
 		return Assessment{Status: store.FirmwareUnparsed, CPEs: r.CPEs}
 	}
 	a := Assessment{Status: store.FirmwareAssessed, CPEs: r.CPEs, Vulns: []store.FirmwareVuln{}}
-	seen := map[string]bool{}
+	seen := map[string]int{}
+	known := 0
 	for _, c := range r.CPEs {
 		p := products[c]
 		if p == nil {
 			return Assessment{Status: store.FirmwareUnavailable, CPEs: r.CPEs}
 		}
+		if !p.Known {
+			continue
+		}
+		known++
 		for _, cve := range p.CVEs {
-			hit, fixed, ok := Affected(cve.Ranges, r.Version)
-			if !ok {
+			m := Affected(cve.Ranges, r)
+			if !m.OK {
 				a.Incomplete = true
 			}
-			if !hit || seen[cve.ID] {
+			if !m.Hit && !m.Possible {
 				continue
 			}
-			seen[cve.ID] = true
-			a.Vulns = append(a.Vulns, store.FirmwareVuln{CVE: cve.ID, Severity: cve.Severity, Score: cve.Score, Fixed: fixed,
-				Title: cve.Title, Published: cve.Published, Source: "nvd"})
+			if i, dup := seen[cve.ID]; dup {
+				// the same CVE through another product name: certain wins over possible
+				if m.Hit && a.Vulns[i].Possible {
+					a.Vulns[i].Possible, a.Vulns[i].Fixed = false, m.Fixed
+				}
+				continue
+			}
+			seen[cve.ID] = len(a.Vulns)
+			a.Vulns = append(a.Vulns, store.FirmwareVuln{CVE: cve.ID, Severity: cve.Severity, Score: cve.Score, Fixed: m.Fixed,
+				Title: cve.Title, Published: cve.Published, Source: "nvd", Possible: !m.Hit})
 		}
+	}
+	if known == 0 {
+		return Assessment{Status: store.FirmwareUnknownProduct, CPEs: r.CPEs}
 	}
 	return a
 }
 
-// Affected reports whether version lies in one of the ranges, the first version without the vulnerability if the
-// NVD names one (versionEndExcluding), and false for ok if some range could not be compared with the version.
-func Affected(ranges []Range, version string) (hit bool, fixed string, ok bool) {
-	ok = true
+// Match is the outcome of comparing an item with the entries of one CVE.
+type Match struct {
+	Hit      bool   // the version is affected
+	Possible bool   // the version is affected if a condition holds that cannot be checked (hardware model, other product)
+	Fixed    string // the first version without the vulnerability, if the NVD names one (versionEndExcluding)
+	OK       bool   // false: some entry could not be compared with the version
+}
+
+// Affected compares the resolved version (and model) of an item with the entries of one CVE.
+func Affected(ranges []Range, r Resolution) Match {
+	m := Match{OK: true}
 	for _, rg := range ranges {
-		in, comparable := inRange(rg, version)
+		in, comparable := inRange(rg, r)
 		if !comparable {
-			ok = false
+			m.OK = false
 			continue
 		}
 		if !in {
 			continue
 		}
-		if !hit || (rg.EndExcl != "" && (fixed == "" || less(rg.EndExcl, fixed))) {
-			fixed = unescape(rg.EndExcl)
+		cond := condition(rg, r.Model)
+		if cond == condNo {
+			continue
 		}
-		hit = true
+		fixed := unescape(rg.EndExcl)
+		if cond == condYes {
+			if !m.Hit || (fixed != "" && (m.Fixed == "" || less(fixed, m.Fixed))) {
+				m.Fixed = fixed
+			}
+			m.Hit = true
+			continue
+		}
+		if !m.Hit && !m.Possible {
+			m.Fixed = fixed
+		}
+		m.Possible = true
 	}
-	return hit, fixed, ok
+	if m.Hit {
+		m.Possible = false
+	}
+	return m
+}
+
+const (
+	condYes = iota
+	condNo
+	condMaybe
+)
+
+// condition checks the other parts of an AND configuration against the item's hardware model. Only an exact match
+// of the model with a listed hardware product counts as affected; an unknown model or one that cannot be mapped is
+// "possibly affected" – never silently dropped.
+func condition(rg Range, model string) int {
+	if len(rg.Hardware) == 0 && !rg.Other {
+		return condYes
+	}
+	if rg.Other || model == "" {
+		return condMaybe
+	}
+	norm := normalizeModel(model)
+	for _, hw := range rg.Hardware {
+		product := hw[strings.IndexByte(hw, ':')+1:]
+		if product == norm || strings.TrimSuffix(product, "_firmware") == norm {
+			return condYes
+		}
+	}
+	return condMaybe
+}
+
+// normalizeModel writes a model name as the NVD writes hardware products: lower case, spaces as underscores
+// ("FRITZ!Box 7490" → "fritz!box_7490").
+func normalizeModel(model string) string {
+	return strings.Join(strings.Fields(strings.ToLower(model)), "_")
 }
 
 func less(a, b string) bool {
@@ -347,15 +430,27 @@ func less(a, b string) bool {
 	return ok && c < 0
 }
 
-// inRange checks one cpeMatch entry.
-func inRange(rg Range, version string) (in, ok bool) {
+// inRange checks the version part of one cpeMatch entry.
+func inRange(rg Range, r Resolution) (in, ok bool) {
+	version := r.Version
 	switch rg.Version {
 	case "-", "":
 		return false, true // no version applies (e.g. a product without versions): says nothing about this one
 	case "*":
 	default:
 		exact := unescape(rg.Version)
-		if rg.Update != "" {
+		switch rg.Update {
+		case "*":
+			// any update of this version: compare without the item's update (DSM 7.2.1-69057-5 → 7.2.1-69057)
+			base := r.Base
+			if base == "" {
+				base = version
+			}
+			c1, ok1 := Compare(base, exact)
+			c2, ok2 := Compare(version, exact)
+			return (ok1 && c1 == 0) || (ok2 && c2 == 0), ok1 || ok2
+		case "":
+		default:
 			exact += " " + unescape(rg.Update)
 		}
 		c, ok := Compare(version, exact)

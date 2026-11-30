@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestInventoryItems(t *testing.T) {
@@ -80,6 +81,7 @@ device:
 		`    - {metric: x_info, version: "{fw}", kind: toaster}`,                // kind
 		`    - {metric: x_info, version: "{fw}", cpe: "cpe:2.3:o:acme:fw:1.0"}`, // CPE with version
 		`    - {metric: x_info, version: "{fw}", where: {type: "("}}`,           // regex
+		`    - {metric: x_info, version: "{fw}", versionPattern: "("}`,          // version regex
 	} {
 		if _, err := Parse([]byte(base + bad + "\n")); err == nil || !strings.Contains(err.Error(), "inventory") {
 			t.Errorf("accepted %s (%v)", bad, err)
@@ -137,5 +139,40 @@ func TestPackageInventories(t *testing.T) {
 	}
 	if n < 15 {
 		t.Errorf("only %d inventory entries in the shipped packages", n)
+	}
+}
+
+// pfSense: only the release with its patch level is stored, not the whole sysDescr (a new host name is no firmware
+// change).
+func TestPfSenseInventory(t *testing.T) {
+	raw, err := os.ReadFile("../../../extensions/pfsense.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	man, err := Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for descr, want := range map[string]string{
+		"pfSense fw.example.org 2.4.4-RELEASE-p3 FreeBSD 11.2-RELEASE-p10 amd64": "2.4.4-RELEASE-p3",
+		"pfSense gw2.example.org 2.7.2-RELEASE FreeBSD 14.0-CURRENT amd64":       "2.7.2-RELEASE",
+		"pfSense fw.example.org 24.03-RELEASE-p1 FreeBSD 15.0-CURRENT amd64":     "24.03-RELEASE-p1",
+		"something else": "",
+	} {
+		items := InventoryItems(man.Device, []Sample{{Name: "pfsense_info", Value: 1, Labels: map[string]string{"description": descr}}})
+		got := ""
+		if len(items) == 1 {
+			got = items[0].Version
+		}
+		if got != want {
+			t.Errorf("%q: version %q, want %q", descr, got, want)
+		}
+	}
+}
+
+func TestFillRuneBoundary(t *testing.T) {
+	s := fill("{x}", map[string]string{"x": "a" + strings.Repeat("ü", 150)})
+	if len(s) > 200 || !utf8.ValidString(s) {
+		t.Errorf("%d bytes, valid %v", len(s), utf8.ValidString(s))
 	}
 }

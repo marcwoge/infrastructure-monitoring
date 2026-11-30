@@ -30,9 +30,26 @@ function Assessment({ it }: { it: InventoryItem }) {
       </span>
     );
   }
+  const pending = it.vulns.pending ?? 0;
   return (
     <span className="nowrap">
       <VulnCounts counts={it.vulns} />
+      {pending > 0 && (
+        <>
+          {" "}
+          <span className="badge badge-info" title={t("security.firmware.pendingHint")}>
+            {t("security.firmware.pendingCount", { count: pending })}
+          </span>
+        </>
+      )}
+      {it.possible > 0 && (
+        <>
+          {" "}
+          <span className="badge badge-info" title={t("security.firmware.possibleHint")}>
+            {t("security.firmware.possibleCount", { count: it.possible })}
+          </span>
+        </>
+      )}
       {it.exploited.length > 0 && (
         <>
           {" "}
@@ -49,6 +66,14 @@ function Assessment({ it }: { it: InventoryItem }) {
           </span>
         </>
       )}
+      {it.stale && (
+        <>
+          {" "}
+          <span className="badge badge-warn" title={t("security.firmware.staleHint")}>
+            {t("security.firmware.staleBadge")}
+          </span>
+        </>
+      )}
     </span>
   );
 }
@@ -57,6 +82,7 @@ function MatchingNote({ s }: { s?: FirmwareMatching }) {
   const { t } = useTranslation();
   if (!s) return null;
   if (!s.enabled) return <p className="muted small">{t("security.firmware.disabled")}</p>;
+  if (s.stale > 0) return <p className="small field-error">{t("security.firmware.stale", { count: s.stale })}</p>;
   if (s.failed > 0) return <p className="small field-error">{t("security.firmware.failed", { count: s.failed })}</p>;
   if (s.products > s.loaded) return <p className="muted small">{t("security.firmware.loading")}</p>;
   return null;
@@ -83,6 +109,7 @@ function ItemTable({ items, withHost }: { items: InventoryItem[]; withHost?: boo
               <td>
                 {itemName(it)}
                 {it.component && <div className="muted small">{it.component}</div>}
+                {!it.current && <div className="muted small" title={t("security.firmware.notCurrentHint")}>{t("security.firmware.notCurrent")}</div>}
               </td>
               <td className="small">
                 {it.model || "–"}
@@ -132,6 +159,13 @@ function VulnTable({ vulns, withDevice }: { vulns: FirmwareVuln[]; withDevice?: 
               </td>
               <td>
                 <VulnBadge severity={v.severity} />
+                {v.possible && (
+                  <div>
+                    <span className="badge badge-info" title={t("security.firmware.possibleHint")}>
+                      {t("security.firmware.possible")}
+                    </span>
+                  </div>
+                )}
               </td>
               <td className="num">{v.score ? v.score.toFixed(1) : "–"}</td>
               <td>
@@ -185,7 +219,7 @@ export function DeviceFirmwareCard() {
     (it) =>
       (!vendor || firmwareVendor(it) === vendor) &&
       (!kind || it.kind === kind) &&
-      (!affected || (it.status === "assessed" && Object.values(it.vulns).some((n) => (n ?? 0) > 0))),
+      (!affected || (it.status === "assessed" && (it.possible > 0 || Object.values(it.vulns).some((n) => (n ?? 0) > 0)))),
   );
   const notAssessed = d.items.filter((it) => it.status !== "assessed").length;
   const toggle = (s: VulnSeverity) => setSev(sev.includes(s) ? sev.filter((x) => x !== s) : [...sev, s]);

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // DefaultNVDURL is the NVD CVE API 2.0 (can be replaced by a mirror that answers the same requests).
@@ -34,6 +35,9 @@ const (
 type Product struct {
 	CPE  string `json:"cpe"`
 	CVEs []CVE  `json:"cves"`
+	// Known: the NVD returned at least one CVE for the product. A product name the NVD does not know (a wrong or
+	// outdated CPE) answers with no results, just like a product without vulnerabilities – it is not assessed.
+	Known bool `json:"known"`
 }
 
 // CVE is one vulnerability of a product with the affected versions.
@@ -49,11 +53,17 @@ type CVE struct {
 // Range is one cpeMatch entry: an exact version (Version, Update) or a range ("*" with bounds).
 type Range struct {
 	Version   string `json:"v,omitempty"` // "*" = range, "-" = not applicable
-	Update    string `json:"u,omitempty"`
+	Update    string `json:"u,omitempty"` // "" = no update ("-"), "*" = any update, else the update (e.g. p3)
 	StartIncl string `json:"si,omitempty"`
 	StartExcl string `json:"se,omitempty"`
 	EndIncl   string `json:"ei,omitempty"`
 	EndExcl   string `json:"ee,omitempty"`
+	// Hardware: the entry applies only together with one of these hardware products (vendor:product, unescaped,
+	// lower case) – an AND configuration such as "FRITZ!OS 6.80 running on a FRITZ!Box 7490".
+	Hardware []string `json:"hw,omitempty"`
+	// Other: the entry applies only together with something else that cannot be checked (another operating system
+	// or application, a negated node).
+	Other bool `json:"other,omitempty"`
 }
 
 // NVD downloads product data from the NVD CVE API. Only the product name (cpe:2.3:part:vendor:product) is sent,
@@ -116,19 +126,24 @@ func (n *NVD) Fetch(ctx context.Context, cpe string) (*Product, error) {
 		if err := n.throttle(ctx); err != nil {
 			return nil, err
 		}
-		cves, total, err := n.page(ctx, cpe, start)
+		cves, total, rows, err := n.page(ctx, cpe, start)
 		if err != nil {
 			return nil, err
 		}
 		p.CVEs = append(p.CVEs, cves...)
-		start += pageSize
+		p.Known = p.Known || total > 0
+		// the NVD may return fewer rows than asked for: continue after the rows it returned
+		start += rows
 		if start >= total {
 			return p, nil
+		}
+		if rows == 0 {
+			return nil, fmt.Errorf("NVD: empty page at %d of %d results for %s", start, total, cpe)
 		}
 	}
 }
 
-func (n *NVD) page(ctx context.Context, cpe string, start int) ([]CVE, int, error) {
+func (n *NVD) page(ctx context.Context, cpe string, start int) ([]CVE, int, int, error) {
 	q := url.Values{}
 	q.Set("virtualMatchString", cpe)
 	q.Set("resultsPerPage", strconv.Itoa(pageSize))
@@ -137,24 +152,35 @@ func (n *NVD) page(ctx context.Context, cpe string, start int) ([]CVE, int, erro
 	u := strings.TrimRight(n.URL, "?") + "?" + q.Encode() + "&noRejected"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	req.Header.Set("User-Agent", "Ironwatch")
 	if n.APIKey != "" {
 		req.Header.Set("apiKey", n.APIKey)
 	}
-	resp, err := n.HTTP.Do(req)
+	// the API key goes only to the configured host: a redirect elsewhere gets the request without it
+	client := *n.HTTP
+	client.CheckRedirect = func(r *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("too many redirects")
+		}
+		if !strings.EqualFold(r.URL.Host, via[0].URL.Host) {
+			r.Header.Del("apiKey")
+		}
+		return nil
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		var ue *url.Error
 		if errors.As(err, &ue) {
 			err = ue.Err // the URL is known, and the API key is not in it
 		}
-		return nil, 0, fmt.Errorf("NVD: %w", err)
+		return nil, 0, 0, fmt.Errorf("NVD: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-		return nil, 0, fmt.Errorf("NVD: HTTP %d", resp.StatusCode)
+		return nil, 0, 0, fmt.Errorf("NVD: HTTP %d", resp.StatusCode)
 	}
 	return ParseCVEs(io.LimitReader(resp.Body, 256<<20), cpe)
 }
@@ -172,7 +198,8 @@ type nvdDoc struct {
 			} `json:"descriptions"`
 			Metrics        map[string][]nvdMetric `json:"metrics"`
 			Configurations []struct {
-				Nodes []struct {
+				Operator string `json:"operator"`
+				Nodes    []struct {
 					Negate   bool `json:"negate"`
 					CPEMatch []struct {
 						Vulnerable bool   `json:"vulnerable"`
@@ -200,11 +227,12 @@ type nvdMetric struct {
 // metricOrder: the newest CVSS version wins.
 var metricOrder = []string{"cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"}
 
-// ParseCVEs reads one page of the NVD CVE API and keeps the cpeMatch entries of the product cpe.
-func ParseCVEs(r io.Reader, cpe string) ([]CVE, int, error) {
+// ParseCVEs reads one page of the NVD CVE API and keeps the cpeMatch entries of the product cpe. It returns the
+// CVEs, the total number of results and the number of rows on this page.
+func ParseCVEs(r io.Reader, cpe string) ([]CVE, int, int, error) {
 	var doc nvdDoc
 	if err := json.NewDecoder(r).Decode(&doc); err != nil {
-		return nil, 0, fmt.Errorf("NVD: %w", err)
+		return nil, 0, 0, fmt.Errorf("NVD: %w", err)
 	}
 	prefix := strings.ToLower(cpe) + ":"
 	out := []CVE{}
@@ -215,10 +243,7 @@ func ParseCVEs(r io.Reader, cpe string) ([]CVE, int, error) {
 		}
 		for _, d := range v.CVE.Descriptions {
 			if d.Lang == "en" {
-				c.Title = d.Value
-				if len(c.Title) > 300 {
-					c.Title = c.Title[:300] + "…"
-				}
+				c.Title = truncate(d.Value, 300)
 				break
 			}
 		}
@@ -244,11 +269,32 @@ func ParseCVEs(r io.Reader, cpe string) ([]CVE, int, error) {
 				}
 			}
 		}
-		seen := map[Range]bool{}
+		seen := map[string]bool{}
 		for _, cfg := range v.CVE.Configurations {
-			for _, node := range cfg.Nodes {
+			// AND: the product's entries apply only together with the other nodes (usually the hardware model)
+			and := strings.EqualFold(cfg.Operator, "AND") && len(cfg.Nodes) > 1
+			for i, node := range cfg.Nodes {
 				if node.Negate {
 					continue
+				}
+				var hardware []string
+				other := false
+				if and {
+					for j, sib := range cfg.Nodes {
+						if j == i {
+							continue
+						}
+						hw := 0
+						for _, m := range sib.CPEMatch {
+							if f := splitCPE(m.Criteria); len(f) >= 5 && f[2] == "h" {
+								hardware = append(hardware, strings.ToLower(unescape(f[3])+":"+unescape(f[4])))
+								hw++
+							}
+						}
+						if hw == 0 || sib.Negate {
+							other = true
+						}
+					}
 				}
 				for _, m := range node.CPEMatch {
 					if !m.Vulnerable || !strings.HasPrefix(strings.ToLower(m.Criteria), prefix) {
@@ -258,12 +304,14 @@ func ParseCVEs(r io.Reader, cpe string) ([]CVE, int, error) {
 					if len(f) < 7 {
 						continue
 					}
-					rg := Range{Version: f[5], Update: f[6], StartIncl: m.StartIncl, StartExcl: m.StartExcl, EndIncl: m.EndIncl, EndExcl: m.EndExcl}
-					if rg.Update == "*" || rg.Update == "-" {
+					rg := Range{Version: f[5], Update: f[6], StartIncl: m.StartIncl, StartExcl: m.StartExcl, EndIncl: m.EndIncl, EndExcl: m.EndExcl,
+						Hardware: hardware, Other: other}
+					if rg.Update == "-" {
 						rg.Update = ""
 					}
-					if !seen[rg] {
-						seen[rg] = true
+					key := fmt.Sprintf("%+v", rg)
+					if !seen[key] {
+						seen[key] = true
 						c.Ranges = append(c.Ranges, rg)
 					}
 				}
@@ -273,7 +321,18 @@ func ParseCVEs(r io.Reader, cpe string) ([]CVE, int, error) {
 			out = append(out, c)
 		}
 	}
-	return out, doc.TotalResults, nil
+	return out, doc.TotalResults, len(doc.Vulnerabilities), nil
+}
+
+// truncate shortens s to at most n bytes on a rune boundary, marking the cut with "…".
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + "…"
 }
 
 func severityOf(score float64) string {

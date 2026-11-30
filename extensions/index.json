@@ -263,7 +263,7 @@
       "version": "1.1.0",
       "category": "network",
       "file": "pfsense.yaml",
-      "sha256": "42a243d94e575c6ac548f1a98ee92fa95219e9f046922bf2e4c803db589d2278"
+      "sha256": "b7d8a7febdb541a78b6a8e6b56399954279ee3d53866771ae19baa5845373e21"
     },
     {
       "id": "power-room",

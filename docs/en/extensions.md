@@ -615,6 +615,7 @@ sample's label, other text is kept.
 | `component` | tells several items of an instance apart, e.g. `"BMC {manager}"` (empty = the device itself) |
 | `vendor`, `product`, `model` | vendor, firmware or software product (e.g. `FRITZ!OS`) and hardware model |
 | `version` | required, e.g. `"{firmware}"`; samples without a version are skipped |
+| `versionPattern` | optional regular expression: keep only the part it matches (its group `version` if it has one), e.g. the release out of a whole `sysDescr`; samples where it does not match are skipped |
 | `serial`, `hardware` | serial number and hardware revision |
 | `cpe` | optional NVD product without version, `cpe:2.3:<part>:<vendor>:<product>`, e.g. `cpe:2.3:o:avm:fritz\!os` |
 

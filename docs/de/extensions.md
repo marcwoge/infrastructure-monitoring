@@ -631,6 +631,7 @@ Instanz (ein Controller wie eine UniFi-Konsole meldet so seine verwalteten Gerä
 | `component` | unterscheidet mehrere Einträge einer Instanz, z. B. `"BMC {manager}"` (leer = das Gerät selbst) |
 | `vendor`, `product`, `model` | Hersteller, Firmware- oder Softwareprodukt (z. B. `FRITZ!OS`) und Hardwaremodell |
 | `version` | Pflicht, z. B. `"{firmware}"`; Samples ohne Version werden übergangen |
+| `versionPattern` | optional regulärer Ausdruck: nur der passende Teil bleibt (seine Gruppe `version`, falls vorhanden), z. B. das Release aus einem ganzen `sysDescr`; Samples ohne Treffer werden übergangen |
 | `serial`, `hardware` | Seriennummer und Hardware-Revision |
 | `cpe` | optional NVD-Produkt ohne Version, `cpe:2.3:<part>:<vendor>:<product>`, z. B. `cpe:2.3:o:avm:fritz\!os` |
 

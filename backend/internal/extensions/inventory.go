@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"ironwatch/internal/store"
 )
@@ -36,8 +37,11 @@ type Inventory struct {
 	Product   string `json:"product,omitempty"` // the firmware or software product, e.g. FRITZ!OS, DSM
 	Model     string `json:"model,omitempty"`   // the hardware model
 	Version   string `json:"version"`
-	Serial    string `json:"serial,omitempty"`
-	Hardware  string `json:"hardware,omitempty"` // hardware revision
+	// VersionPattern takes only the part of the version the regular expression matches (its group "version" if it
+	// has one), e.g. the release out of a whole sysDescr; samples where it does not match are skipped.
+	VersionPattern string `json:"versionPattern,omitempty"`
+	Serial         string `json:"serial,omitempty"`
+	Hardware       string `json:"hardware,omitempty"` // hardware revision
 	// CPE names the product in the NVD (cpe:2.3:<part>:<vendor>:<product>, without version); a template too.
 	CPE string `json:"cpe,omitempty"`
 }
@@ -74,6 +78,11 @@ func validateInventory(d *Device, fail func(string, ...any)) {
 		if !inventoryKinds[in.Kind] {
 			fail("%s.kind: firmware, os, bios, bmc or software", p)
 		}
+		if in.VersionPattern != "" {
+			if _, err := regexp.Compile(in.VersionPattern); err != nil || len(in.VersionPattern) > 200 {
+				fail("%s.versionPattern: regular expression", p)
+			}
+		}
 		for k, re := range in.Where {
 			if _, err := regexp.Compile(`^(?:` + re + `)$`); err != nil || !labelNamePattern.MatchString(k) {
 				fail("%s.where.%s: label name and regular expression", p, k)
@@ -105,9 +114,25 @@ func fill(tpl string, labels map[string]string) string {
 	}, out)
 	out = strings.Join(strings.Fields(out), " ")
 	if len(out) > 200 {
-		out = out[:200]
+		n := 200
+		for n > 0 && !utf8.RuneStart(out[n]) {
+			n--
+		}
+		out = out[:n]
 	}
 	return out
+}
+
+// versionPart applies an inventory's versionPattern ("" when it does not match).
+func versionPart(re *regexp.Regexp, v string) string {
+	m := re.FindStringSubmatch(v)
+	if m == nil {
+		return ""
+	}
+	if i := re.SubexpIndex("version"); i > 0 {
+		return strings.TrimSpace(m[i])
+	}
+	return strings.TrimSpace(m[0])
 }
 
 // InventoryItems turns the samples of one poll into the instance's inventory. Samples without a version are left out
@@ -126,6 +151,10 @@ func InventoryItems(d *Device, samples []Sample) []store.InventoryItem {
 			}
 			where[k] = regexp.MustCompile(`^(?:` + re + `)$`) // checked by validateInventory
 		}
+		var versionRe *regexp.Regexp
+		if in.VersionPattern != "" {
+			versionRe = regexp.MustCompile(in.VersionPattern) // checked by validateInventory
+		}
 	samples:
 		for _, s := range samples {
 			if s.Name != in.Metric {
@@ -140,6 +169,9 @@ func InventoryItems(d *Device, samples []Sample) []store.InventoryItem {
 				Kind: in.Kind, Component: fill(in.Component, s.Labels), Vendor: fill(in.Vendor, s.Labels),
 				Product: fill(in.Product, s.Labels), Model: fill(in.Model, s.Labels), Version: fill(in.Version, s.Labels),
 				Serial: fill(in.Serial, s.Labels), Hardware: fill(in.Hardware, s.Labels), CPE: fill(in.CPE, s.Labels),
+			}
+			if versionRe != nil {
+				it.Version = versionPart(versionRe, it.Version)
 			}
 			if it.Version == "" || seen[it.Component] {
 				continue
@@ -183,10 +215,8 @@ func (m *Manager) recordInventory(ctx context.Context, man *Manifest, inst store
 	if man.Device == nil || len(man.Device.Inventory) == 0 || !res.Up {
 		return
 	}
+	// an empty inventory is stored too: components no longer reported stop alerting
 	items := InventoryItems(man.Device, res.Samples)
-	if len(items) == 0 {
-		return
-	}
 	h := sha256.New()
 	fmt.Fprint(h, man.ID, "\x00", inst.TenantSlug, "\x00", inst.Name)
 	for _, it := range items {

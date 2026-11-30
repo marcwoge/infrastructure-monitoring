@@ -21,7 +21,10 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
   HPE iLO 4/5/6) or the CPE a package names, with version-range comparison per vendor format – and shows the findings
   with KEV/EPSS priority and fixed version in the new card *Device firmware* on the *Security* page and on the device's
   detail page, with the firmware change history. What cannot be matched or compared is *not assessed*, never "no
-  vulnerabilities". Only product names are sent to the NVD (no versions, no device names); answers are cached in the
+  vulnerabilities"; NVD entries that apply only to certain hardware models are checked against the device's model
+  (unknown or unmatched model: *possibly affected*, no alert), and data older than 3 days is marked as outdated.
+  Devices with assessed firmware count in the security score (new categories for exploited and critical firmware
+  vulnerabilities). Only product names are sent to the NVD (no versions, no device names); answers are cached in the
   database and refreshed daily, rate-limited, no API key needed. New alert rule **Vulnerable device firmware**
   (actively exploited or critical with a fix). See
   [Using → Security](docs/en/using.md#security) · [Bedienung → Sicherheit](docs/de/using.md#sicherheit) and

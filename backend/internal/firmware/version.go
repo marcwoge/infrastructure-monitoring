@@ -23,7 +23,8 @@ type token struct {
 }
 
 // preRelease words make a version older than the same version without them (2.0rc1 < 2.0).
-var preRelease = map[string]int{"dev": 0, "alpha": 1, "a": 1, "beta": 2, "b": 2, "pre": 3, "rc": 4, "cr": 4}
+// Single letters (1.0a) are not among them: vendors use them for both pre-releases and patch levels.
+var preRelease = map[string]int{"dev": 0, "alpha": 1, "beta": 2, "pre": 3, "rc": 4, "cr": 4}
 
 // postRelease words make it newer (13.0-U6 > 13.0, 7.2.1-69057 Update 3 > 7.2.1-69057, 1.0p2 > 1.0).
 var postRelease = map[string]bool{"u": true, "update": true, "p": true, "patch": true, "hotfix": true, "hf": true, "sp": true,

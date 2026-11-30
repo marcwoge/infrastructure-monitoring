@@ -11,9 +11,20 @@ import (
 	"strconv"
 	"strings"
 
+	"ironwatch/internal/firmware"
 	"ironwatch/internal/store"
 	"ironwatch/internal/threatintel"
 )
+
+// firmwareStatus is the matcher's state; its counters cover all tenants, so users restricted to some tenants see only
+// whether matching is on and when it last ran.
+func (s *Server) firmwareStatus(r *http.Request) firmware.Status {
+	st := s.opt.Firmware.Status()
+	if !requestScope(r).all {
+		return firmware.Status{Enabled: st.Enabled, APIKey: st.APIKey, LastRun: st.LastRun}
+	}
+	return st
+}
 
 // Device firmware: the inventory extension packages report (manifest section device.inventory) and the
 // vulnerabilities the firmware matcher found for it in the NVD (package firmware).
@@ -62,7 +73,7 @@ func (s *Server) listFirmware(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": s.inventoryViews(list, ids), "status": s.opt.Firmware.Status(),
+	writeJSON(w, http.StatusOK, map[string]any{"items": s.inventoryViews(list, ids), "status": s.firmwareStatus(r),
 		"intel": s.opt.ThreatIntel.Status()})
 }
 
@@ -79,9 +90,8 @@ func (s *Server) firmwareVulnerabilities(w http.ResponseWriter, r *http.Request)
 	if n, err := strconv.Atoi(q.Get("limit")); err == nil && n > 0 && n <= 500 {
 		fq.Limit = n
 	}
-	if host := strings.TrimSpace(q.Get("host")); host != "" {
-		fq.Tenant, fq.Host = q.Get("tenant"), host
-	}
+	// a system by name, in one tenant or (without tenant) in all visible ones
+	fq.Tenant, fq.Host = strings.TrimSpace(q.Get("tenant")), strings.TrimSpace(q.Get("host"))
 	for _, sev := range strings.Split(q.Get("severity"), ",") {
 		if sev = strings.ToLower(strings.TrimSpace(sev)); sev != "" {
 			fq.Severities = append(fq.Severities, sev)
@@ -130,7 +140,7 @@ func (s *Server) firmwareVulnerabilities(w http.ResponseWriter, r *http.Request)
 		sort.SliceStable(out, func(i, j int) bool { return firmwarePriorityLess(out[i], out[j]) })
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"vulnerabilities": out, "total": total, "intel": s.opt.ThreatIntel.Status(),
-		"status": s.opt.Firmware.Status()})
+		"status": s.firmwareStatus(r)})
 }
 
 // firmwarePriorityLess orders like priorityLess: exploited, EPSS, severity, CVSS.
@@ -188,5 +198,5 @@ func (s *Server) hostFirmware(w http.ResponseWriter, r *http.Request) {
 		sort.SliceStable(vulns, func(i, j int) bool { return firmwarePriorityLess(vulns[i], vulns[j]) })
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": s.inventoryViews(list, map[string]int64{host.Tenant + "|" + strings.ToLower(host.Host): id}),
-		"history": history, "vulnerabilities": vulns, "status": s.opt.Firmware.Status()})
+		"history": history, "vulnerabilities": vulns, "status": s.firmwareStatus(r)})
 }

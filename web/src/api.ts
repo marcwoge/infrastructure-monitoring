@@ -115,7 +115,7 @@ export type ScoreSystem = {
   score: number;
   deductions: ScoreDeduction[];
 };
-export type ScoreCoverage = { wazuh: boolean; sca: boolean; kev: boolean; epss: boolean; eol: boolean; images: boolean; partial?: boolean; incomplete?: boolean };
+export type ScoreCoverage = { wazuh: boolean; sca: boolean; kev: boolean; epss: boolean; eol: boolean; images: boolean; firmware?: boolean; partial?: boolean; incomplete?: boolean };
 export type SecurityScore = {
   tenants: { tenant: string; score: number | null; systems: number }[];
   computedAt: string;
@@ -164,7 +164,7 @@ export type SecVuln = {
   remedy?: Remedy[];
 };
 /** Device firmware (inventory of extension packages, matched against the NVD). */
-export type FirmwareStatus = "pending" | "assessed" | "no_cpe" | "unparsed" | "unavailable" | "disabled";
+export type FirmwareStatus = "pending" | "assessed" | "no_cpe" | "unknown_product" | "unparsed" | "unavailable" | "disabled";
 export type FirmwareKind = "firmware" | "os" | "bios" | "bmc" | "software";
 export type InventoryItem = {
   id: number;
@@ -183,12 +183,18 @@ export type InventoryItem = {
   firstSeen: string;
   lastSeen: string;
   versionSince: string;
+  /** reported by the instance's last poll (false: renamed or gone, no longer alerting) */
+  current: boolean;
   status: FirmwareStatus;
   matchedCpe?: string;
   matchVersion?: string;
   incomplete: boolean;
+  /** the NVD data used is outdated (downloads failed for days) */
+  stale: boolean;
   assessedAt: string | null;
   vulns: Partial<Record<VulnSeverity, number>>;
+  /** possibly affected: the NVD entry depends on a hardware model or product that cannot be checked */
+  possible: number;
   fixable: number;
   exploited: string[];
 };
@@ -200,10 +206,11 @@ export type FirmwareVuln = {
   title?: string;
   published?: string;
   source: string;
+  possible?: boolean;
   item: InventoryItem;
   intel?: ThreatIntelInfo;
 };
-export type FirmwareMatching = { enabled: boolean; apiKey: boolean; products: number; loaded: number; failed: number; items: number; lastRun?: string; error?: string };
+export type FirmwareMatching = { enabled: boolean; apiKey: boolean; products: number; loaded: number; failed: number; stale: number; items: number; lastRun?: string; error?: string };
 export type FirmwareChange = { component: string; previous: string; version: string; changedAt: string };
 /** Container image scanning (Trivy on the agents): state of a system's helper. */
 export type ImageScanStatus = "ok" | "trivy_missing" | "docker_missing";

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"ironwatch/internal/store"
 )
@@ -38,7 +39,9 @@ func TestCompare(t *testing.T) {
 		{"2.0.1", "2.0rc1", 1, true},
 		{"2.7.2-RELEASE", "2.7.2", 0, true},
 		{"v2.72", "2.72", 0, true},
-		{"1.0x", "1.0.1", 0, false},           // a letter against a number: not decidable
+		{"1.0a", "1.0.1", 0, false}, // a letter against a number: not decidable (pre-release or patch level?)
+		{"1.0x", "1.0.1", 0, false},
+		{"2.4.4-p3", "2.4.4", 1, true},        // pfSense patch level
 		{"1.0-foo", "1.0-bar", 0, false},      // unknown words
 		{"cdi340m", "7.22_cdi382o", 0, false}, // not a version
 	} {
@@ -69,6 +72,9 @@ func TestResolve(t *testing.T) {
 		{"synology-dsm", store.InventoryItem{Kind: "os", Version: "DSM 7.2.2-72806"}, "cpe:2.3:o:synology:diskstation_manager", "7.2.2-72806", "Synology DSM"},
 		{"pfsense", store.InventoryItem{Kind: "os", Version: "pfSense fw.example.org 2.7.2-RELEASE FreeBSD 14.0-CURRENT amd64"}, "cpe:2.3:a:netgate:pfsense", "2.7.2", "pfSense CE"},
 		{"pfsense", store.InventoryItem{Kind: "os", Version: "pfSense fw.example.org 24.03-RELEASE FreeBSD 15.0-CURRENT amd64"}, "cpe:2.3:a:netgate:pfsense_plus", "24.03", "pfSense Plus"},
+		// as the package stores it (versionPattern): the patch level is kept, so a patched system is newer than 2.4.4
+		{"pfsense", store.InventoryItem{Kind: "os", Version: "2.4.4-RELEASE-p3"}, "cpe:2.3:a:netgate:pfsense", "2.4.4-p3", "pfSense CE"},
+		{"pfsense", store.InventoryItem{Kind: "os", Version: "24.03-RELEASE-p1"}, "cpe:2.3:a:netgate:pfsense_plus", "24.03-p1", "pfSense Plus"},
 		{"redfish-bmc", store.InventoryItem{Kind: "bmc", Model: "14G Monolithic", Version: "7.00.00.171"}, "cpe:2.3:o:dell:idrac9_firmware", "7.00.00.171", "Dell iDRAC9"},
 		{"redfish-bmc", store.InventoryItem{Kind: "bmc", Model: "iLO 5", Version: "iLO 5 v2.72"}, "cpe:2.3:o:hpe:integrated_lights-out_5_firmware", "2.72", "HPE iLO 5"},
 		{"truenas", store.InventoryItem{Kind: "os", Version: "TrueNAS-13.0-U6.1"}, "cpe:2.3:o:ixsystems:truenas_firmware", "13.0-U6.1", "TrueNAS CORE"},
@@ -110,11 +116,11 @@ func load(t *testing.T, file, cpe string) *Product {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	cves, _, err := ParseCVEs(f, cpe)
+	cves, total, _, err := ParseCVEs(f, cpe)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Product{CPE: cpe, CVEs: cves}
+	return &Product{CPE: cpe, CVEs: cves, Known: total > 0}
 }
 
 const idrac9 = "cpe:2.3:o:dell:idrac9_firmware"
@@ -195,7 +201,7 @@ func TestAssess(t *testing.T) {
 		t.Errorf("disabled: %s", a.Status)
 	}
 	// a range that cannot be compared marks the result incomplete
-	odd := map[string]*Product{idrac9: {CPE: idrac9, CVEs: []CVE{{ID: "CVE-1", Severity: "high", Ranges: []Range{{Version: "*", EndExcl: "x7"}}}}}}
+	odd := map[string]*Product{idrac9: {CPE: idrac9, Known: true, CVEs: []CVE{{ID: "CVE-1", Severity: "high", Ranges: []Range{{Version: "*", EndExcl: "x7"}}}}}}
 	if a := Assess(res("4.40.00.00"), odd, true); a.Status != store.FirmwareAssessed || !a.Incomplete || len(a.Vulns) != 0 {
 		t.Errorf("odd range: %+v", a)
 	}
@@ -216,9 +222,9 @@ func TestAffectedBounds(t *testing.T) {
 		// a bound that rules out the version decides even if another bound is not comparable
 		{Range{Version: "*", StartIncl: "foo", EndExcl: "1.0"}, "2.0", false},
 	} {
-		hit, _, ok := Affected([]Range{c.r}, c.v)
-		if hit != c.hit || !ok {
-			t.Errorf("%+v %q: hit %v ok %v, want %v", c.r, c.v, hit, ok, c.hit)
+		m := Affected([]Range{c.r}, Resolution{Version: c.v})
+		if m.Hit != c.hit || !m.OK {
+			t.Errorf("%+v %q: %+v, want hit %v", c.r, c.v, m, c.hit)
 		}
 	}
 }
@@ -288,7 +294,7 @@ func TestFetchPages(t *testing.T) {
 		if start != "0" {
 			id = "CVE-2026-0002"
 		}
-		_, _ = io.WriteString(w, `{"totalResults":2001,"vulnerabilities":[{"cve":{"id":"`+id+`","configurations":[{"nodes":[{"cpeMatch":[
+		_, _ = io.WriteString(w, `{"totalResults":2,"vulnerabilities":[{"cve":{"id":"`+id+`","configurations":[{"nodes":[{"cpeMatch":[
 			{"vulnerable":true,"criteria":"cpe:2.3:o:example:fw:*:*:*:*:*:*:*:*","versionEndExcluding":"2.0"}]}]}]}}]}`)
 	}))
 	defer ts.Close()
@@ -296,7 +302,8 @@ func TestFetchPages(t *testing.T) {
 	n := testNVD(ts.URL)
 	n.wait = func(context.Context, time.Duration) error { waits++; return nil }
 	p, err := n.Fetch(context.Background(), "cpe:2.3:o:example:fw")
-	if err != nil || len(p.CVEs) != 2 || strings.Join(starts, ",") != "0,2000" || waits != 2 {
+	// the NVD returned one row per page: the next page starts after it, not after the page size
+	if err != nil || len(p.CVEs) != 2 || strings.Join(starts, ",") != "0,1" || waits != 2 || !p.Known {
 		t.Fatalf("%v, %d CVEs, starts %v, waits %d", err, len(p.CVEs), starts, waits)
 	}
 	if p.CVEs[0].Severity != "pending" {
@@ -335,9 +342,9 @@ func (f *fakeStore) PurgeInventory(context.Context, time.Time) (int64, error) {
 	f.purged = true
 	return 0, nil
 }
-func (f *fakeStore) SaveFirmwareAssessment(_ context.Context, id int64, version, status, cpe, mv string, inc bool, v []store.FirmwareVuln, at time.Time) (bool, error) {
-	f.saved[id] = store.InventoryRecord{Status: status, MatchedCPE: cpe, MatchVersion: mv, Incomplete: inc}
-	f.vulns[id] = v
+func (f *fakeStore) SaveFirmwareAssessment(_ context.Context, id int64, version string, a store.FirmwareAssessment, at time.Time) (bool, error) {
+	f.saved[id] = store.InventoryRecord{Status: a.Status, MatchedCPE: a.MatchedCPE, MatchVersion: a.MatchVersion, Incomplete: a.Incomplete, Stale: a.Stale}
+	f.vulns[id] = a.Vulns
 	return true, nil
 }
 func (f *fakeStore) WantNVDProducts(_ context.Context, cpes []string, _ time.Time) error {
@@ -355,13 +362,13 @@ func (f *fakeStore) NVDProducts(context.Context, bool) ([]store.NVDProduct, erro
 	}
 	return out, nil
 }
-func (f *fakeStore) SaveNVDProduct(_ context.Context, cpe string, data []byte, fetchErr string, at time.Time) error {
+func (f *fakeStore) SaveNVDProduct(_ context.Context, cpe string, data []byte, known bool, fetchErr string, at time.Time) error {
 	p := f.products[cpe]
 	if fetchErr != "" {
 		p.Error, p.ErrorAt = fetchErr, &at
 		return nil
 	}
-	p.Data, p.FetchedAt, p.Error, p.ErrorAt = data, &at, "", nil
+	p.Data, p.FetchedAt, p.Error, p.ErrorAt, p.Seen = data, &at, "", nil, p.Seen || known
 	return nil
 }
 func (f *fakeStore) PurgeNVDProducts(context.Context, time.Time) error { return nil }
@@ -377,6 +384,12 @@ func TestMatcherRun(t *testing.T) {
 			InventoryItem: store.InventoryItem{Kind: "firmware", Vendor: "APC", Version: "UPS 09.3 (ID18)"}},
 		store.InventoryRecord{ID: 3, Tenant: "other", Host: "router", Extension: "avm-fritzbox",
 			InventoryItem: store.InventoryItem{Kind: "os", Product: "FRITZ!OS", Version: "154.06.83"}},
+		// the NVD knows no CVE for this product name: not assessed rather than "no vulnerabilities"
+		store.InventoryRecord{ID: 4, Tenant: "acme", Host: "switch", Extension: "custom",
+			InventoryItem: store.InventoryItem{Kind: "firmware", Version: "2.1.0", CPE: "cpe:2.3:o:example:no_such_firmware"}},
+		// the model the CVE names: certainly affected
+		store.InventoryRecord{ID: 5, Tenant: "other", Host: "router2", Extension: "avm-fritzbox",
+			InventoryItem: store.InventoryItem{Kind: "os", Product: "FRITZ!OS", Model: "FRITZ!Box 7490", Version: "154.06.83"}},
 	)
 	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 	m := NewMatcher(st, testNVD(ts.URL), slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -384,9 +397,9 @@ func TestMatcherRun(t *testing.T) {
 	if err := m.RunOnce(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	// iDRAC9 has two NVD products, FRITZ!OS one; the APC UPS none (no request)
-	if len(srv.requests) != 3 {
-		t.Errorf("%d NVD requests, want 3", len(srv.requests))
+	// iDRAC9 has two NVD products, FRITZ!OS one, the switch one; the APC UPS none (no request)
+	if len(srv.requests) != 4 {
+		t.Errorf("%d NVD requests, want 4", len(srv.requests))
 	}
 	if s := st.saved[1]; s.Status != store.FirmwareAssessed || len(st.vulns[1]) != 3 || !strings.Contains(s.MatchedCPE, idrac9) {
 		t.Errorf("iDRAC: %+v %v", s, st.vulns[1])
@@ -394,16 +407,24 @@ func TestMatcherRun(t *testing.T) {
 	if s := st.saved[2]; s.Status != store.FirmwareNoCPE || len(st.vulns[2]) != 0 {
 		t.Errorf("APC: %+v", s)
 	}
-	if s := st.saved[3]; s.Status != store.FirmwareAssessed || len(st.vulns[3]) != 1 || st.vulns[3][0].CVE != "CVE-2017-8087" {
-		t.Errorf("FRITZ!Box: %+v %v", s, st.vulns[3])
+	// CVE-2017-8087 affects FRITZ!OS 6.80/6.83 only on the FRITZ!Box 7490 (AND configuration): without a model it is
+	// "possibly affected" (shown, no alert), with that model certain
+	if s := st.saved[3]; s.Status != store.FirmwareAssessed || len(st.vulns[3]) != 1 || st.vulns[3][0].CVE != "CVE-2017-8087" || !st.vulns[3][0].Possible {
+		t.Errorf("FRITZ!Box without model: %+v %v", s, st.vulns[3])
 	}
-	if status := m.Status(); status.Products != 3 || status.Loaded != 3 || status.Items != 3 || !st.purged {
+	if v := st.vulns[5]; len(v) != 1 || v[0].Possible {
+		t.Errorf("FRITZ!Box 7490: %v", v)
+	}
+	if s := st.saved[4]; s.Status != store.FirmwareUnknownProduct || len(st.vulns[4]) != 0 {
+		t.Errorf("unknown product: %+v", s)
+	}
+	if status := m.Status(); status.Products != 4 || status.Loaded != 4 || status.Items != 5 || status.Stale != 0 || !st.purged {
 		t.Errorf("status %+v", status)
 	}
 
 	// an hour later: the data is fresh, nothing is downloaded again
 	now = now.Add(time.Hour)
-	if err := m.RunOnce(context.Background()); err != nil || len(srv.requests) != 3 {
+	if err := m.RunOnce(context.Background()); err != nil || len(srv.requests) != 4 {
 		t.Errorf("second run: %v, %d requests", err, len(srv.requests))
 	}
 	// a day later the NVD fails: the cached data is used, the item stays assessed
@@ -420,6 +441,18 @@ func TestMatcherRun(t *testing.T) {
 	if err := m.RunOnce(context.Background()); err != nil || len(srv.requests) != n {
 		t.Errorf("retry within the hour: %v, %d → %d requests", err, n, len(srv.requests))
 	}
+	if s := st.saved[1]; s.Stale {
+		t.Errorf("one day old data marked stale")
+	}
+	// the NVD keeps failing for days: the findings stay, marked as outdated
+	now = now.Add(3 * 24 * time.Hour)
+	if err := m.RunOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if s := st.saved[1]; s.Status != store.FirmwareAssessed || !s.Stale || m.Status().Stale != 4 {
+		t.Errorf("stale data: %+v %+v", s, m.Status())
+	}
+	n = len(srv.requests)
 
 	// switched off: no requests, every item "disabled" without findings
 	m.SetEnabled(false)
@@ -449,5 +482,88 @@ func TestMatcherNoData(t *testing.T) {
 	}
 	if status := m.Status(); status.Failed != 1 || status.Loaded != 0 {
 		t.Errorf("status %+v", status)
+	}
+}
+
+// AND configurations: the hardware model decides; an unknown or unmapped model is "possibly affected".
+func TestHardwareCondition(t *testing.T) {
+	doc := `{"totalResults":1,"vulnerabilities":[{"cve":{"id":"CVE-2026-0001","configurations":[{"operator":"AND","nodes":[
+		{"operator":"OR","cpeMatch":[{"vulnerable":true,"criteria":"cpe:2.3:o:example:fw:*:*:*:*:*:*:*:*","versionEndExcluding":"2.0"}]},
+		{"operator":"OR","cpeMatch":[{"vulnerable":false,"criteria":"cpe:2.3:h:example:switch_24:-:*:*:*:*:*:*:*"},
+			{"vulnerable":false,"criteria":"cpe:2.3:h:example:switch_48:-:*:*:*:*:*:*:*"}]}]},
+		{"operator":"AND","nodes":[
+		{"operator":"OR","cpeMatch":[{"vulnerable":true,"criteria":"cpe:2.3:o:example:fw:3.0:*:*:*:*:*:*:*"}]},
+		{"operator":"OR","cpeMatch":[{"vulnerable":false,"criteria":"cpe:2.3:a:example:addon:-:*:*:*:*:*:*:*"}]}]}]}}]}`
+	cves, _, rows, err := ParseCVEs(strings.NewReader(doc), "cpe:2.3:o:example:fw")
+	if err != nil || rows != 1 || len(cves) != 1 || len(cves[0].Ranges) != 2 {
+		t.Fatalf("%v %d %+v", err, rows, cves)
+	}
+	if r := cves[0].Ranges[0]; len(r.Hardware) != 2 || r.Hardware[0] != "example:switch_24" || r.Other {
+		t.Fatalf("hardware range: %+v", r)
+	}
+	if r := cves[0].Ranges[1]; !r.Other {
+		t.Fatalf("condition on another product: %+v", r)
+	}
+	for _, c := range []struct {
+		model, version string
+		hit, possible  bool
+	}{
+		{"Switch 24", "1.0", true, false},
+		{"", "1.0", false, true},           // model unknown
+		{"Switch 8", "1.0", false, true},   // model not among the named ones by name: possibly affected
+		{"Switch 24", "2.0", false, false}, // fixed version
+		{"Switch 24", "3.0", false, true},  // needs another product that cannot be checked
+	} {
+		m := Affected(cves[0].Ranges, Resolution{Version: c.version, Model: c.model})
+		if m.Hit != c.hit || m.Possible != c.possible {
+			t.Errorf("%q %s: %+v", c.model, c.version, m)
+		}
+	}
+}
+
+// An exact version with update "*" covers every update of that version; "-" only the version without update.
+func TestUpdateWildcard(t *testing.T) {
+	dsm := Builtin().Resolve("synology-dsm", store.InventoryItem{Kind: "os", Version: "DSM 7.2.1-69057 Update 5"})
+	if dsm.Version != "7.2.1-69057-5" || dsm.Base != "7.2.1-69057" {
+		t.Fatalf("%+v", dsm)
+	}
+	if m := Affected([]Range{{Version: "7.2.1-69057", Update: "*"}}, dsm); !m.Hit {
+		t.Errorf("update *: %+v", m)
+	}
+	if m := Affected([]Range{{Version: "7.2.1-69057"}}, dsm); m.Hit {
+		t.Errorf("no update: %+v", m)
+	}
+	if m := Affected([]Range{{Version: "7.2.1-69057-5"}}, dsm); !m.Hit {
+		t.Errorf("NVD's DSM encoding: %+v", m)
+	}
+	// an update the version cannot be compared with is reported, not guessed
+	if m := Affected([]Range{{Version: "7.2.1-69057", Update: "update_5"}}, dsm); m.OK {
+		t.Errorf("odd update compared: %+v", m)
+	}
+}
+
+// The API key is not sent along when the NVD (or a mirror) redirects to another host.
+func TestRedirectDropsKey(t *testing.T) {
+	var got []string
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get("apiKey"))
+		_, _ = io.WriteString(w, `{"totalResults":0,"vulnerabilities":[]}`)
+	}))
+	defer other.Close()
+	nvd := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/?"+r.URL.RawQuery, http.StatusFound)
+	}))
+	defer nvd.Close()
+	n := testNVD(nvd.URL)
+	n.APIKey = "secret-key"
+	p, err := n.Fetch(context.Background(), "cpe:2.3:o:example:fw")
+	if err != nil || p.Known || len(got) != 1 || got[0] != "" {
+		t.Fatalf("%v %+v, key at the other host: %q", err, p, got)
+	}
+}
+
+func TestTruncate(t *testing.T) {
+	if s := truncate(strings.Repeat("ä", 200), 301); !strings.HasSuffix(s, "…") || !utf8.ValidString(s) {
+		t.Errorf("%q", s)
 	}
 }

@@ -65,8 +65,8 @@ device:
 
   # vendor, product and firmware version for the device firmware check (Security → Device firmware)
   inventory:
-    # the version is part of sysDescr ("pfSense <host> 2.7.2-RELEASE FreeBSD …"); the matching reads it from there
-    - {metric: pfsense_info, kind: os, vendor: Netgate, product: pfSense, version: "{description}"}
+    # the version is part of sysDescr ("pfSense <host> 2.4.4-RELEASE-p3 FreeBSD 11.2-RELEASE-p10 amd64")
+    - {metric: pfsense_info, kind: os, vendor: Netgate, product: pfSense, version: "{description}", versionPattern: '\b\d+\.\d+(?:\.\d+)?-RELEASE(?:-p\d+)?'}
 
   views:
     facts:

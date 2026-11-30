@@ -198,12 +198,17 @@ KEV/EPSS und derselben Priorität wie oben, dazu die erste korrigierte Version, 
 Hersteller und Art. Ironwatch ordnet die Geräte über eine gepflegte Liste NVD-Produkten (CPE) zu (FRITZ!OS, DSM,
 TrueNAS CORE, OPNsense, pfSense CE/Plus, Proxmox, UniFi Network, Dell iDRAC 8/9/10, HPE iLO 4/5/6) oder nimmt die CPE,
 die ein Paket selbst nennt, und vergleicht die Version mit den betroffenen Versionsbereichen. Alles andere erscheint
-als **nicht bewertet** (kein NVD-Produkt bekannt, Version nicht vergleichbar, Daten noch nicht geladen) – nie als frei
-von Schwachstellen; **unvollständig** markiert Einträge, bei denen sich einzelne NVD-Einträge nicht vergleichen
-ließen. Der Abgleich über CPE ist weniger verlässlich als ein Hersteller-Advisory: Eine CVE kann nur einzelne
-Hardwaremodelle einer Firmware betreffen. Die Detailseite des Geräts zeigt Inventar, Firmware-Wechsel und Funde. Die
-Alarmregel **Verwundbare Geräte-Firmware** meldet aktiv ausgenutzte (KEV) oder kritische Schwachstellen mit
-Korrektur. Der Abgleich lässt sich unter *Einstellungen → Integrationen* abschalten (siehe [Verwaltung](administration.md)).
+als **nicht bewertet** (kein NVD-Produkt bekannt, die NVD führt für den Produktnamen überhaupt keine CVE, Version
+nicht vergleichbar, Daten noch nicht geladen) – nie als frei von Schwachstellen; **unvollständig** markiert Einträge,
+bei denen sich einzelne NVD-Einträge nicht vergleichen ließen, **veraltete Daten** Einträge, deren NVD-Daten älter als
+3 Tage sind, weil Abrufe fehlschlagen. Der Abgleich über CPE ist weniger verlässlich als ein Hersteller-Advisory. Führt
+die NVD eine Schwachstelle nur für bestimmte Hardwaremodelle (z. B. eine FRITZ!OS-Version auf einem FRITZ!Box-Modell),
+entscheidet das Modell des Geräts; ist es unbekannt oder namentlich nicht dabei, erscheint der Fund als
+**möglicherweise betroffen** – nicht gezählt, ohne Alarm. Die Detailseite des Geräts zeigt Inventar, Firmware-Wechsel
+und Funde. Die Alarmregel **Verwundbare Geräte-Firmware** meldet aktiv ausgenutzte (KEV) oder kritische
+Schwachstellen mit Korrektur, nur für Komponenten, die das Gerät bei der letzten Abfrage gemeldet hat (umbenannte oder
+entfernte Komponenten alarmieren sofort nicht mehr und werden nach 7 Tagen entfernt; das Inventar abgeschalteter
+Instanzen und Pakete sofort). Der Abgleich lässt sich unter *Einstellungen → Integrationen* abschalten (siehe [Verwaltung](administration.md)).
 
 ### Sicherheitsbewertung und Compliance
 
@@ -216,7 +221,8 @@ dem Server.
 **Berechnung.** Jedes System startet mit 100 Punkten. Jede Art von Befund zieht pro Befund feste Punkte ab, höchstens
 bis zu einer Obergrenze pro System; die Bewertung ist 100 minus alle Abzüge, mindestens 0. Die Bewertung eines
 Mandanten ist der Mittelwert seiner Systeme. Netzwerkgeräte und von Erweiterungen abgefragte Dienste werden nicht
-bewertet. Dieselben Befunde ergeben immer dieselbe Bewertung. Jede CVE eines Systems zählt einmal, in der ersten
+bewertet – außer Geräten mit bewerteter Firmware (siehe *Geräte-Firmware* oben), die nach ihren Firmware-Funden
+bewertet werden. Dieselben Befunde ergeben immer dieselbe Bewertung. Jede CVE eines Systems zählt einmal, in der ersten
 zutreffenden Kategorie: ausgenutzt (KEV), wahrscheinlich ausgenutzt (EPSS), kritisch, hoch. Eine CVE, die sowohl in
 den Paketen des Systems als auch in einem seiner Container-Images steckt, zählt bei beiden: Sie wird getrennt behoben.
 
@@ -230,6 +236,8 @@ den Paketen des Systems als auch in einem seiner Container-Images steckt, zählt
 | Andere hohe CVE | 1 | 10 |
 | Ausgenutzte CVE in einem Image eines laufenden Containers | 10 | 30 |
 | Kritische CVE in einem Image eines laufenden Containers | 2 | 10 |
+| Ausgenutzte CVE in Geräte-Firmware (nicht „möglicherweise betroffen“) | 10 | 30 |
+| Kritische CVE in Geräte-Firmware (nicht „möglicherweise betroffen“) | 2 | 10 |
 | Betriebssystem ohne Herstellersupport | 20 | 20 |
 | Software-Release ohne Herstellersupport | 5 | 15 |
 | Support endet innerhalb von 180 Tagen | 2 | 4 |

@@ -26,14 +26,20 @@ CREATE TABLE device_inventory (
     last_seen     TIMESTAMPTZ NOT NULL DEFAULT now(),
     -- when the version last changed (first_seen until it does)
     version_since TIMESTAMPTZ NOT NULL DEFAULT now(),
-    -- the last assessment: pending, assessed, no_cpe (no NVD product known), unparsed (version not comparable),
-    -- unavailable (NVD data not loaded), disabled (matching switched off)
+    -- reported by the instance's last poll that had an inventory (false: renamed or gone component, kept for a
+    -- while but no longer alerting)
+    current       BOOLEAN     NOT NULL DEFAULT true,
+    -- the last assessment: pending, assessed, no_cpe (no NVD product known), unknown_product (the NVD has no CVE for
+    -- the mapped product at all), unparsed (version not comparable), unavailable (NVD data not loaded), disabled
+    -- (matching switched off)
     status        TEXT        NOT NULL DEFAULT 'pending',
     matched_cpe   TEXT        NOT NULL DEFAULT '',
     -- the normalized version that was compared
     match_version TEXT        NOT NULL DEFAULT '',
     -- some NVD entries could not be compared with the version (the findings may be incomplete)
     incomplete    BOOLEAN     NOT NULL DEFAULT false,
+    -- the NVD data used is outdated (downloads failed for days)
+    stale         BOOLEAN     NOT NULL DEFAULT false,
     assessed_at   TIMESTAMPTZ,
     UNIQUE (tenant, host, component)
 );
@@ -63,6 +69,9 @@ CREATE TABLE device_firmware_vulns (
     published TEXT   NOT NULL DEFAULT '',
     -- where the match came from: nvd (CPE match, less reliable than a vendor advisory)
     source    TEXT   NOT NULL DEFAULT 'nvd',
+    -- affected only if a condition holds that cannot be checked (e.g. the NVD names hardware models and the device's
+    -- model is unknown or not among them by name): shown, but no alert
+    possible  BOOLEAN NOT NULL DEFAULT false,
     PRIMARY KEY (item, cve)
 );
 CREATE INDEX device_firmware_vulns_cve ON device_firmware_vulns (cve);
@@ -76,6 +85,8 @@ CREATE TABLE nvd_products (
     data       BYTEA,
     error      TEXT        NOT NULL DEFAULT '',
     error_at   TIMESTAMPTZ,
+    -- the NVD returned CVEs for the product at least once (a product never seen with results is "unknown")
+    seen       BOOLEAN     NOT NULL DEFAULT false,
     -- last time an inventory item needed the product (products nobody needs any more are removed)
     wanted_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );

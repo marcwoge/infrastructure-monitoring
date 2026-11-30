@@ -426,7 +426,8 @@ Without internet access: mirror the files internally and set their addresses in 
 the firmware inventory of extension packages with the [NVD CVE API](https://nvd.nist.gov/developers/vulnerabilities).
 Unlike the lists above the NVD offers no complete download: Ironwatch asks for each needed product by name only (e.g.
 `cpe:2.3:o:dell:idrac9_firmware`) – never for versions, device names or addresses – and compares the versions locally.
-Answers are kept in the database and refreshed daily, failed downloads retried hourly; without an API key Ironwatch
+Answers are kept in the database and refreshed daily, failed downloads retried hourly; if a product's data is older
+than 3 days the *Security* page marks its devices as having outdated data; without an API key Ironwatch
 sends at most one request every 7 seconds (the NVD allows 5 per 30 s). Optional in `.env`: `IRONWATCH_NVD_API_KEY`
 (free key from the NVD, one request per second) and `IRONWATCH_NVD_URL` (a mirror answering the same requests, default
 `https://services.nvd.nist.gov/rest/json/cves/2.0`). Without access to the NVD and no mirror the devices stay *not

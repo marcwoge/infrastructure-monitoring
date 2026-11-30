@@ -54,17 +54,18 @@ rules:
     version: {pattern: '^(?P<v>\d+\.\d+(?:\.\d+)?(?:_\d+)?)'}
     cpes: ['cpe:2.3:a:opnsense:opnsense']
 
+  # the package reads the version from sysDescr ("pfSense fw.example.org 2.4.4-RELEASE-p3 FreeBSD 11.2-RELEASE-p10
+  # amd64" → 2.4.4-RELEASE-p3); the patch level becomes 2.4.4-p3, newer than 2.4.4
   - name: pfSense CE
     vendor: Netgate
-    # sysDescr: "pfSense fw.example.org 2.7.2-RELEASE FreeBSD 14.0-CURRENT amd64"
-    match: {extension: '^pfsense$', version: '\b2\.\d+(?:\.\d+)?(?:-p\d+)?-RELEASE'}
-    version: {pattern: '\b(?P<v>2\.\d+(?:\.\d+)?(?:-p\d+)?)-RELEASE'}
+    match: {extension: '^pfsense$', version: '\b2\.\d+(?:\.\d+)?-RELEASE'}
+    version: {pattern: '\b(?P<v>2\.\d+(?:\.\d+)?)-RELEASE(?:-p(?P<p>\d+))?', formats: ['{v}-p{p}', '{v}']}
     cpes: ['cpe:2.3:a:netgate:pfsense', 'cpe:2.3:a:pfsense:pfsense']
 
   - name: pfSense Plus
     vendor: Netgate
-    match: {extension: '^pfsense$', version: '\b2\d\.\d+(?:\.\d+)?(?:-p\d+)?-RELEASE'}
-    version: {pattern: '\b(?P<v>2\d\.\d+(?:\.\d+)?(?:-p\d+)?)-RELEASE'}
+    match: {extension: '^pfsense$', version: '\b2\d\.\d+(?:\.\d+)?-RELEASE'}
+    version: {pattern: '\b(?P<v>2\d\.\d+(?:\.\d+)?)-RELEASE(?:-p(?P<p>\d+))?', formats: ['{v}-p{p}', '{v}']}
     cpes: ['cpe:2.3:a:netgate:pfsense_plus']
 
   - name: UniFi Network application

@@ -102,12 +102,14 @@ type Resolution struct {
 	Vendor  string   // vendor from the rule
 	CPEs    []string // NVD products (none = no product known)
 	Version string   // the version to compare ("" = could not be read from the reported one)
+	Base    string   // the version without an update part (DSM 7.2.1-69057 for 7.2.1-69057-5; "" = same as Version)
+	Model   string   // the hardware model (for NVD entries that apply only to some models)
 }
 
 // Resolve finds the NVD products and the comparable version of an inventory item.
 func (m *Mapping) Resolve(extension string, it store.InventoryItem) Resolution {
 	if it.CPE != "" && cpeName.MatchString(it.CPE) {
-		return Resolution{CPEs: []string{it.CPE}, Version: strings.TrimSpace(it.Version)}
+		return Resolution{CPEs: []string{it.CPE}, Version: strings.TrimSpace(it.Version), Model: it.Model}
 	}
 	fields := map[string]string{"extension": extension, "kind": it.Kind, "vendor": it.Vendor, "product": it.Product, "model": it.Model,
 		"version": it.Version, "any": strings.Join([]string{it.Vendor, it.Product, it.Model, it.Version}, " ")}
@@ -118,9 +120,12 @@ rules:
 				continue rules
 			}
 		}
-		res := Resolution{Rule: r.Name, Vendor: r.Vendor, CPEs: r.CPEs, Version: strings.TrimSpace(it.Version)}
+		res := Resolution{Rule: r.Name, Vendor: r.Vendor, CPEs: r.CPEs, Version: strings.TrimSpace(it.Version), Model: it.Model}
 		if r.pattern != nil {
 			res.Version = extract(r.pattern, r.Version.Formats, it.Version)
+			if base := extract(r.pattern, []string{"{v}"}, it.Version); base != res.Version {
+				res.Base = base
+			}
 		}
 		return res
 	}
