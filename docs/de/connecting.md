@@ -657,7 +657,9 @@ Get-Content C:\ProgramData\Ironwatch\roles\server-roles.prom
 | SNMP-Version | v2c (Community) oder v3 (Benutzer, Authentifizierung und Verschlüsselung) |
 
 Jedes Gerät bekommt eine eigene Detailseite (Datenverkehr je Schnittstelle, Antwortzeit, Schnittstellenstatus)
-und einen Alarm, wenn es nicht mehr antwortet.
+und einen Alarm, wenn es nicht mehr antwortet. Alle 30 Minuten werden außerdem seine LLDP- und CDP-Nachbartabellen
+gelesen (nur lesend, mit denselben Zugangsdaten) – für die [Topologiekarte](using.md#topologiekarte); Geräte ohne
+LLDP/CDP haben einfach keine Nachbarn.
 
 ### Syslog
 

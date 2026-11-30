@@ -5,7 +5,8 @@
 // Ironwatch server cannot reach itself. It fetches its assignments from Ironwatch,
 // polls the devices in the local network with the same engine as the server and
 // sends the results back. It also runs the network discovery configured for its
-// collector (sweep of the configured ranges, see package discovery). Connections
+// collector (sweep of the configured ranges, see package discovery) and reads the
+// neighbours (LLDP, CDP) of its SNMP devices for the topology map. Connections
 // to Ironwatch are outbound only.
 //
 // Configuration (environment):
@@ -37,6 +38,7 @@ import (
 
 	"ironwatch/internal/discovery"
 	"ironwatch/internal/extensions"
+	"ironwatch/internal/topology"
 	"ironwatch/internal/version"
 )
 
@@ -59,6 +61,8 @@ type runner struct {
 
 	// discovering: a discovery run is in progress (one at a time)
 	discovering atomic.Bool
+	// walking: neighbour walks are in progress (one batch at a time)
+	walking atomic.Bool
 }
 
 func main() {
@@ -114,6 +118,7 @@ func (r *runner) run(ctx context.Context) {
 		case <-cfgTick.C:
 			r.refresh(ctx)
 			r.discover(ctx)
+			r.walkNeighbors(ctx)
 		case <-jobTick.C:
 			r.jobs(ctx, sem)
 		case <-pollTick.C:
@@ -307,6 +312,40 @@ func (r *runner) discover(ctx context.Context) {
 				return
 			case <-time.After(reportRetries[attempt]):
 			}
+		}
+	}()
+}
+
+// walkNeighbors asks Ironwatch for the devices due for a neighbour walk (read-only SNMP walks of LLDP-MIB and
+// CISCO-CDP-MIB) and reports what it read.
+func (r *runner) walkNeighbors(ctx context.Context) {
+	if r.walking.Load() {
+		return
+	}
+	var job topology.Job
+	if err := r.call(ctx, http.MethodPost, "/agent/topology/claim", nil, &job); err != nil {
+		r.log.Debug("topology not available", "err", err) // e.g. an older Ironwatch
+		return
+	}
+	if len(job.Targets) == 0 {
+		return
+	}
+	r.walking.Store(true)
+	go func() {
+		defer r.walking.Store(false)
+		rep := topology.Report{}
+		for _, t := range job.Targets {
+			res := topology.Walk(ctx, t, nil)
+			if ctx.Err() != nil {
+				return
+			}
+			if res.Error != "" {
+				r.log.Warn("neighbour walk failed", "device", t.Name, "err", res.Error)
+			}
+			rep.Results = append(rep.Results, res)
+		}
+		if err := r.call(ctx, http.MethodPost, "/agent/topology/report", rep, nil); err != nil {
+			r.log.Warn("neighbour report not delivered", "err", err) // the devices are handed out again later
 		}
 	}()
 }
