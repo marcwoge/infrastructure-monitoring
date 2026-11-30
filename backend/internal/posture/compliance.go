@@ -20,6 +20,8 @@ type Coverage struct {
 	EPSS   bool `json:"epss"`   // EPSS scores loaded
 	EOL    bool `json:"eol"`    // endoflife.date data loaded
 	Images bool `json:"images"` // at least one system of the tenant scans its container images
+	// Network: a Greenbone connection covers the tenant (network vulnerability scans)
+	Network bool `json:"network"`
 	// Partial: a source answered only in part (e.g. the configuration audit of some agents could not be read).
 	Partial bool `json:"partial,omitempty"`
 	// Incomplete: a query hit its size limit, findings may be missing.
@@ -159,8 +161,8 @@ func EvaluateSignals(t Tenant, cov Coverage) map[string]SignalState {
 		"security_agents": state("security_agents", cov.Wazuh, count(t, CatNoAgent, CatAgentInactive)),
 		"software":        state("software", wazuh, 0),
 		"lifecycle":       state("lifecycle", wazuh && cov.EOL, count(t, CatOSEOL, CatSoftwareEOL)),
-		"vulnerabilities": state("vulnerabilities", wazuh, count(t, CatExploited, CatLikely, CatCritical, CatHigh)),
-		"exploited":       state("exploited", (wazuh || cov.Images) && (cov.KEV || cov.EPSS), count(t, CatExploited, CatLikely, CatImageExploited)),
+		"vulnerabilities": state("vulnerabilities", wazuh || cov.Network, count(t, CatExploited, CatLikely, CatCritical, CatHigh)),
+		"exploited":       state("exploited", (wazuh || cov.Images || cov.Network) && (cov.KEV || cov.EPSS), count(t, CatExploited, CatLikely, CatImageExploited)),
 		"images":          state("images", cov.Images, count(t, CatImageExploited, CatImageCritical)),
 		"config_audit":    state("config_audit", wazuh && cov.SCA && sca, count(t, CatConfig)),
 		"security_events": state("security_events", wazuh, count(t, CatEventsCritical, CatEventsHigh)),

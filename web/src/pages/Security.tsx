@@ -2,7 +2,7 @@
 // Security module (Wazuh): events, systems and vulnerabilities, filtered to the user's tenants by the API.
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, ApiError, imageSbomURL, type ContainerImage, type ImageHost, type Lifecycle, type LifecycleItem, type DebianFix, type Remedy, type SecEvent, type SecLevel, type ThreatIntelInfo, type VulnSeverity } from "../api";
+import { api, ApiError, imageSbomURL, type ContainerImage, type ImageHost, type NetworkVuln, type Lifecycle, type LifecycleItem, type DebianFix, type Remedy, type SecEvent, type SecLevel, type ThreatIntelInfo, type VulnSeverity } from "../api";
 import { Chart } from "../components/Chart";
 import { Empty, RangePicker, RANGES, Tile, useStoredState, type Range } from "../components/widgets";
 import { formatDateTime, useErrorText } from "../ui";
@@ -189,6 +189,7 @@ export function SecurityPage() {
           </p>
         </section>
         <ContainerImagesCard />
+        <NetworkScanCard />
       </>
     );
   }
@@ -344,6 +345,7 @@ export function SecurityPage() {
       {data?.lifecycle && <LifecycleCard />}
       <VulnerabilitiesCard systems={data?.agents.map((a) => a.name) ?? []} />
       <ContainerImagesCard />
+      <NetworkScanCard />
       <EventsCard range={range} systems={data?.agents.map((a) => a.name) ?? []} />
     </>
   );
@@ -1013,6 +1015,195 @@ function ContainerImagesCard() {
               </div>
             </>
           )
+        )}
+      </div>
+    </section>
+  );
+}
+
+const NETWORK_SEVERITIES: VulnSeverity[] = ["critical", "high", "medium", "low"];
+
+/** Where a network finding belongs: the system page for agent hosts, else the system's name. */
+function NetworkSystem({ v }: { v: NetworkVuln }) {
+  const { t } = useTranslation();
+  if (!v.systemKind) {
+    return <span className="muted small">{v.ambiguous ? t("security.network.ambiguous") : t("security.network.noSystem")}</span>;
+  }
+  return (
+    <>
+      {v.systemKind === "host" ? <a href={`#/hosts/${v.systemId}`}>{v.system}</a> : v.system}
+      <div className="muted small">
+        {t(`security.network.kind.${v.systemKind}`)}
+        {v.tenant ? ` · ${v.tenant}` : ""}
+      </div>
+    </>
+  );
+}
+
+/** Network vulnerability scans (Greenbone / OpenVAS): results of the last reports, matched to the monitored systems. */
+function NetworkScanCard() {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.resolvedLanguage;
+  const errorText = useErrorText();
+  const [match, setMatch] = useState<"" | "matched" | "unmatched">("");
+  const [exploited, setExploited] = useState(false);
+  const [sev, setSev] = useState<VulnSeverity[]>(["critical", "high"]);
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState<number>();
+  const fetchVulns = useCallback(
+    () =>
+      api.networkVulns({
+        severity: exploited ? undefined : sev.join(",") || undefined,
+        q: text || undefined,
+        exploited: exploited ? "1" : undefined,
+        match: match || undefined,
+      }),
+    [sev, text, exploited, match],
+  );
+  const vulns = usePoll(fetchVulns, 300_000);
+  const d = vulns.data;
+  if (!d) return null; // not loaded (or failed: other cards show the connection state)
+  if (d.connections.length === 0 && d.total === 0) return null; // no Greenbone connection
+  const toggle = (s: VulnSeverity) => setSev(sev.includes(s) ? sev.filter((x) => x !== s) : [...sev, s]);
+  const count = (m: Partial<Record<VulnSeverity, number>>) => (m.critical ?? 0) + (m.high ?? 0);
+
+  return (
+    <section className="card section" id="network">
+      <div className="card-head">
+        <h2>{t("security.network.title")}</h2>
+        <div className="filters">
+          <select value={match} onChange={(e) => setMatch(e.target.value as typeof match)} aria-label={t("security.network.match")}>
+            <option value="">{t("security.network.matchAll")}</option>
+            <option value="matched">{t("security.network.matchMatched")}</option>
+            <option value="unmatched">{t("security.network.matchUnmatched")}</option>
+          </select>
+        </div>
+      </div>
+      <p className="muted small">{t("security.network.hint")}</p>
+      {vulns.error && <div className="banner-error">{errorText(vulns.error)}</div>}
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>{t("security.network.connection")}</th>
+              <th>{t("security.network.lastImport")}</th>
+              <th className="num">{t("security.network.results")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {d.connections.map((c) => (
+              <tr key={c.id}>
+                <td className="strong">
+                  {c.name}
+                  {c.tenant && <div className="muted small">{c.tenant}</div>}
+                </td>
+                <td className="small">
+                  {c.lastSuccessAt ? formatDateTime(lang, c.lastSuccessAt) : <span className="muted">{t("security.network.never")}</span>}
+                  {c.failing && <div className="badge badge-warn">{t("security.network.failing")}</div>}
+                  {c.truncated && <div className="badge badge-warn">{t("security.network.truncated")}</div>}
+                </td>
+                <td className="num">{c.results || "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted small">{t("security.network.summary", { matched: count(d.counts.matched), unmatched: count(d.counts.unmatched) })}</p>
+      <div className="subsection">
+        <div className="card-head">
+          <h3>{t("security.network.findings")}</h3>
+          <div className="filters">
+            <label className="check small">
+              <input type="checkbox" checked={exploited} onChange={(e) => setExploited(e.target.checked)} />
+              {t("security.intel.onlyExploited")}
+            </label>
+            <div className="segmented" role="group" aria-label={t("security.col.severity")}>
+              {NETWORK_SEVERITIES.map((s) => (
+                <button key={s} type="button" disabled={exploited} className={sev.includes(s) && !exploited ? "active" : ""} aria-pressed={sev.includes(s) && !exploited} onClick={() => toggle(s)}>
+                  {t(`security.vuln.${s}`)}
+                </button>
+              ))}
+            </div>
+            <input type="search" placeholder={t("security.network.search")} defaultValue={text} onKeyDown={(e) => e.key === "Enter" && setText((e.target as HTMLInputElement).value)} onBlur={(e) => setText(e.target.value)} />
+          </div>
+        </div>
+        {d.vulnerabilities.length === 0 ? (
+          <Empty>{exploited ? t("security.intel.noneExploited") : t("security.noVulns")}</Empty>
+        ) : (
+          <>
+            <p className="muted small">{t("security.images.vulnsShown", { shown: d.vulnerabilities.length, total: d.total })}</p>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{t("security.network.finding")}</th>
+                    <th>{t("security.col.severity")}</th>
+                    <th className="num">CVSS</th>
+                    <th title={t("security.intel.exploitHint")}>{t("security.intel.col")}</th>
+                    <th className="num" title={t("security.intel.epssHint")}>
+                      EPSS
+                    </th>
+                    <th>{t("security.network.address")}</th>
+                    <th>{t("security.col.system")}</th>
+                    <th className="num" title={t("security.network.qodHint")}>
+                      QoD
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.vulnerabilities.map((v) => (
+                    <tr key={v.id}>
+                      <td className="wrap">
+                        <button type="button" className="link-btn strong" aria-expanded={open === v.id} onClick={() => setOpen(open === v.id ? undefined : v.id)}>
+                          {v.name}
+                        </button>
+                        {v.cves.length > 0 && (
+                          <div className="small">
+                            {v.cves.slice(0, 6).map((c) => (
+                              <span key={c} className={v.exploitedCves?.includes(c) ? "badge badge-down" : "muted"}>
+                                {c}{" "}
+                              </span>
+                            ))}
+                            {v.cves.length > 6 && <span className="muted">+{v.cves.length - 6}</span>}
+                          </div>
+                        )}
+                        {open === v.id && (
+                          <div className="small">
+                            {v.solution && (
+                              <p>
+                                <span className="strong">{t("security.network.solution")}</span>
+                                {v.solutionType && <span className="muted"> ({v.solutionType})</span>}: {v.solution}
+                              </p>
+                            )}
+                            <p className="muted">
+                              OID {v.oid}
+                              {v.task && ` · ${t("security.network.task")}: ${v.task}`} · {v.connectionName} · {t("security.network.firstSeen")} {formatDateTime(lang, v.firstSeen)}
+                            </p>
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <VulnBadge severity={v.severity} />
+                      </td>
+                      <td className="num">{v.score.toFixed(1)}</td>
+                      <td>
+                        <ExploitBadges intel={v.intel} />
+                      </td>
+                      <td className="num nowrap">{v.intel?.epssScored ? formatEPSS(lang, v.intel.epss) : "–"}</td>
+                      <td className="small nowrap">
+                        {v.ip} <span className="muted">{v.port}</span>
+                        {v.hostname && <div className="muted">{v.hostname}</div>}
+                      </td>
+                      <td>
+                        <NetworkSystem v={v} />
+                      </td>
+                      <td className="num">{v.qod}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </section>

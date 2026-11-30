@@ -414,6 +414,36 @@
         "docker_missing": "Docker unreachable",
         "docker_missingHint": "Docker is not installed or not running on this system; the images of the last report are shown."
       }
+    },
+    "network": {
+      "title": "Network vulnerability scans (Greenbone)",
+      "hint": "Results of the last reports of the scan tasks in your Greenbone / OpenVAS installation, matched to the monitored systems by address and host name. Ironwatch only reads the reports; the scans are scheduled in Greenbone. Results below the connection's quality of detection (QoD) threshold are not imported.",
+      "connection": "Greenbone connection",
+      "lastImport": "Last import",
+      "results": "Results",
+      "never": "not yet",
+      "failing": "last import failed",
+      "truncated": "too many results, cut short",
+      "summary": "High and critical: {{matched}} on monitored systems, {{unmatched}} on addresses without a monitored system.",
+      "findings": "Findings",
+      "match": "Systems",
+      "matchAll": "All addresses",
+      "matchMatched": "Monitored systems",
+      "matchUnmatched": "No monitored system",
+      "search": "Search name, CVE, address, system…",
+      "finding": "Finding",
+      "address": "Address",
+      "qodHint": "Quality of detection (%): how reliable Greenbone considers the result",
+      "solution": "Solution",
+      "task": "Task",
+      "firstSeen": "first seen",
+      "ambiguous": "several systems match",
+      "noSystem": "no monitored system",
+      "kind": {
+        "host": "System",
+        "device": "SNMP device",
+        "extension": "Extension instance"
+      }
     }
   },
   "components": {
@@ -806,6 +836,10 @@
         "image_vuln": {
           "name": "Vulnerable container image",
           "desc": "A running container uses an image with an actively exploited (CISA KEV) or a critical vulnerability that is fixed in a newer version (module “Container image scanning”)"
+        },
+        "network_vuln": {
+          "name": "Network vulnerability",
+          "desc": "A Greenbone scan found a high or critical vulnerability on a monitored system, or one with an actively exploited CVE (CISA KEV)"
         },
         "software_eol": {
           "name": "Out of vendor support",
@@ -1442,6 +1476,50 @@
       "lost": "no report from the collector (lost) – it runs again within a minute",
       "randomMac": "randomised MAC – identified by its address"
     },
+    "greenbone": {
+      "nav": "Greenbone",
+      "title": "Greenbone / OpenVAS",
+      "intro": "Import the results of network vulnerability scans from a Greenbone Community Edition or OpenVAS installation you run. Ironwatch connects to gvmd over GMP (TLS, usually port 9390; or the gvmd unix socket from a site collector on the Greenbone host), reads the last report of each scan task and shows the results in the security view. Scans are scheduled in Greenbone; Ironwatch does not start them. Use a Greenbone user with read-only permissions.",
+      "add": "Add connection",
+      "none": "No Greenbone connection yet.",
+      "name": "Name",
+      "reader": "Read by",
+      "readerHint": "The Ironwatch server, or the runner of a site collector that can reach gvmd",
+      "viaCore": "Ironwatch server",
+      "viaCollector": "Site collector {{collector}}",
+      "address": "gvmd address",
+      "addressHint": "host:port of gvmd's GMP listener (usually {{port}}), or the path of its unix socket (site collector on the Greenbone host only)",
+      "allTenants": "All tenants",
+      "tenantHint": "Results are matched to the systems of this tenant only. \"All tenants\" matches across tenants (administrators of all tenants see addresses without a unique system).",
+      "username": "GMP user",
+      "usernameHint": "A Greenbone user that may read tasks and reports",
+      "password": "Password",
+      "passwordKeep": "Leave empty to keep the stored password",
+      "taskFilter": "Task filter",
+      "taskFilterHint": "Optional GMP filter selecting the scan tasks, e.g. tag=ironwatch or name~prod. Empty: all scan tasks the user can see.",
+      "minQod": "Minimum QoD (%)",
+      "minQodHint": "Results with a lower quality of detection are left out (Greenbone's default: 70)",
+      "interval": "Import",
+      "everyMinutes": "every {{count}} minutes",
+      "everyHours_one": "every hour",
+      "everyHours_other": "every {{count}} hours",
+      "verifyTls": "Verify the TLS certificate of gvmd",
+      "noVerifyHint": "Without verification anyone between Ironwatch and gvmd could read the GMP password. Prefer adding the certificate of your Greenbone CA below.",
+      "ca": "CA certificate (PEM, optional)",
+      "caHint": "The certificate authority that signed gvmd's certificate, if it is not publicly trusted (e.g. the CA created by gvm-manage-certs)",
+      "enabled": "Import enabled",
+      "disabled": "disabled",
+      "noVerify": "TLS not verified",
+      "lastRun": "Last import",
+      "lastRunText": "{{time}}: {{results}} results from {{reports}} reports",
+      "running": "importing…",
+      "requested": "import requested",
+      "never": "never",
+      "truncated": "too many results, cut short",
+      "runNow": "Import now",
+      "editTitle": "Edit {{name}}",
+      "confirmDelete": "Delete the connection \"{{name}}\" and its imported findings?"
+    },
     "statusPages": {
       "title": "Status pages",
       "add": "New status page",
@@ -1626,6 +1704,7 @@
     "security_event": "{{host}}: security event “{{subject}}” (level {{value}})",
     "vuln_exploited": "{{host}}: actively exploited vulnerability {{subject}} (CISA KEV)",
     "image_vuln": "{{host}}: container image {{subject}} has {{value}} critical or actively exploited vulnerabilities",
+    "network_vuln": "{{host}}: network scan reports {{value}} high, critical or actively exploited vulnerabilities on {{subject}}",
     "software_eol": "{{host}}: vendor support for {{subject}} ends in {{value}}",
     "log_one": "{{host}}: {{count}} match for log rule “{{subject}}”",
     "log_other": "{{host}}: {{count}} matches for log rule “{{subject}}”",

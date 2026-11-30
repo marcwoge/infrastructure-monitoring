@@ -25,6 +25,7 @@ const (
 	TableExtensions = "extension_instances"
 	TableUsers      = "users"
 	TableDiscovery  = "discovery_sites"
+	TableGreenbone  = "greenbone_connections"
 )
 
 // sealedColumns lists every column holding vault ciphertexts (for the key rotation).
@@ -34,6 +35,7 @@ var sealedColumns = []struct{ table, column string }{
 	{TableDevices, "secret"},
 	{TableExtensions, "secret"},
 	{TableDiscovery, "secret"},
+	{TableGreenbone, "secret"},
 	{TableUsers, "totp_secret"},
 	{TableUsers, "totp_pending"},
 }

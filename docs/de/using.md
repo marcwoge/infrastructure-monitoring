@@ -189,10 +189,18 @@ korrigierte Version. Karte und Menüpunkt *Sicherheit* erscheinen, sobald ein Sy
 Sicherheitsmodul. Die Alarmregel **Verwundbares Container-Image** meldet laufende Container mit aktiv ausgenutzten
 oder behebbaren kritischen Schwachstellen.
 
+**Netzwerk-Schwachstellenscans:** Mit einer Greenbone-/OpenVAS-Verbindung (siehe
+[Anbinden → Netzwerk-Schwachstellenscans](connecting.md#netzwerk-schwachstellenscans-greenbone--openvas)) listet die
+Karte **Netzwerk-Schwachstellenscans** die Ergebnisse der letzten Greenbone-Berichte – Fund, Schweregrad, CVSS,
+KEV/EPSS, Adresse und Port, das zugehörige überwachte System und die Erkennungsqualität von Greenbone; ein Klick auf
+den Fund zeigt Lösung, NVT und Aufgabe. *Systeme* filtert nach Funden auf überwachten Systemen oder auf Adressen ohne
+System. Die Alarmregel **Netzwerk-Schwachstelle** meldet hohe, kritische oder aktiv ausgenutzte Funde auf überwachten
+Systemen.
+
 ### Sicherheitsbewertung und Compliance
 
 **Sicherheit → Sicherheitsbewertung** bewertet jeden Mandanten und jedes seiner Systeme von 0 bis 100 – nur aus Daten,
-die Ironwatch ohnehin hat: Schwachstellen (mit KEV und EPSS), Container-Images, Supportende, Wazuh-Konfigurations-Audits
+die Ironwatch ohnehin hat: Schwachstellen (mit KEV und EPSS, aus dem Sicherheitsmodul und Greenbone-Netzwerkscans), Container-Images, Supportende, Wazuh-Konfigurations-Audits
 (SCA, z. B. die CIS-Benchmarks, die der Wazuh-Agent standardmäßig prüft), Sicherheitsereignisse, unbestätigte
 Sicherheitsalarme und fehlende oder stumme Security-Agents. Sie sehen nur Ihre eigenen Mandanten; die API filtert auf
 dem Server.

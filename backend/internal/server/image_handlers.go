@@ -86,7 +86,7 @@ func extendDeadlines(w http.ResponseWriter) error {
 // upload deadlines.
 func (s *Server) body(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, error) {
 	if err := extendDeadlines(w); err != nil {
-		s.log.Warn("image upload: cannot extend the request deadlines", "path", r.URL.Path, "err", err)
+		s.log.Warn("upload: cannot extend the request deadlines", "path", r.URL.Path, "err", err)
 	}
 	var rd io.Reader = r.Body
 	if strings.EqualFold(r.Header.Get("Content-Encoding"), "gzip") {
