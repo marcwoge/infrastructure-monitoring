@@ -4,7 +4,9 @@
 // ironwatch-runner polls extension devices on a site collector: devices that the
 // Ironwatch server cannot reach itself. It fetches its assignments from Ironwatch,
 // polls the devices in the local network with the same engine as the server and
-// sends the results back. Connections are outbound only.
+// sends the results back. It also runs the network discovery configured for its
+// collector (sweep of the configured ranges, see package discovery). Connections
+// to Ironwatch are outbound only.
 //
 // Configuration (environment):
 //
@@ -29,9 +31,11 @@ import (
 	"os/signal"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
+	"ironwatch/internal/discovery"
 	"ironwatch/internal/extensions"
 	"ironwatch/internal/version"
 )
@@ -52,6 +56,9 @@ type runner struct {
 	instances map[int64]extensions.RemoteInstance
 	next      map[int64]time.Time
 	running   map[int64]bool
+
+	// discovering: a discovery run is in progress (one at a time)
+	discovering atomic.Bool
 }
 
 func main() {
@@ -106,6 +113,7 @@ func (r *runner) run(ctx context.Context) {
 			return
 		case <-cfgTick.C:
 			r.refresh(ctx)
+			r.discover(ctx)
 		case <-jobTick.C:
 			r.jobs(ctx, sem)
 		case <-pollTick.C:
@@ -247,6 +255,43 @@ func (r *runner) jobs(ctx context.Context, sem chan struct{}) {
 			}
 		}()
 	}
+}
+
+// discoveryTimeout ends a run that takes too long (e.g. an unreachable DNS server for every reverse lookup).
+const discoveryTimeout = 3 * time.Hour
+
+// discover asks Ironwatch for a due discovery run and starts it in the background.
+func (r *runner) discover(ctx context.Context) {
+	if r.discovering.Load() {
+		return
+	}
+	var resp struct {
+		Job *discovery.Job `json:"job"`
+	}
+	if err := r.call(ctx, http.MethodPost, "/agent/discovery/claim", nil, &resp); err != nil {
+		r.log.Debug("discovery not available", "err", err) // e.g. an older Ironwatch
+		return
+	}
+	if resp.Job == nil {
+		return
+	}
+	job := *resp.Job
+	r.discovering.Store(true)
+	go func() {
+		defer r.discovering.Store(false)
+		r.log.Info("network discovery started", "subnets", job.Subnets, "ports", len(job.Ports), "rate", job.Rate)
+		rctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
+		defer cancel()
+		sc := &discovery.Scanner{Net: &discovery.SystemNetwork{}, Log: r.log}
+		rep := sc.Run(rctx, job)
+		if ctx.Err() != nil {
+			return // shutting down
+		}
+		r.log.Info("network discovery finished", "devices", len(rep.Devices), "scanned", rep.Scanned, "err", rep.Error)
+		if err := r.call(ctx, http.MethodPost, "/agent/discovery/report", rep, nil); err != nil {
+			r.log.Warn("discovery report not delivered", "err", err)
+		}
+	}()
 }
 
 func toRemote(id int64, res extensions.Result) extensions.RemoteResult {

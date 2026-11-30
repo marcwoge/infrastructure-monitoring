@@ -25,6 +25,7 @@ Standard-Schnittstellen angebunden. Ironwatch-Code wird nicht mit ihrem Code ver
 | signintech/gopdf | v0.38.6 | MIT | PDF der Verfügbarkeitsberichte (Backend, reines Go) |
 | phpdave11/gofpdi, pkg/errors | siehe `backend/go.mod` | MIT / BSD-2-Clause | Abhängigkeiten von gopdf (Backend) |
 | golang.org/x/image | v0.48.0 | BSD-3-Clause | Go-Schriften (Go Regular/Bold) und WebP-Logos in den PDF-Berichten (Backend) |
+| IEEE MA-L (OUI) Public Listing | Stand 2026-11-30 | gemeinfrei (IEEE beansprucht kein Urheberrecht an der öffentlichen Liste und schränkt ihre Weitergabe nicht ein) | Hersteller zu MAC-Adressen in der Netzwerk-Erkennung; verkürzt auf Präfix und Organisation (ohne Anschriften) in `backend/internal/discovery/oui.tsv.gz`, erzeugt mit `backend/internal/discovery/ouigen` aus <https://standards-oui.ieee.org/oui/oui.csv> |
 | React, i18next, Vite, uPlot | siehe `web/package.json` | MIT | Frontend (uPlot: Diagramme) |
 
 Die Konfigurationsdateien unter `deploy/wazuh/config/` basieren auf

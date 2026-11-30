@@ -719,6 +719,55 @@ lokale Namen wie `fritz.box` funktionieren; läuft auf x86-64 und ARM64, z. B. R
 Befehls aktualisiert beide. Logs: `docker logs ironwatch-runner`. Das Skript enthält die SHA-256-Summe des
 Runners, den Ironwatch ausliefert, und installiert ihn nur, wenn die heruntergeladene Datei dazu passt.
 
+### Netzwerk-Erkennung
+
+Ein Standort-Collector kann sein Netz nach Zeitplan durchsuchen und die gefundenen Geräte auflisten, damit neue
+Geräte in einem Kundennetz nicht unbemerkt bleiben. Einrichten unter *Einstellungen → Netzwerk-Erkennung*: Collector
+wählen und eintragen
+
+- **Bereiche**: IPv4-Bereiche in CIDR-Schreibweise, einer je Zeile – nur private Netze (10/8, 172.16/12,
+  192.168/16, 100.64/10), je Bereich höchstens /22 (1024 Adressen), 16 Bereiche je Collector. Öffentliche Bereiche
+  werden abgelehnt.
+- **Ausgenommen**: Adressen oder Bereiche, die nie geprüft werden (z. B. empfindliche Steuerungen).
+- **TCP-Ports**: eine kurze Liste, die an jeder Adresse geprüft wird (Standard 22, 23, 80, 443, 445, 502, 3389, 3493,
+  8006, 8007, 8080, 8443, 9100; höchstens 32).
+- **Prüfungen je Sekunde** (Standard 100) und **Zeitplan** (Standard täglich; *Jetzt starten* beginnt einen Lauf
+  innerhalb einer Minute).
+- **SNMP-Lese-Zugangsdaten** (Communities für v1/v2c, Benutzer für v3), der Reihe nach an jedem gefundenen Host
+  versucht. Sie werden verschlüsselt gespeichert und nur mit dem Lauf an den Collector gegeben; kommt ein Bereich
+  hinzu, müssen sie erneut eingegeben werden.
+
+Ein Lauf, vollständig in Ironwatchs eigenem Go-Code (kein externer Scanner): ICMP-Echo an jede Adresse,
+TCP-Verbindungsversuche auf die Portliste (ein offener Port oder ein Reset zeigt einen Host), dann die ARP-Tabelle des
+Collectors – in direkt angeschlossenen Netzen findet sie auch Hosts, deren Firewall alles verwirft – und zuletzt
+Reverse-DNS und die SNMP-Systemgruppe (`sysName`, `sysDescr`, `sysObjectID`) jedes gefundenen Hosts. Ironwatch ergänzt
+den Hersteller der MAC-Adresse (IEEE-Register, mitgeliefert), schätzt Gerätetyp und passendes Erweiterungspaket (nach
+sysObjectID, Hersteller und offenen Ports) und markiert Geräte, die schon überwacht werden (als Gerät,
+Erweiterungs-Gerät, Check oder Agent mit dieser Adresse oder diesem Namen). MAC-Adressen sind nur in den eigenen
+Netzen des Collectors sichtbar; hinter einem Router erkennt Ironwatch ein Gerät an seiner Adresse.
+
+Die Liste unter *Gefundene Geräte* zeigt je Gerät erstes und letztes Auftreten, Adresse, MAC und Hersteller,
+DNS-Namen, offene Ports und SNMP-Identität, gefiltert nach Collector und Status. Aktionen: **Überwachen** öffnet das
+Formular des passenden Pakets (oder eines SNMP-Geräts) mit Name, Adresse und Collector; **Bekannt** und
+**Ignorieren** nehmen das Gerät von der Prüfliste; **Alle als bekannt markieren** erledigt das für alle neuen Geräte
+eines Collectors, etwa nach dem ersten Lauf. Auf Mandanten beschränkte Benutzer sehen nur die Geräte ihrer Mandanten
+(API); Operatoren dürfen den Status ändern, die Einrichtung nur Administratoren.
+
+Die Alarmregel **Unbekanntes Gerät im Netzwerk** (Warnung) meldet Geräte aus dem letzten Lauf, die weder überwacht
+noch als bekannt oder ignoriert markiert sind – einmal je Gerät, nicht bei jedem Lauf. Sie ist je Collector aus, bis
+*Bei unbekannten Geräten alarmieren* eingeschaltet wird; prüfen Sie vorher den ersten Lauf. Der Alarm endet, wenn das
+Gerät geprüft oder überwacht wird oder zwei Stunden lang nicht gefunden wurde.
+
+> **Durchsuchen Sie nur Netzwerke, die Sie selbst betreiben oder für die der Kunde es Ihnen erlaubt hat – am besten
+> schriftlich.** Ein Lauf schickt Verbindungsversuche an jede Adresse der Bereiche; Systeme zur Angriffserkennung
+> (IDS) und Firewalls können ihn als Portscan melden oder den Collector sperren. Informieren Sie die Betreiber des
+> Netzes vorher, lassen Sie die Adresse des Collectors im IDS zu, halten Sie die Rate in empfindlichen Netzen (z. B.
+> Industriesteuerungen) niedrig und nehmen Sie Geräte aus, die nicht angesprochen werden dürfen.
+
+Der Runner braucht Ironwatch 0.1.36 oder neuer (Installationsbefehl des Collectors erneut ausführen). ICMP nutzt
+einen Raw-Socket, den der Runner-Container standardmäßig hat; ohne ihn läuft der Suchlauf mit TCP und ARP weiter.
+Logs: `docker logs ironwatch-runner`.
+
 ## 7. Weitere Geräte und Tools
 
 Alles mit HTTP-API – Router wie die FRITZ!Box, Elasticsearch, Kibana, Speichersysteme, Anwendungen – wird über ein

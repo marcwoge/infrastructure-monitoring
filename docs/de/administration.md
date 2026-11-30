@@ -274,6 +274,7 @@ Der mitgelieferte Server lehnt anonyme Zugriffe ab. Für sofortige Zustellung au
 | Ohne Herstellersupport (Security-Modul, Threat Intelligence) | Warnung | weniger als 30 Tage bis Support-Ende oder abgelaufen |
 | Plattform-Komponente gestört | kritisch | für 2 Min. |
 | Erweiterungs-Update verfügbar | Warnung | der Katalog bietet eine neuere Version eines installierten Pakets (einmal je Version) |
+| Unbekanntes Gerät im Netzwerk | Warnung | die Netzwerk-Erkennung hat ein Gerät gefunden, das weder überwacht noch als bekannt oder ignoriert markiert ist (nur Collectoren mit eingeschaltetem Alarm, einmal je Gerät) – siehe [Netzwerk-Erkennung](connecting.md#netzwerk-erkennung) |
 | CPU ungewöhnlich hoch ([Baselines](#baselines-ungewöhnlich-für-dieses-system)) | Warnung | 2-fach üblich und +20 Prozentpunkte, für 15 Min. |
 | Arbeitsspeicher ungewöhnlich voll | Warnung | 1,5-fach üblich und +15 Prozentpunkte, für 30 Min. |
 | Festplatten ungewöhnlich ausgelastet | Warnung | 2-fach üblich und +25 Prozentpunkte, für 15 Min. |

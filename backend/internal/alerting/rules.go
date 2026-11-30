@@ -126,6 +126,9 @@ func ResolveDelay(kind string) time.Duration {
 	if kind == KindExtensionUpdate {
 		return extensionUpdateResolveDelay
 	}
+	if kind == KindUnknownDevice {
+		return unknownDeviceResolveDelay
+	}
 	return 0
 }
 
@@ -153,7 +156,7 @@ func Unit(kind string) string {
 		return UnitCount
 	case KindPlatformComponent, KindDeviceDown, KindCheckFailed, KindDatabaseDown, KindContainerDown, KindVulnExploited, KindImageVuln, KindServiceDown,
 		KindRedisPersist, KindProxyBackendDown, KindProxyServerDown, KindDiskSMART, KindDiskSectors, KindRAIDDegraded, KindRAIDRebuild,
-		KindADSysvol, KindDHCPFailover, KindHyperVReplication, KindVMHeartbeat, KindRoleQuery, KindExtensionUpdate:
+		KindADSysvol, KindDHCPFailover, KindHyperVReplication, KindVMHeartbeat, KindRoleQuery, KindExtensionUpdate, KindUnknownDevice:
 		return ""
 	}
 	return "%"
@@ -362,6 +365,9 @@ func violations(ctx context.Context, src Source, r store.Rule, hosts []store.Hos
 
 	case KindExtensionUpdate:
 		return extensionUpdateViolations(ctx, src)
+
+	case KindUnknownDevice:
+		return unknownDeviceViolations(ctx, src, hosts)
 
 	case KindPlatformComponent:
 		var out []Violation

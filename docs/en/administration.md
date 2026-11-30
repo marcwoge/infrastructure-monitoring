@@ -253,6 +253,7 @@ The bundled server rejects anonymous access. For instant delivery on iOS set `NT
 | Out of vendor support (security module, threat intelligence) | warning | less than 30 days to end of support, or ended |
 | Platform component degraded | critical | for 2 min |
 | Extension update available | warning | the catalog offers a newer version of an installed package (once per version) |
+| Unknown device in network | warning | network discovery found a device that is neither monitored nor marked as known or ignored (only collectors with the alert switched on, once per device) – see [Network discovery](connecting.md#network-discovery) |
 | Unusually high CPU ([baselines](#baselines-unusual-for-this-system)) | warning | 2 times usual and +20 percentage points, for 15 min |
 | Unusually high memory use | warning | 1.5 times usual and +15 percentage points, for 30 min |
 | Disks unusually busy | warning | 2 times usual and +25 percentage points, for 15 min |

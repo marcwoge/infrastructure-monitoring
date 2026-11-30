@@ -702,6 +702,51 @@ like `fritz.box` work; supports x86-64 and ARM64, e.g. a Raspberry Pi). Running 
 Logs: `docker logs ironwatch-runner`. The script carries the SHA-256 of the runner Ironwatch serves and installs
 it only if the downloaded file matches.
 
+### Network discovery
+
+A site collector can sweep its network on a schedule and list the devices it finds, so new devices in a customer
+network do not go unnoticed. Configure it under *Settings → Network discovery*: choose the collector and enter
+
+- **Ranges**: IPv4 ranges in CIDR notation, one per line – private networks only (10/8, 172.16/12, 192.168/16,
+  100.64/10), at most a /22 (1024 addresses) per range and 16 ranges per collector. Public ranges are refused.
+- **Excluded**: addresses or ranges that are never probed (e.g. sensitive controllers).
+- **TCP ports**: a short list probed on every address (default 22, 23, 80, 443, 445, 502, 3389, 3493, 8006, 8007,
+  8080, 8443, 9100; at most 32).
+- **Probes per second** (default 100) and the **schedule** (default daily; *Run now* starts a run within a minute).
+- **SNMP read credentials** (v1/v2c communities, v3 users), tried in order on every host found. They are stored
+  encrypted and only sent to the collector with the run; adding a range asks for them again.
+
+A run, all in Ironwatch's own Go code (no external scanner): ICMP echo to every address, TCP connection attempts on
+the port list (an open port or a reset shows a host), then the collector's ARP table – in directly attached
+networks this also finds hosts whose firewall drops everything – and finally reverse DNS and the SNMP system group
+(`sysName`, `sysDescr`, `sysObjectID`) of each host found. Ironwatch adds the vendor of the MAC address (IEEE
+registry, bundled), guesses the device type and the matching extension package (by sysObjectID, vendor and open
+ports) and marks devices that are already monitored (as a device, extension device, check or agent with that
+address or name). MAC addresses are only visible in the collector's own networks; behind a router a device is
+identified by its address.
+
+The list under *Discovered devices* shows per device the first and last time seen, address, MAC and vendor, DNS
+name, open ports and SNMP identity, filtered by collector and status. Actions: **Monitor** opens the form of the
+matching package (or of an SNMP device) with name, address and collector filled in; **Known** and **Ignore** take the
+device off the review list; **Mark all as known** does that for every new device of a collector, e.g. after the
+first run. Users restricted to tenants see only the devices of their tenants (API); operators may change the
+status, only administrators the configuration.
+
+The alert rule **Unknown device in network** (warning) fires for devices found by the last run that are neither
+monitored nor known or ignored – once per device, not on every run. It is off per collector until *Alert on unknown
+devices* is switched on; review the first run before. The alert resolves when the device is reviewed, monitored or
+not found for two hours.
+
+> **Only scan networks you operate or that the customer has permitted you to scan, preferably in writing.** A sweep
+> sends connection attempts to every address of the ranges; intrusion detection systems and firewalls may report it
+> as a port scan or block the collector. Tell the network's operators beforehand, allow the collector's address in
+> the IDS, keep the probe rate low in sensitive networks (e.g. industrial controllers) and exclude devices that
+> must not be touched.
+
+The runner needs Ironwatch 0.1.36 or later (run the collector's install command again). ICMP uses a raw socket,
+which the runner container has by default; without it the run continues with TCP and ARP. Logs:
+`docker logs ironwatch-runner`.
+
 ## 7. Other devices and tools
 
 Anything with an HTTP API – routers like the FRITZ!Box, Elasticsearch, Kibana, storage systems, applications –
