@@ -340,6 +340,15 @@ In der Liste der offenen Alarme stehen Vorfälle mit mehreren Alarmen als eine Z
 die Alarme auf. **Vorfall bestätigen** bestätigt alle seine Alarme. Abschalten oder das Zeitfenster ändern lässt sich
 unter [*Einstellungen → Benachrichtigungen*](administration.md#benachrichtigungen).
 
+### Öffentliche Meldungen für Kunden
+
+Operatoren und Administratoren schreiben zu einem offenen Vorfall eine **öffentliche Meldung** (Schaltfläche neben
+*Bestätigen*), z. B. „Wir stellen den Bestelldienst wieder her und rechnen innerhalb einer Stunde damit“. Kunden sehen
+sie im [Kundenportal](administration.md#kundenportal), Besucher auf jeder [Statusseite](administration.md#statusseiten)
+mit einem betroffenen Dienst; ohne Meldung zeigen die Statusseiten einen neutralen Standardtext. Die Meldung ist der
+einzige Text eines Vorfalls, der Ironwatch auf diesem Weg verlässt – also für die Öffentlichkeit schreiben. Änderungen
+stehen im Audit-Log.
+
 ### Folgefehler
 
 Fällt ein System aus, fallen die Systeme, die davon abhängen, meist mit aus – die Container eines Proxmox-Knotens,

@@ -14,9 +14,14 @@ const (
 	RoleAdmin    Role = "admin"
 	RoleOperator Role = "operator"
 	RoleViewer   Role = "viewer"
+	// RoleCustomer is the read-only role of customer staff: only the portal of their own tenants, which they must
+	// be restricted to (a customer without tenants sees nothing).
+	RoleCustomer Role = "customer"
 )
 
-func (r Role) Valid() bool { return r == RoleAdmin || r == RoleOperator || r == RoleViewer }
+func (r Role) Valid() bool {
+	return r == RoleAdmin || r == RoleOperator || r == RoleViewer || r == RoleCustomer
+}
 
 type User struct {
 	ID                 int64      `json:"id"`

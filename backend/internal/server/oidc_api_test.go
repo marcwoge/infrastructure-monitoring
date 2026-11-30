@@ -320,7 +320,8 @@ func TestMapOIDCRole(t *testing.T) {
 		{Group: "b", Role: "operator", Tenants: []string{"t2"}},
 		{Group: "c", Role: "viewer", Tenants: nil},
 	}
-	if r, ts, ok := mapGroups(ms, []string{"a", "b"}); !ok || r != "operator" || len(ts) != 2 {
+	// only the tenants of the winning role: viewer on t1 does not make an operator of t1
+	if r, ts, ok := mapGroups(ms, []string{"a", "b"}); !ok || r != "operator" || len(ts) != 1 || ts[0] != "t2" {
 		t.Fatal(r, ts, ok)
 	}
 	if r, ts, ok := mapGroups(ms, []string{"a", "c"}); !ok || r != "viewer" || ts != nil {

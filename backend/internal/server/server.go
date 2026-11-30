@@ -153,6 +153,16 @@ type Server struct {
 	postureRun   chan struct{} // closed when the running computation ends (nil = none running)
 	// postureCompute replaces computePosture (tests only)
 	postureCompute func(context.Context) (*postureData, error)
+	// statusPages caches the rendered public status pages; publicLimit limits requests to them per client
+	statusPages statusCache
+	publicLimit *rateLimiter
+	// routes lists the registered routes with their access level (route tests)
+	routes []routeInfo
+}
+
+type routeInfo struct {
+	pattern string
+	access  access
 }
 
 type requestKey struct {
@@ -167,14 +177,15 @@ type cachedTenant struct {
 
 func New(o Options) *Server {
 	return &Server{
-		opt:        o,
-		log:        o.Log,
-		started:    time.Now(),
-		throttle:   auth.NewThrottle(10, 15*time.Minute),
-		accounts:   auth.NewThrottle(accountLoginLimit, 15*time.Minute),
-		peers:      auth.NewThrottle(peerLoginLimit, 15*time.Minute),
-		requests:   map[requestKey]uint64{},
-		tokenCache: map[string]cachedTenant{},
+		opt:         o,
+		log:         o.Log,
+		started:     time.Now(),
+		throttle:    auth.NewThrottle(10, 15*time.Minute),
+		accounts:    auth.NewThrottle(accountLoginLimit, 15*time.Minute),
+		peers:       auth.NewThrottle(peerLoginLimit, 15*time.Minute),
+		requests:    map[requestKey]uint64{},
+		tokenCache:  map[string]cachedTenant{},
+		publicLimit: newRateLimiter(publicRateLimit, time.Minute),
 	}
 }
 
@@ -185,6 +196,7 @@ const (
 	public access = iota
 	internal
 	anyUser // any logged-in user, even with a pending password change
+	portal  // customers (customer portal) and all staff roles
 	viewer
 	operator
 	admin
@@ -192,7 +204,11 @@ const (
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	r := func(pattern string, a access, h http.HandlerFunc) { s.handle(mux, pattern, a, h) }
+	s.routes = nil
+	r := func(pattern string, a access, h http.HandlerFunc) {
+		s.routes = append(s.routes, routeInfo{pattern, a})
+		s.handle(mux, pattern, a, h)
+	}
 
 	r("GET /healthz", public, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -241,8 +257,11 @@ func (s *Server) Handler() http.Handler {
 	r("GET /api/v1/hosts/{id}/images", viewer, s.hostImages)
 	r("GET /api/v1/overview", viewer, s.overview)
 	r("GET /api/v1/checks/status", viewer, s.checksStatus)
-	r("GET /api/v1/reports/availability", viewer, s.availabilityReport)
-	r("GET /api/v1/reports/availability/pdf", viewer, s.availabilityReportPDF)
+	// availability reports are made for customers: also in the customer portal (tenant restriction applies)
+	r("GET /api/v1/reports/availability", portal, s.availabilityReport)
+	r("GET /api/v1/reports/availability/pdf", portal, s.availabilityReportPDF)
+	// customer portal: read-only view of the user's tenants, built only from what customers may see
+	r("GET /api/v1/portal/overview", portal, s.portalOverview)
 	r("GET /api/v1/logs/search", viewer, s.searchLogs)
 	r("GET /api/v1/logs/facets", viewer, s.logFacets)
 	r("GET /api/v1/logs/context", viewer, s.logContext)
@@ -302,9 +321,19 @@ func (s *Server) Handler() http.Handler {
 	r("DELETE /api/v1/extension-instances/{id}", admin, s.deleteExtensionInstance)
 	r("POST /api/v1/extension-instances/test", admin, s.testExtensionInstance)
 
+	r("GET /api/v1/discovery/sites", admin, s.listDiscoverySites)
+	r("POST /api/v1/discovery/sites", admin, s.saveDiscoverySite)
+	r("PUT /api/v1/discovery/sites/{id}", admin, s.saveDiscoverySite)
+	r("DELETE /api/v1/discovery/sites/{id}", admin, s.deleteDiscoverySite)
+	r("POST /api/v1/discovery/sites/{id}/run", admin, s.runDiscoverySite)
+	r("POST /api/v1/discovery/sites/{id}/acknowledge", admin, s.acknowledgeDiscoverySite)
+	r("GET /api/v1/discovery/devices", viewer, s.listDiscovered)
+	r("PUT /api/v1/discovery/devices/{id}", operator, s.setDiscoveredStatus)
+
 	r("GET /api/v1/alerts", viewer, s.listAlerts)
 	r("POST /api/v1/alerts/{id}/ack", operator, s.ackAlert)
 	r("POST /api/v1/incidents/{id}/ack", operator, s.ackIncident)
+	r("PUT /api/v1/incidents/{id}/public-message", operator, s.setIncidentPublicMessage)
 	r("GET /api/v1/maintenance", viewer, s.listMaintenance)
 	r("POST /api/v1/maintenance", operator, s.createMaintenance)
 	r("GET /api/v1/services", viewer, s.listServices)
@@ -358,6 +387,19 @@ func (s *Server) Handler() http.Handler {
 	r("POST /api/v1/agent-tokens", admin, s.createAgentToken)
 	r("DELETE /api/v1/agent-tokens/{id}", admin, s.revokeAgentToken)
 
+	r("GET /api/v1/status-pages", admin, s.listStatusPages)
+	r("GET /api/v1/status-pages/objects", admin, s.statusPageObjects)
+	r("POST /api/v1/status-pages", admin, s.createStatusPage)
+	r("PUT /api/v1/status-pages/{id}", admin, s.updateStatusPage)
+	r("DELETE /api/v1/status-pages/{id}", admin, s.deleteStatusPage)
+	r("POST /api/v1/status-pages/{id}/rotate-slug", admin, s.rotateStatusPageSlug)
+	r("GET /api/v1/status-pages/{id}/preview", admin, s.previewStatusPage)
+	r("PUT /api/v1/status-pages/{id}/logo", admin, s.putStatusPageLogo)
+	r("DELETE /api/v1/status-pages/{id}/logo", admin, s.deleteStatusPageLogo)
+	// public status pages: no login, only enabled pages, rate-limited and cached (statuspages_handlers.go)
+	r("GET /api/v1/public/status/{slug}", public, s.publicStatusPage)
+	r("GET /api/v1/public/status/{slug}/logo", public, s.publicStatusLogo)
+
 	r("GET /api/v1/settings/branding", admin, s.getBrandingSettings)
 	r("PUT /api/v1/settings/branding", admin, s.putBrandingSettings)
 	r("PUT /api/v1/settings/branding/{asset}", admin, s.putBrandingAsset)
@@ -385,6 +427,9 @@ func (s *Server) Handler() http.Handler {
 		r("POST /agent/extensions/results", public, s.collectorResults)
 		r("GET /agent/extensions/jobs", public, s.collectorJobs)
 		r("POST /agent/extensions/jobs/{job}", public, s.collectorJobResult)
+		// network discovery on site collectors (token and agent key checked in the handlers)
+		r("POST /agent/discovery/claim", public, s.collectorDiscoveryClaim)
+		r("POST /agent/discovery/report", public, s.collectorDiscoveryReport)
 		r("GET /install/runner/{arch}", public, s.runnerBinary)
 		// installers: Wazuh agent group of the token's tenant (token checked in the handler)
 		r("GET /agent/wazuh", public, s.agentWazuh)
@@ -414,8 +459,11 @@ func sessionHash(r *http.Request) []byte {
 }
 
 func roleAllows(role store.Role, a access) bool {
-	rank := map[store.Role]int{store.RoleViewer: 1, store.RoleOperator: 2, store.RoleAdmin: 3}
-	need := map[access]int{anyUser: 0, viewer: 1, operator: 2, admin: 3}[a]
+	rank := map[store.Role]int{store.RoleCustomer: 1, store.RoleViewer: 2, store.RoleOperator: 3, store.RoleAdmin: 4}
+	need, ok := map[access]int{anyUser: 0, portal: 1, viewer: 2, operator: 3, admin: 4}[a]
+	if !ok {
+		return false // unknown access level: closed
+	}
 	return rank[role] >= need
 }
 

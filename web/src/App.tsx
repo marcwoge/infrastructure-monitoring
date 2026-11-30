@@ -25,6 +25,7 @@ const Settings = lazyPage(() => import("./pages/Settings"), "Settings");
 const SecurityPage = lazyPage(() => import("./pages/Security"), "SecurityPage");
 const SecurityScorePage = lazyPage(() => import("./pages/SecurityScore"), "SecurityScorePage");
 const ReportsPage = lazyPage(() => import("./pages/Reports"), "ReportsPage");
+const PortalPage = lazyPage(() => import("./pages/Portal"), "PortalPage");
 
 export default function App() {
   const { t } = useTranslation();
@@ -73,8 +74,13 @@ function Shell({ user, setUser }: { user: User; setUser: (u: User | null) => voi
   const ownMatch = /^\/dashboards\/u\/(\d+)(\/edit)?$/.exec(path);
   const hostMatch = /^\/hosts\/(\d+)(?:\/(logs|web))?$/.exec(path);
 
+  const customer = user.role === "customer";
   let page;
-  if (route.startsWith("/settings") && user.role === "admin") page = <Settings route={route} />;
+  // customers: the portal, their reports and their account; the server enforces the same for the API
+  if (customer && path === "/reports") page = <ReportsPage linkHosts={false} />;
+  else if (customer && route !== "/account") page = <PortalPage />;
+  else if (path === "/portal") page = <PortalPage />;
+  else if (route.startsWith("/settings") && user.role === "admin") page = <Settings route={route} />;
   else if (hostMatch) page = <HostDetailPage key={hostMatch[1]} id={Number(hostMatch[1])} tab={hostMatch[2] ?? "overview"} isAdmin={user.role === "admin"} canIgnore={user.role === "admin" || user.role === "operator"} />;
   // keyed by the route: following another log link starts a fresh search
   else if (path === "/logs") page = <LogsPage key={route} params={params} canCreateRule={user.role === "admin"} />;

@@ -244,6 +244,10 @@ func (s *Server) validMappings(w http.ResponseWriter, r *http.Request, ms []grou
 		if m.Role == store.RoleAdmin {
 			m.Tenants = nil
 		}
+		if m.Role == store.RoleCustomer && len(m.Tenants) == 0 {
+			fieldError(w, "mappings", "customer mappings need at least one tenant")
+			return false
+		}
 		for _, t := range m.Tenants {
 			if !known[t] {
 				fieldError(w, "mappings", "unknown tenant: "+t)
@@ -579,39 +583,43 @@ func claimStrings(v any) []string {
 	return nil
 }
 
-var roleRank = map[store.Role]int{store.RoleViewer: 1, store.RoleOperator: 2, store.RoleAdmin: 3}
+var roleRank = map[store.Role]int{store.RoleCustomer: 1, store.RoleViewer: 2, store.RoleOperator: 3, store.RoleAdmin: 4}
 
-// mapGroups picks the highest role of all matching mappings. Tenants: all
-// tenants if a matching mapping grants all, otherwise the union.
+// mapGroups picks the highest role of all matching mappings. Tenants come only from the mappings with that role: all
+// tenants if one of them grants all, otherwise their union. Tenants of mappings with a lower role are not carried over
+// to the higher one (a viewer mapping for tenant A and an operator mapping for B make an operator of B, not of A; a
+// customer mapping never widens a staff role).
 func mapGroups(mappings []groupMapping, groups []string) (store.Role, []string, bool) {
 	var role store.Role
-	var tenants []string
-	all, matched := false, false
+	var hits []groupMapping
 	for _, m := range mappings {
 		if m.Group != oidcAnyGroup && !slices.ContainsFunc(groups, func(g string) bool { return groupMatches(m.Group, g) }) {
 			continue
 		}
-		matched = true
+		hits = append(hits, m)
 		if roleRank[m.Role] > roleRank[role] {
 			role = m.Role
 		}
-		if m.Tenants == nil {
-			all = true
+	}
+	if len(hits) == 0 {
+		return "", nil, false
+	}
+	if role == store.RoleAdmin {
+		return role, nil, true
+	}
+	tenants := []string{}
+	for _, m := range hits {
+		if m.Role != role {
+			continue
+		}
+		if m.Tenants == nil && role != store.RoleCustomer {
+			return role, nil, true
 		}
 		for _, t := range m.Tenants {
 			if !slices.Contains(tenants, t) {
 				tenants = append(tenants, t)
 			}
 		}
-	}
-	if !matched {
-		return "", nil, false
-	}
-	if all || role == store.RoleAdmin {
-		return role, nil, true
-	}
-	if tenants == nil {
-		tenants = []string{}
 	}
 	return role, tenants, true
 }

@@ -11,9 +11,11 @@ const ExtensionsSettings = lazyPage(() => import("./settings/Extensions"), "Exte
 const IntegrationsSettings = lazyPage(() => import("./settings/Integrations"), "IntegrationsSettings");
 const LDAPSettings = lazyPage(() => import("./settings/LDAP"), "LDAPSettings");
 const LogProcessingSettings = lazyPage(() => import("./settings/LogProcessing"), "LogProcessingSettings");
+const NetworkDiscoverySettings = lazyPage(() => import("./settings/NetworkDiscovery"), "NetworkDiscoverySettings");
 const NotificationsSettings = lazyPage(() => import("./settings/Notifications"), "NotificationsSettings");
 const ReportsSettings = lazyPage(() => import("./settings/Reports"), "ReportsSettings");
 const RulesSettings = lazyPage(() => import("./settings/Rules"), "RulesSettings");
+const StatusPagesSettings = lazyPage(() => import("./settings/StatusPages"), "StatusPagesSettings");
 const SSOSettings = lazyPage(() => import("./settings/SSO"), "SSOSettings");
 const TenantsSettings = lazyPage(() => import("./settings/Tenants"), "TenantsSettings");
 const UsersSettings = lazyPage(() => import("./settings/Users"), "UsersSettings");
@@ -27,9 +29,11 @@ const SECTIONS = [
   { path: "/settings/agents", key: "agents", Page: AgentsSettings },
   { path: "/settings/devices", key: "devices", Page: DevicesSettings },
   { path: "/settings/extensions", key: "extensions", Page: ExtensionsSettings },
+  { path: "/settings/discovery", key: "netDiscovery", Page: NetworkDiscoverySettings },
   { path: "/settings/notifications", key: "notifications", Page: NotificationsSettings },
   { path: "/settings/rules", key: "rules", Page: RulesSettings },
   { path: "/settings/reports", key: "reports", Page: ReportsSettings },
+  { path: "/settings/status-pages", key: "statusPages", Page: StatusPagesSettings },
   { path: "/settings/log-processing", key: "logProcessing", Page: LogProcessingSettings },
   { path: "/settings/watchdog", key: "watchdog", Page: WatchdogSettingsPage },
   { path: "/settings/branding", key: "branding", Page: BrandingSettingsPage },

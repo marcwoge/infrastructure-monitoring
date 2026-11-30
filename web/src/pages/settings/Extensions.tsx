@@ -22,9 +22,29 @@ import {
   type Tenant,
 } from "../../api";
 import { reloadExtensionViews } from "../../extViews";
+import { splitRoute } from "../../router";
 import { ErrorBanner, Field, formatDateTime, useAction } from "../../ui";
 
 const DOCS_URL = "https://github.com/marcwoge/infrastructure-monitoring/blob/main/docs/";
+
+/** Pre-filled values of a new instance, e.g. from network discovery ("Monitor"). */
+export type InstanceDraft = { name: string; tenant: string; collector: string; settings: Record<string, string> };
+
+/**
+ * Values for a new instance from the URL (#/settings/extensions?add=<package>&name=…&tenant=…&collector=…&address=…&url=…),
+ * as network discovery links them.
+ */
+function draftFromUrl(): { ext: string; draft: InstanceDraft } | undefined {
+  const { params } = splitRoute(window.location.hash.replace(/^#/, ""));
+  const ext = params.get("add");
+  if (!ext) return undefined;
+  const settings: Record<string, string> = {};
+  for (const k of ["address", "url"]) {
+    const v = params.get(k);
+    if (v) settings[k] = v;
+  }
+  return { ext, draft: { name: params.get("name") ?? "", tenant: params.get("tenant") ?? "", collector: params.get("collector") ?? "", settings } };
+}
 
 export function ExtensionIcon({ svg, size = 32 }: { svg?: string; size?: number }) {
   if (!svg) return <span className="ext-icon ext-icon-empty" style={{ width: size, height: size }} aria-hidden="true" />;
@@ -49,7 +69,10 @@ export function ExtensionsSettings() {
   const [problems, setProblems] = useState<string[]>();
   // package shown for review (hosts, TLS) before it is installed
   const [review, setReview] = useState<{ preview: ExtPreview; confirm: () => Promise<unknown> }>();
-  const [edit, setEdit] = useState<{ ext: Extension; inst?: ExtInstance }>();
+  const [edit, setEdit] = useState<{ ext: Extension; inst?: ExtInstance; draft?: InstanceDraft }>();
+  // package to monitor a discovered device with that is not installed yet
+  const [missing, setMissing] = useState<string>();
+  const fromUrl = useRef(draftFromUrl());
   const list = useAction();
   const fileRef = useRef<HTMLInputElement>(null);
   // review and errors appear at the top of the page; the catalog button that opened them may be far below
@@ -66,6 +89,13 @@ export function ExtensionsSettings() {
       setSettings(e.settings);
       setInstances(i.instances);
       setTenants(tn.tenants);
+      const d = fromUrl.current;
+      if (d) {
+        fromUrl.current = undefined;
+        const ext = e.extensions.find((x) => x.id === d.ext);
+        if (ext) setEdit({ ext, draft: d.draft });
+        else setMissing(d.ext);
+      }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -154,6 +184,11 @@ export function ExtensionsSettings() {
         </div>
         <p className="muted small">{t("settings.extensions.intro")}</p>
         <div ref={noticeRef} />
+        {missing && (
+          <div className="banner-warn" role="status">
+            {t("settings.extensions.installFirst", { id: missing })}
+          </div>
+        )}
         <ErrorBanner text={problems ? undefined : list.error} />
         {problems && (
           <div className="banner-error" role="alert">
@@ -197,6 +232,7 @@ export function ExtensionsSettings() {
           key={edit.inst?.id ?? "new-" + edit.ext.id}
           ext={edit.ext}
           inst={edit.inst}
+          draft={edit.draft}
           tenants={tenants}
           collectors={collectors}
           onDone={() => {
@@ -482,12 +518,14 @@ function ExtensionCard(props: {
 function InstanceForm({
   ext,
   inst,
+  draft,
   tenants,
   collectors,
   onDone,
 }: {
   ext: Extension;
   inst?: ExtInstance;
+  draft?: InstanceDraft;
   tenants: Tenant[];
   collectors: Agent[];
   onDone: () => void;
@@ -499,12 +537,14 @@ function InstanceForm({
   const [result, setResult] = useState<ExtTestResult>();
   const [form, setForm] = useState<ExtInstanceInput>(() => ({
     extensionId: ext.id,
-    tenantId: inst?.tenantId ?? tenants[0]?.id ?? 0,
-    name: inst?.name ?? "",
+    tenantId: inst?.tenantId ?? tenants.find((tn) => tn.slug === draft?.tenant)?.id ?? tenants[0]?.id ?? 0,
+    name: inst?.name ?? draft?.name ?? "",
     site: inst?.site ?? "",
-    collector: inst?.collector ?? "",
+    collector: inst?.collector ?? draft?.collector ?? "",
     enabled: inst?.enabled ?? true,
-    settings: Object.fromEntries(ext.settings.map((s) => [s.key, inst?.settings[s.key] ?? (s.type === "password" ? "" : (s.default ?? ""))])),
+    settings: Object.fromEntries(
+      ext.settings.map((s) => [s.key, inst?.settings[s.key] ?? draft?.settings[s.key] ?? (s.type === "password" ? "" : (s.default ?? ""))]),
+    ),
   }));
   const tenantSlug = tenants.find((tn) => tn.id === form.tenantId)?.slug;
   const siteCollectors = collectors.filter((c) => c.tenant === tenantSlug);

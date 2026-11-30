@@ -7,7 +7,7 @@ import { api, type OIDCInput, type OIDCMapping, type OIDCTest, type Role, type T
 import { ErrorBanner, Field, useAction } from "../../ui";
 import { TenantPicker } from "./Users";
 
-const ROLES: Role[] = ["viewer", "operator", "admin"];
+const ROLES: Role[] = ["customer", "viewer", "operator", "admin"];
 const callbackUrl = () => `${publicURL()}/api/v1/auth/oidc/callback`;
 
 export function SSOSettings() {
@@ -184,7 +184,7 @@ export function GroupMappings(props: { tenants: Tenant[]; value: OIDCMapping[]; 
                     {m.role === "admin" ? (
                       <span className="muted small">{t("settings.users.allTenantsAdmin")}</span>
                     ) : (
-                      <TenantPicker tenants={tenants} value={m.tenants} onChange={(v) => setMapping(i, { tenants: v })} />
+                      <TenantPicker tenants={tenants} value={m.tenants} noAll={m.role === "customer"} onChange={(v) => setMapping(i, { tenants: v })} />
                     )}
                   </td>
                   <td className="actions">

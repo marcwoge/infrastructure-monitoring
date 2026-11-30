@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api, type MFAPolicy, type Role, type Tenant, type User } from "../../api";
 import { ErrorBanner, Field, formatDateTime, SecretCallout, useAction } from "../../ui";
 
-const ROLES: Role[] = ["admin", "operator", "viewer"];
+const ROLES: Role[] = ["admin", "operator", "viewer", "customer"];
 
 export function UsersSettings() {
   const { t, i18n } = useTranslation();
@@ -101,7 +101,12 @@ export function UsersSettings() {
                       {u.role === "admin" ? (
                         <span className="muted small">{t("settings.users.allTenantsAdmin")}</span>
                       ) : (
-                        <TenantPicker tenants={tenants} value={u.tenants} onChange={(v) => void act(() => api.updateUser(u.id, { tenants: v }))} />
+                        <TenantPicker
+                          tenants={tenants}
+                          value={u.tenants}
+                          noAll={u.role === "customer"}
+                          onChange={(v) => void act(() => api.updateUser(u.id, { tenants: v }))}
+                        />
                       )}
                     </td>
                     <td>
@@ -196,7 +201,15 @@ export function UsersSettings() {
             <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
           </Field>
           <Field label={t("settings.users.role")}>
-            <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
+            <select
+              value={role}
+              onChange={(e) => {
+                const r = e.target.value as Role;
+                setRole(r);
+                // customers always see only selected tenants
+                if (r === "customer" && access === null) setAccess([]);
+              }}
+            >
               {ROLES.map((r) => (
                 <option key={r} value={r}>
                   {t(`roles.${r}`)}
@@ -205,8 +218,12 @@ export function UsersSettings() {
             </select>
           </Field>
           {role !== "admin" && (
-            <Field label={t("settings.users.tenants")} hint={t("settings.users.tenantsHint")} error={form.field === "tenants" ? form.error : undefined}>
-              <TenantPicker tenants={tenants} value={access} onChange={setAccess} />
+            <Field
+              label={t("settings.users.tenants")}
+              hint={role === "customer" ? t("settings.users.customerHint") : t("settings.users.tenantsHint")}
+              error={form.field === "tenants" ? form.error : undefined}
+            >
+              <TenantPicker tenants={tenants} value={access} onChange={setAccess} noAll={role === "customer"} />
             </Field>
           )}
           <button className="btn btn-primary" disabled={form.busy}>
@@ -269,17 +286,21 @@ function MfaPolicy({ me }: { me?: User }) {
 }
 
 /** Tenant visibility: null = all tenants and the platform, otherwise only the selected tenants. */
-export function TenantPicker({ tenants, value, onChange }: { tenants: Tenant[]; value: string[] | null; onChange: (v: string[] | null) => void }) {
+/** noAll: only a selection of tenants (customers). */
+export function TenantPicker(props: { tenants: Tenant[]; value: string[] | null; onChange: (v: string[] | null) => void; noAll?: boolean }) {
+  const { tenants, value, onChange, noAll } = props;
   const { t } = useTranslation();
   const label = value === null ? t("settings.users.allTenants") : value.length === 0 ? t("settings.users.noTenants") : value.join(", ");
   return (
     <details className="picker">
       <summary className="btn btn-small">{label}</summary>
       <div className="picker-panel">
-        <label className="check">
-          <input type="checkbox" checked={value === null} onChange={(e) => onChange(e.target.checked ? null : [])} />
-          {t("settings.users.allTenants")}
-        </label>
+        {!noAll && (
+          <label className="check">
+            <input type="checkbox" checked={value === null} onChange={(e) => onChange(e.target.checked ? null : [])} />
+            {t("settings.users.allTenants")}
+          </label>
+        )}
         {tenants.map((tn) => (
           <label key={tn.id} className="check">
             <input
