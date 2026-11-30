@@ -49,6 +49,11 @@
 		-Server
 	}
 
+	# Public status pages are served at <prefix>/status/<slug> by the web UI's index.html, whose relative asset URLs
+	# then point below /status/: map them back to the files (the prefix, if any, is removed later by uri strip_prefix).
+	@statusfiles path_regexp statusfiles ^(.*)/status/(?:[^/]+/)?((?:assets|branding)/[^/]+)$
+	rewrite @statusfiles {re.statusfiles.1}/{re.statusfiles.2}
+
 	# Metrics from agents (Prometheus remote write) -> VictoriaMetrics
 	handle /ingest/metrics {
 		route {

@@ -273,6 +273,14 @@ The list of open alerts shows incidents with several alerts as one row **Inciden
 **Acknowledge incident** acknowledges all its alerts. Switch it off or change the window under
 [*Settings → Notifications*](administration.md#notifications).
 
+### Public messages for customers
+
+Operators and administrators write a **public message** for an open incident (button next to *Acknowledge*), e.g.
+"We are restoring the order service and expect it back within the hour". Customers see it in the
+[customer portal](administration.md#customer-portal), visitors on every [status page](administration.md#status-pages)
+with an affected service; without a message the status pages show a neutral standard text. The message is the only
+text of an incident that leaves Ironwatch this way – write it for the public. Changes are in the audit log.
+
 ### Follow-on faults
 
 When a system fails, the systems that depend on it usually fail too – the containers of a Proxmox node, the VMs of

@@ -629,3 +629,54 @@ a.mitre { margin-right: 6px; font-family: var(--mono, monospace); }
 .incident-member td:nth-child(2) { padding-left: 28px; }
 
 .incident-ticket { margin-left: 0.5rem; }
+
+/* ---------- customer portal ---------- */
+.portal { display: grid; gap: 16px; }
+.portal-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.portal-tile {
+  display: grid; gap: 6px; justify-items: start; padding: 12px 14px; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.portal-tile:hover, .portal-tile.active { border-color: var(--brand-primary); }
+.portal-tile-count { font-size: 1.5rem; font-weight: 650; line-height: 1.2; }
+.portal-message { margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--brand-primary); background: var(--bg); white-space: pre-wrap; }
+.public-message { display: inline-block; }
+.public-message > summary { list-style: none; }
+.public-message > summary::-webkit-details-marker { display: none; }
+.public-message-panel {
+  display: grid; gap: 8px; margin-top: 6px; min-width: 320px; padding: 8px; text-align: left; white-space: normal;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.public-message-panel textarea { width: 100%; }
+
+/* ---------- public status pages ---------- */
+.status-page { max-width: 860px; margin: 0 auto; padding: 32px 16px 48px; display: grid; gap: 24px; }
+.status-head { display: grid; gap: 8px; justify-items: start; }
+.status-head h1 { margin: 0; font-size: 1.6rem; }
+.status-logo { max-height: 56px; max-width: 240px; }
+.status-description { margin: 0; color: var(--text-muted); white-space: pre-wrap; }
+.status-banner { padding: 14px 18px; border-radius: var(--radius); font-weight: 650; font-size: 1.05rem; color: var(--ok); background: var(--ok-bg); }
+.status-degraded, .status-maintenance { color: var(--warn); background: var(--warn-bg); }
+.status-partial_outage, .status-major_outage { color: var(--bad); background: var(--bad-bg); }
+.status-section { display: grid; gap: 10px; }
+.status-section h2 { margin: 0; font-size: 1.1rem; }
+.status-notice { padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--warn); border-radius: var(--radius); }
+.status-notice p { margin: 6px 0; white-space: pre-wrap; }
+.status-notice-bad { border-left-color: var(--bad); }
+.status-components { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.status-components li { padding: 14px 16px; display: grid; gap: 8px; }
+.status-components li + li { border-top: 1px solid var(--border); }
+.status-component-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.status-component-foot { display: flex; justify-content: space-between; gap: 8px; }
+.status-foot { text-align: center; }
+.uptime-bars { display: flex; gap: 2px; height: 28px; }
+.uptime-day { flex: 1; min-width: 2px; border-radius: 2px; background: color-mix(in srgb, var(--text-muted) 22%, transparent); }
+.uptime-ok { background: var(--ok); }
+.uptime-warn { background: var(--warn); }
+.uptime-bad { background: var(--bad); }
+.status-preview .status-page { padding: 0; max-width: none; }
+.status-component-edit { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin: 0; display: grid; gap: 8px; min-width: 0; }
+.status-members { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 16px; max-height: 260px; overflow: auto; }
+.status-members .check { font-weight: 400; }
+.status-page-extras { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.form-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
