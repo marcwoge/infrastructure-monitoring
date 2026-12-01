@@ -106,7 +106,7 @@ services:
 
   postgres:
     <<: *hardening
-    image: postgres:18.7-alpine3.24
+    image: postgres:19.0-alpine3.24
     restart: unless-stopped
     environment:
       POSTGRES_USER: ironwatch
