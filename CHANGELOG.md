@@ -11,6 +11,8 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ## [Unreleased]
 
+## [0.1.40] - 2026-12-01
+
 ### Fixed
 
 - Renaming or deleting an SNMP device left the system under its old name behind, which then reported
@@ -1225,7 +1227,8 @@ First published release. Container images: `ghcr.io/marcwoge/ironwatch-core` and
   `IRONWATCH_VERSION` (formerly only a build label), remove it: it would now select the images. To keep
   building from source, use `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
 
-[Unreleased]: https://github.com/marcwoge/infrastructure-monitoring/compare/v0.1.39...HEAD
+[Unreleased]: https://github.com/marcwoge/infrastructure-monitoring/compare/v0.1.40...HEAD
+[0.1.40]: https://github.com/marcwoge/infrastructure-monitoring/releases/tag/v0.1.40
 [0.1.39]: https://github.com/marcwoge/infrastructure-monitoring/releases/tag/v0.1.39
 [0.1.38]: https://github.com/marcwoge/infrastructure-monitoring/releases/tag/v0.1.38
 [0.1.37]: https://github.com/marcwoge/infrastructure-monitoring/releases/tag/v0.1.37
