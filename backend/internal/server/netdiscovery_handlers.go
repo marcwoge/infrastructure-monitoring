@@ -79,7 +79,8 @@ func (s *Server) listDiscoverySites(w http.ResponseWriter, r *http.Request) {
 	}
 	collectors := []discoveryCollector{}
 	for _, a := range agents {
-		if a.Kind == agentcfg.KindCollector && sc.allows(a.Tenant) {
+		// the central collector has no runner (it is the stack's Alloy), so it cannot sweep or read
+		if a.Kind == agentcfg.KindCollector && a.Tenant != agentcfg.CentralTenant && sc.allows(a.Tenant) {
 			collectors = append(collectors, discoveryCollector{Tenant: a.Tenant, Collector: a.AgentID, Site: a.Site, Version: a.Version})
 		}
 	}
@@ -132,6 +133,10 @@ func (s *Server) saveDiscoverySite(w http.ResponseWriter, r *http.Request) {
 		req.Tenant, req.Collector = existing.Tenant, existing.Collector
 		tenantID = existing.TenantID
 	} else {
+		if req.Tenant == agentcfg.CentralTenant {
+			fieldError(w, "collector", "the central collector has no runner and cannot sweep networks; install a site collector in the network")
+			return
+		}
 		agent, err := s.opt.Store.AgentByName(r.Context(), req.Tenant, req.Collector)
 		if errors.Is(err, store.ErrNotFound) || (err == nil && agent.Kind != agentcfg.KindCollector) || !requestScope(r).allows(req.Tenant) {
 			fieldError(w, "collector", "no such site collector for this tenant")

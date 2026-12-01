@@ -52,6 +52,17 @@ func TestNetworkDiscovery(t *testing.T) {
 		!strings.Contains(r.body["message"].(string), "/22") {
 		t.Fatalf("size limit: %s", r.raw)
 	}
+	// the central collector (platform tenant, no runner) is neither offered nor accepted
+	if st, raw := agentCall(t, e, "central-secret", "GET", "/agent/module?role=collector&id=central", nil); st != 200 {
+		t.Fatalf("central collector registration: %d %s", st, raw)
+	}
+	if r := a.call("POST", "/api/v1/discovery/sites", map[string]any{"tenant": "platform", "collector": "central", "subnets": []string{"192.168.10.0/24"}}); r.body["field"] != "collector" ||
+		!strings.Contains(r.body["message"].(string), "central collector") {
+		t.Fatalf("central collector: %s", r.raw)
+	}
+	if r := a.expect("GET", "/api/v1/discovery/sites", nil, 200); strings.Contains(string(r.raw), `"collector":"central"`) {
+		t.Fatalf("central collector offered: %s", r.raw)
+	}
 	id := int64(a.expect("POST", "/api/v1/discovery/sites", site, 200).body["id"].(float64))
 	a.expect("POST", "/api/v1/discovery/sites", site, 422) // one configuration per collector
 	list := a.expect("GET", "/api/v1/discovery/sites", nil, 200)

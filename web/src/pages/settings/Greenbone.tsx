@@ -167,6 +167,10 @@ function ConnectionForm(props: {
   const [interval, setIntervalMinutes] = useState(c?.intervalMinutes ?? props.defaults.intervalMinutes);
   const [enabled, setEnabled] = useState(c?.enabled ?? true);
   const fieldErr = (f: string) => (save.field === f ? save.error : undefined);
+  // an error of a field without an input of its own is shown above the form
+  const shownAtField = ["name", "tenant", "collector", "address", "ca", "username", "password", "taskFilter", "minQod", "intervalMinutes"].some(
+    (f) => fieldErr(f) !== undefined,
+  );
   const collectors = props.collectors.filter((x) => x.tenant === tenant);
   const socket = address.startsWith("/");
 
@@ -184,7 +188,7 @@ function ConnectionForm(props: {
     <section className="card">
       <h2>{c ? t("settings.greenbone.editTitle", { name: c.name }) : t("settings.greenbone.add")}</h2>
       <form className="form form-wide" onSubmit={submit}>
-        {save.error && (!save.field || save.field === "password") && <ErrorBanner text={save.error} />}
+        {save.error && !shownAtField && <ErrorBanner text={save.error} />}
         <div className="form-grid">
           <Field label={t("settings.greenbone.name")} error={fieldErr("name")}>
             <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />

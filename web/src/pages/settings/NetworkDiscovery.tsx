@@ -221,6 +221,8 @@ function SiteForm(props: { site?: DiscoverySite; collector?: DiscoveryCollector;
   const [replaceSnmp, setReplaceSnmp] = useState(!s?.hasSnmp);
   const [creds, setCreds] = useState<DiscoverySNMP[]>([]);
   const fieldErr = (f: string) => (save.field === f || save.field?.startsWith(f + ".") ? save.error : undefined);
+  // an error of a field without an input of its own (e.g. collector or tenant) is shown above the form
+  const shownAtField = ["subnets", "exclude", "ports", "rate", "intervalHours", "snmp"].some((f) => fieldErr(f) !== undefined);
   const setCred = (i: number, c: Partial<DiscoverySNMP>) => setCreds((cs) => cs.map((x, j) => (j === i ? { ...x, ...c } : x)));
 
   const submit = async (e: FormEvent) => {
@@ -247,7 +249,7 @@ function SiteForm(props: { site?: DiscoverySite; collector?: DiscoveryCollector;
     <section className="card">
       <h2>{t("settings.netDiscovery.formTitle", { collector })}</h2>
       <form className="form form-wide" onSubmit={submit}>
-        {save.error && (!save.field || save.field === "collector") && <ErrorBanner text={save.error} />}
+        {save.error && !shownAtField && <ErrorBanner text={save.error} />}
         <div className="form-grid">
           <Field label={t("settings.netDiscovery.subnets")} hint={t("settings.netDiscovery.subnetsHint")} error={fieldErr("subnets")}>
             <textarea rows={4} value={subnets} placeholder="192.168.10.0/24" onChange={(e) => setSubnets(e.target.value)} />
