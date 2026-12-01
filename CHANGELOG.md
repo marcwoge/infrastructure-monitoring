@@ -11,6 +11,13 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ## [Unreleased]
 
+### Fixed
+
+- Network discovery and Greenbone: the central collector was offered as reader, but it has no runner, and saving
+  failed without a visible message. It is no longer offered (network discovery needs a site collector in the
+  network; for Greenbone the core connects), and the settings forms now show every error of the server, also for
+  fields without an input of their own.
+
 ## [0.1.37] - 2026-11-30
 
 ### Added

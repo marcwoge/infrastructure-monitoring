@@ -97,7 +97,8 @@ func (s *Server) listGreenbone(w http.ResponseWriter, r *http.Request) {
 	}
 	collectors := []discoveryCollector{}
 	for _, a := range agents {
-		if a.Kind == agentcfg.KindCollector && sc.allows(a.Tenant) {
+		// the central collector has no runner (it is the stack's Alloy), so it cannot sweep or read
+		if a.Kind == agentcfg.KindCollector && a.Tenant != agentcfg.CentralTenant && sc.allows(a.Tenant) {
 			collectors = append(collectors, discoveryCollector{Tenant: a.Tenant, Collector: a.AgentID, Site: a.Site, Version: a.Version})
 		}
 	}
@@ -193,6 +194,10 @@ func (s *Server) saveGreenbone(w http.ResponseWriter, r *http.Request) {
 	if id == 0 && req.Collector != "" {
 		if req.Tenant == "" {
 			fieldError(w, "tenant", "a site collector belongs to a tenant")
+			return
+		}
+		if req.Tenant == agentcfg.CentralTenant {
+			fieldError(w, "collector", "the central collector has no runner; let the core connect instead")
 			return
 		}
 		agent, err := s.opt.Store.AgentByName(ctx, req.Tenant, req.Collector)
