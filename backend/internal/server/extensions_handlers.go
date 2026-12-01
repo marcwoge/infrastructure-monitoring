@@ -887,6 +887,10 @@ func (s *Server) saveExtensionInstance(w http.ResponseWriter, r *http.Request) {
 		// no longer polled here: end long-lived connections (MQTT) of the instance at once
 		extensions.ReleaseInstance(id)
 	}
+	if existing != nil && (existing.Name != inst.Name || existing.TenantSlug != inst.TenantSlug) {
+		// renamed or moved: the system under the old name gets no data any more
+		s.retireInstanceHost(r.Context(), existing.TenantSlug, existing.Name)
+	}
 	s.audit(r, "extension.instance.saved", inst.ExtensionID+"/"+inst.TenantSlug+"/"+inst.Name, map[string]any{"enabled": inst.Enabled})
 	writeJSON(w, http.StatusOK, map[string]any{"id": id})
 }
@@ -909,6 +913,7 @@ func (s *Server) deleteExtensionInstance(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	extensions.ReleaseInstance(id)
+	s.retireInstanceHost(r.Context(), inst.TenantSlug, inst.Name)
 	s.audit(r, "extension.instance.deleted", inst.ExtensionID+"/"+inst.TenantSlug+"/"+inst.Name, nil)
 	w.WriteHeader(http.StatusNoContent)
 }

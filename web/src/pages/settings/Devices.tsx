@@ -20,11 +20,16 @@ export function DevicesSettings() {
   const [editCheck, setEditCheck] = useState<Check | "new">();
   // "add as device" from the unknown syslog senders (here or via a link from the log section)
   const [draft, setDraft] = useState<DeviceDraft | undefined>(() => draftFromUrl());
+  // "monitor" from the network discovery: a ping, port or web check pre-filled
+  const [checkDraft, setCheckDraft] = useState<CheckDraft | undefined>(() => checkDraftFromUrl());
   const list = useAction();
 
   useEffect(() => {
     if (draft) setEditDevice("new");
   }, [draft]);
+  useEffect(() => {
+    if (checkDraft) setEditCheck("new");
+  }, [checkDraft]);
 
   const load = useCallback(() => {
     void list.run(async () => {
@@ -40,8 +45,9 @@ export function DevicesSettings() {
   const collectorName = (c: string) => c || t("settings.devices.central");
   const done = (set: (v: undefined) => void) => () => {
     set(undefined);
-    if (draft && window.location.hash.includes("?")) history.replaceState(null, "", "#/settings/devices"); // no form again on reload
+    if ((draft || checkDraft) && window.location.hash.includes("?")) history.replaceState(null, "", "#/settings/devices"); // no form again on reload
     setDraft(undefined);
+    setCheckDraft(undefined);
     load();
   };
   const addFromSender = (d: DeviceDraft) => {
@@ -107,7 +113,14 @@ export function DevicesSettings() {
           </div>
         )}
         {editCheck ? (
-          <CheckForm key={editCheck === "new" ? "new" : editCheck.id} initial={editCheck === "new" ? undefined : editCheck} tenants={tenants} collectors={collectors} onDone={done(setEditCheck)} />
+          <CheckForm
+            key={editCheck === "new" ? "new" : editCheck.id}
+            initial={editCheck === "new" ? undefined : editCheck}
+            draft={editCheck === "new" ? checkDraft : undefined}
+            tenants={tenants}
+            collectors={collectors}
+            onDone={done(setEditCheck)}
+          />
         ) : (
           <div className="row add-row">
             <button type="button" className="btn" onClick={() => setEditCheck("new")}>
@@ -197,6 +210,22 @@ function draftFromUrl(): DeviceDraft | undefined {
   const { params } = splitRoute(window.location.hash.replace(/^#/, ""));
   if (params.get("add") !== "1") return undefined;
   return { name: params.get("name") ?? "", address: params.get("address") ?? "", collector: params.get("collector") ?? "", tenant: params.get("tenant") ?? "" };
+}
+
+type CheckDraft = { name: string; type: Check["type"]; target: string; collector: string; tenant: string };
+
+/** Values for the check form from the URL (#/settings/devices?add=check&name=…&type=…&target=…&collector=…&tenant=…). */
+function checkDraftFromUrl(): CheckDraft | undefined {
+  const { params } = splitRoute(window.location.hash.replace(/^#/, ""));
+  if (params.get("add") !== "check") return undefined;
+  const type = params.get("type");
+  return {
+    name: params.get("name") ?? "",
+    type: type === "tcp" || type === "icmp" ? type : "http",
+    target: params.get("target") ?? "",
+    collector: params.get("collector") ?? "",
+    tenant: params.get("tenant") ?? "",
+  };
 }
 
 /** Default tenant for unknown syslog senders and the list of those senders. */
@@ -300,14 +329,16 @@ function TenantSelect({ tenants, value, onChange }: { tenants: Tenant[]; value: 
   );
 }
 
-function CheckForm(props: { initial?: Check; tenants: Tenant[]; collectors: Agent[]; onDone: () => void }) {
+function CheckForm(props: { initial?: Check; draft?: CheckDraft; tenants: Tenant[]; collectors: Agent[]; onDone: () => void }) {
   const { t } = useTranslation();
   const i = props.initial;
-  const [tenantId, setTenantId] = useState(i?.tenantId ?? props.tenants[0]?.id ?? 0);
-  const [name, setName] = useState(i?.name ?? "");
-  const [type, setType] = useState<Check["type"]>(i?.type ?? "http");
-  const [target, setTarget] = useState(i?.target ?? "");
-  const [collector, setCollector] = useState(i?.collector ?? "");
+  const d = props.draft;
+  const draftTenant = d ? props.tenants.find((x) => x.slug === d.tenant)?.id : undefined;
+  const [tenantId, setTenantId] = useState(i?.tenantId ?? draftTenant ?? props.tenants[0]?.id ?? 0);
+  const [name, setName] = useState(i?.name ?? d?.name ?? "");
+  const [type, setType] = useState<Check["type"]>(i?.type ?? d?.type ?? "http");
+  const [target, setTarget] = useState(i?.target ?? d?.target ?? "");
+  const [collector, setCollector] = useState(i?.collector ?? d?.collector ?? "");
   const [enabled, setEnabled] = useState(i?.enabled ?? true);
   const save = useAction();
   const err = (f: string) => (save.field === f ? save.error : undefined);

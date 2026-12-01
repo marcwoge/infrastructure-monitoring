@@ -4,6 +4,7 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -15,9 +16,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"ironwatch/internal/alerting"
 	"ironwatch/internal/netguard"
+	"ironwatch/internal/store"
 )
 
 func TestAllowedTargetsSetting(t *testing.T) {
@@ -178,6 +181,26 @@ func TestExtensionsAPI(t *testing.T) {
 	if strings.Contains(string(li.raw), "s3cret") || !strings.Contains(string(li.raw), `"hasSecret":true`) {
 		t.Fatalf("%s", li.raw)
 	}
+
+	// renaming an instance removes the system under its old name (nothing reports it any more, it would stay
+	// "unreachable"); a system another source still reports under the name stays
+	ctx := context.Background()
+	if err := e.st.UpsertHost(ctx, store.HostRecord{Tenant: "acme", Host: "queue-1", OS: "service", LastSeen: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	form["name"] = "queue-2"
+	a.expect("PUT", "/api/v1/extension-instances/"+itoa(id), form, 200)
+	hosts, err := e.st.ListHosts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range hosts {
+		if h.Tenant == "acme" && h.Host == "queue-1" {
+			t.Fatal("system under the old instance name kept")
+		}
+	}
+	form["name"] = "queue-1"
+	a.expect("PUT", "/api/v1/extension-instances/"+itoa(id), form, 200)
 
 	// viewers see dashboards and rule names of enabled packages
 	v := a.expect("GET", "/api/v1/extensions/views", nil, 200)
