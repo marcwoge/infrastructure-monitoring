@@ -20,7 +20,7 @@
 name: ironwatch
 
 x-core-image: &core-image
-  image: ${IRONWATCH_REGISTRY:-ghcr.io/marcwoge}/ironwatch-core:${IRONWATCH_VERSION:-0.1.37}
+  image: ${IRONWATCH_REGISTRY:-ghcr.io/marcwoge}/ironwatch-core:${IRONWATCH_VERSION:-0.1.38}
 
 # No privilege gain via setuid/setcap binaries inside the containers (Wazuh images excluded: their
 # entrypoints switch users with tools that need it).
@@ -53,7 +53,7 @@ services:
     # binds port 80 inside the container; no other capability needed
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
-    image: ${IRONWATCH_REGISTRY:-ghcr.io/marcwoge}/ironwatch-gateway:${IRONWATCH_VERSION:-0.1.37}
+    image: ${IRONWATCH_REGISTRY:-ghcr.io/marcwoge}/ironwatch-gateway:${IRONWATCH_VERSION:-0.1.38}
     restart: unless-stopped
     ports:
       - "${IRONWATCH_HTTP_PORT:-8080}:80"
