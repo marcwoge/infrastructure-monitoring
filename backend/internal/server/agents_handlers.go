@@ -580,12 +580,23 @@ func (s *Server) saveDevice(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	if existing.ID != 0 && (existing.Name != saved.Name || existing.TenantSlug != saved.TenantSlug) {
+		s.retireHost(r.Context(), existing.TenantSlug, existing.Name)
+	}
 	writeJSON(w, http.StatusOK, saved)
 }
 
 func (s *Server) deleteDevice(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
+		return
+	}
+	dev, err := s.opt.Store.DeviceByID(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		apiError(w, http.StatusNotFound, "not_found", "")
+		return
+	} else if err != nil {
+		s.internalError(w, err)
 		return
 	}
 	if err := s.opt.Store.DeleteDevice(r.Context(), id); errors.Is(err, store.ErrNotFound) {
@@ -595,6 +606,7 @@ func (s *Server) deleteDevice(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	s.retireHost(r.Context(), dev.TenantSlug, dev.Name)
 	s.audit(r, "device.deleted", r.PathValue("id"), nil)
 	w.WriteHeader(http.StatusNoContent)
 }

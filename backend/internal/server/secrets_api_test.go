@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"ironwatch/internal/notify"
 	"ironwatch/internal/store"
@@ -111,6 +112,36 @@ func TestDeviceAndProfileRetargeting(t *testing.T) {
 		t.Fatalf("%d %s", r.status, r.raw)
 	}
 	a.expect("PUT", "/api/v1/devices/"+id, dev("10.0.0.99", map[string]string{"community": "s3cret"}), 200)
+
+	// renaming or deleting a device removes the system it reported under the old name (it would stay "unreachable")
+	ctx := context.Background()
+	hasHost := func(name string) bool {
+		hosts, err := e.st.ListHosts(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, h := range hosts {
+			if h.Tenant == "acme" && h.Host == name {
+				return true
+			}
+		}
+		return false
+	}
+	for _, n := range []string{"sw-core", "sw-edge"} {
+		if err := e.st.UpsertHost(ctx, store.HostRecord{Tenant: "acme", Host: n, OS: "network", LastSeen: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	renamed := dev("10.0.0.99", nil)
+	renamed["name"] = "sw-edge"
+	a.expect("PUT", "/api/v1/devices/"+id, renamed, 200)
+	if hasHost("sw-core") || !hasHost("sw-edge") {
+		t.Fatal("system under the old device name kept, or the new one removed")
+	}
+	a.expect("DELETE", "/api/v1/devices/"+id, nil, 204)
+	if hasHost("sw-edge") {
+		t.Fatal("system of a deleted device kept")
+	}
 
 	prof := func(tenant any, mod map[string]any) map[string]any {
 		return map[string]any{"name": "DB", "tenantId": tenant, "os": "linux", "enabled": true, "modules": []map[string]any{mod}}

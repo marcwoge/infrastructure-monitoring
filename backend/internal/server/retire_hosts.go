@@ -10,10 +10,10 @@ import (
 	"ironwatch/internal/store"
 )
 
-// retireInstanceHost removes the system an extension instance reported under its old name (renamed, moved to
+// retireHost removes the system a device or extension instance reported under its old name (renamed, moved to
 // another tenant or deleted): nothing reports it any more, so it would stay as "unreachable". It stays when anything
 // else still reports under that name in the tenant – an agent, a device or another instance.
-func (s *Server) retireInstanceHost(ctx context.Context, tenant, name string) {
+func (s *Server) retireHost(ctx context.Context, tenant, name string) {
 	if tenant == "" || name == "" {
 		return
 	}

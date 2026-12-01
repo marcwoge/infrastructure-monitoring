@@ -11,6 +11,16 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ## [Unreleased]
 
+### Fixed
+
+- Renaming or deleting an SNMP device left the system under its old name behind, which then reported
+  "unreachable". That system is now removed, unless an agent, an extension instance or another device still
+  reports under the name.
+- Self-monitoring: Alloy logged "could not transfer logs … unexpected EOF" for every stack container that wrote
+  nothing for ten minutes, because the Docker socket proxy closed idle log streams. Followed log streams now stay
+  open. The proxy's configuration template is now part of the deployment files
+  (`docker-socket-proxy/haproxy.cfg.template`); update it together with `docker-compose.yml`.
+
 ## [0.1.39] - 2026-12-01
 
 ### Fixed

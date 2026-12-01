@@ -231,6 +231,8 @@ services:
       LOG_LEVEL: warning
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      # the image's template plus a backend that keeps followed log streams open (see the file)
+      - ./docker-socket-proxy/haproxy.cfg.template:/usr/local/etc/haproxy/haproxy.cfg.template:ro
     networks: [docker-proxy]
 
   alloy:
