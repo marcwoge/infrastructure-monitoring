@@ -11,6 +11,16 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ## [Unreleased]
 
+### Fixed
+
+- Renaming an extension instance (or moving it to another tenant, or deleting it) left the system under its old
+  name behind, which then reported "unreachable". That system is now removed, unless an agent, a device or another
+  instance still reports under the name.
+- Network discovery: *Monitor* led to the SNMP device form for every device without a matching package. It now
+  leads there only when the device answered SNMP; servers (SSH, RDP, WinRM, or recognised as Linux/Windows) lead
+  to installing the agent, and other devices to a pre-filled check – web check for a web port, port check for
+  another open port, else ping.
+
 ## [0.1.38] - 2026-12-01
 
 ### Fixed

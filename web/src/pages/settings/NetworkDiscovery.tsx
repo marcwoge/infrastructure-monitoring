@@ -11,44 +11,13 @@ import {
   type Extension,
 } from "../../api";
 import { Empty } from "../../components/widgets";
+import { monitorHref } from "../../discoveryMonitor";
 import { ErrorBanner, Field, formatDateTime, useAction } from "../../ui";
 
 type Defaults = { ports: number[]; rate: number; intervalHours: number };
 const INTERVALS = [1, 6, 12, 24, 48, 168];
 const STATUS_FILTERS = ["open", "all", "new", "known", "ignored", "monitored"] as const;
 type StatusFilter = (typeof STATUS_FILTERS)[number];
-
-/** A valid object name (A-Z a-z 0-9 . _ -, at most 63 characters) from a discovered device. */
-export function discoveredName(d: Pick<DiscoveredDevice, "hostname" | "snmpName" | "ip">): string {
-  const base = (d.hostname || d.snmpName || "").split(".")[0];
-  const clean = base
-    .replace(/[^A-Za-z0-9._-]+/g, "-")
-    .replace(/^[^A-Za-z0-9]+/, "")
-    .slice(0, 63);
-  return clean || "dev-" + d.ip.replace(/[^A-Za-z0-9]+/g, "-").slice(0, 59);
-}
-
-/**
- * Where "Monitor" leads: the form of the best matching package (address and URL pre-filled), else the SNMP device
- * form.
- */
-export function monitorHref(d: DiscoveredDevice): string {
-  const name = discoveredName(d);
-  const pkg = d.packages[0];
-  if (pkg) {
-    const host = d.hostname || d.ip;
-    const p = new URLSearchParams({
-      add: pkg.id,
-      name,
-      tenant: d.tenant,
-      collector: d.collector,
-      address: d.ip,
-      url: "https://" + host + (pkg.port ? ":" + pkg.port : ""),
-    });
-    return "#/settings/extensions?" + p.toString();
-  }
-  return "#/settings/devices?" + new URLSearchParams({ add: "1", name, address: d.ip, collector: d.collector, tenant: d.tenant }).toString();
-}
 
 const lines = (s: string) =>
   s
