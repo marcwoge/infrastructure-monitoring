@@ -313,7 +313,7 @@ services:
 
   wazuh.indexer:
     <<: *wazuh-defaults
-    image: wazuh/wazuh-indexer:4.14.10
+    image: wazuh/wazuh-indexer:4.14.11
     profiles: [security]
     hostname: wazuh.indexer
     entrypoint: ["/bin/bash", "/ironwatch/indexer.sh"]
