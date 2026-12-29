@@ -11,6 +11,10 @@ done before or after updating, **Upgrade notes**. New entries go under *Unreleas
 
 ## [Unreleased]
 
+### Security
+
+- Go 1.27.5 and Vite 8.4.4 (build only).
+
 ## [0.1.40] - 2026-12-01
 
 ### Fixed

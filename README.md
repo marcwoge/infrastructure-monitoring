@@ -90,7 +90,7 @@ configuration, alerting, multi-tenancy, white-label UI and translations.
 docker run -d --name ironwatch-test-pg -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:18.7-alpine3.24
 docker run --rm --add-host=host.docker.internal:host-gateway \
   -e IRONWATCH_TEST_DATABASE_URL="postgres://postgres:test@host.docker.internal:55432/postgres?sslmode=disable" \
-  -v "$PWD:/src" -w /src/backend golang:1.27.4-alpine go test ./...
+  -v "$PWD:/src" -w /src/backend golang:1.27.5-alpine go test ./...
 # The LDAP test also needs an OpenLDAP server: scripts/ci/ldap-test-server.sh starts one and prints the variables
 
 # Frontend (proxies /api to a running stack); npm run check:locales compares the translations
